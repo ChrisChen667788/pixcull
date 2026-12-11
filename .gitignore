@@ -72,6 +72,9 @@ MARKET_ANALYSIS_*.md
 .envrc
 .env
 .env.local
+# 2026-12 — every other variant too (.env.production, .env.bak …); only the example is committed
+.env.*
+!.env.example
 *.token
 
 # Lr plugin packaged bundles

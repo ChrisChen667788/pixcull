@@ -23,6 +23,7 @@ chromium unavailable	covered-elsewhere	Same lane. Launch failure rather than a m
 weights not cached locally	covered-elsewhere	The weekly real-model lane downloads CLIP and BLIP; the hermetic run is not allowed to depend on a download.
 captioning VLM not cached locally	covered-elsewhere	Same weekly real-model lane; the BLIP captioner is a download the hermetic run must not depend on.
 home dir 'runner' is not a personal username	deliberate	The check is that the maintainer's own username has not been pasted into a doc. On a build account there is no personal username to leak — the machine that can leak the name is the machine that checks for it.
+no real keys on this machine to compare against	deliberate	The check compares the real keys a maintainer's machine holds (the app's config.json, a local .env, the key variables) against every tracked file. A CI runner holds none of them, so there is nothing to compare; the shape-based secret checks in the same file still run there.
 sentry_sdk installed	deliberate	Inverted check: it simulates the dependency being absent, and cannot when it is present.
 golden-set portrait not present	deliberate	A real client frame. It will never be committed; the public-domain equivalent runs in test_serve_faces.py.
 smoke fixture missing	deliberate	Guards against a half-deleted fixture tree rather than describing an environment.
