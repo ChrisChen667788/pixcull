@@ -177,7 +177,11 @@ def test_private_files_never_ship(built):
         bad = [n for n in names
                if "MARKET_ANALYSIS" in n
                or "/.venv/" in n
-               or n.endswith((".pyc", ".key", ".pem"))]
+               or n.endswith((".pyc", ".key", ".pem", ".p12", ".p8", ".keystore"))
+               # 2026-12 — credentials by name: an env file, an ssh key, a
+               # credentials/secrets file dropped into the package dir
+               or re.search(r"(^|/)(\.env(\.[^/]*)?|id_(rsa|ed25519)[^/]*"
+                            r"|[^/]*(credential|secret)[^/]*\.(json|ya?ml|txt|ini))$", n, re.I)]
         assert not bad, f"{label} ships private/unwanted files: {bad}"
 
 
