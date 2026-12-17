@@ -62,11 +62,26 @@ tasks:
 > `pip install -U pixcull` 之后,重要的拍摄请重新跑一遍:`scores.csv` 里 `laion_aes`
 > 一列为空或者不存在,就说明那次是缺了美学轴打的分。
 
+### 《只剩一张相纸》
+
+[![PixCull · 只剩一张相纸](docs/video/one-print/ZH.jpg)](https://www.modelscope.cn/models/haozi667788/pixcull/resolve/master/docs/video/one-print/CN.mp4)
+
+日照金山，等了四小时。家里挂的却是那片湖。给 PixCull 五张舍不得删的照片，让它再选一次。
+
+[播放 60 秒主片](https://www.modelscope.cn/models/haozi667788/pixcull/resolve/master/docs/video/one-print/CN.mp4) · [English subtitles](https://www.modelscope.cn/models/haozi667788/pixcull/resolve/master/docs/video/one-print/EN.mp4) · [中文竖版](https://www.modelscope.cn/models/haozi667788/pixcull/resolve/master/docs/video/one-print/Vertical.mp4) · [中文版 1080p](https://www.modelscope.cn/models/haozi667788/pixcull/resolve/master/docs/video/one-print/CN-1080p.mp4) · [English 1080p](https://www.modelscope.cn/models/haozi667788/pixcull/resolve/master/docs/video/one-print/EN-1080p.mp4) · [海报](https://www.modelscope.cn/models/haozi667788/pixcull/resolve/master/docs/video/one-print/Press/Poster-ZH.jpg) · [宣传物料](https://www.modelscope.cn/models/haozi667788/pixcull/tree/master/docs/video/one-print)
+
+片中用手选参考照演示 PixCull V1 风格匹配。排序由实际算法计算，摄影师的故事为虚构。
+
+<details>
+<summary>旧版介绍片 · 30 秒</summary>
+
 <!-- 介绍片。封面图和视频都托管在本仓库的 docs/video/ 下(同步脚本会把
      mp4 一并上传);每句画面文字的出处见 GitHub 上的 docs/video/README.md。 -->
 [![PixCull 30 秒介绍片的标题帧:落日下的雪峰套在琥珀色裁切框里,旁边是 Make the frame count.](docs/video/pixcull-30s-poster.jpg)](https://www.modelscope.cn/models/haozi667788/pixcull/resolve/master/docs/video/pixcull-30s.mp4)
 
-▶ [30 秒介绍片](https://www.modelscope.cn/models/haozi667788/pixcull/resolve/master/docs/video/pixcull-30s.mp4)(有配乐,画面文字为英文)。用仓库 `samples/input` 里的样例照片演示功能,不是软件录屏;每句话的出处见 [docs/video/README.md](https://github.com/ChrisChen667788/pixcull/blob/main/docs/video/README.md)。
+▶ [旧版 30 秒介绍片](https://www.modelscope.cn/models/haozi667788/pixcull/resolve/master/docs/video/pixcull-30s.mp4)(有配乐,画面文字为英文)。用仓库 `samples/input` 里的样例照片演示功能,不是软件录屏;每句话的出处见 [docs/video/README.md](https://github.com/ChrisChen667788/pixcull/blob/main/docs/video/README.md)。
+
+</details>
 
 完整源码 + iOS 伴侣 App + Lightroom 插件,均在 GitHub:
 **[github.com/ChrisChen667788/pixcull](https://github.com/ChrisChen667788/pixcull)**

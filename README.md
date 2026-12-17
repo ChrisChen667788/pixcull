@@ -68,6 +68,17 @@
 > a `scores.csv` whose `laion_aes` column is empty or missing was scored without
 > the aesthetic axis.
 
+<p align="center">
+  <a href="https://cdn.jsdelivr.net/gh/ChrisChen667788/pixcull@main/docs/video/one-print/EN.mp4"><img src="docs/video/one-print/EN.jpg" alt="Only one print. Can PixCull learn your eye?" width="100%" /></a><br/>
+  <b>Only one print. Can PixCull learn your eye?</b><br/>
+  <a href="https://cdn.jsdelivr.net/gh/ChrisChen667788/pixcull@main/docs/video/one-print/EN.mp4">60s · English subtitles</a> · <a href="https://cdn.jsdelivr.net/gh/ChrisChen667788/pixcull@main/docs/video/one-print/CN.mp4">中文放映版</a><br/>
+  <a href="https://github.com/ChrisChen667788/pixcull/raw/main/docs/video/one-print/EN-1080p.mp4">1080p</a> · <a href="https://github.com/ChrisChen667788/pixcull/raw/main/docs/video/one-print/Vertical.mp4">Vertical</a> · <a href="docs/video/one-print/README.md">Press kit</a><br/>
+  <sub>Five reference photos. Two new pairs. PixCull V1 style matching. Mandarin audio.</sub>
+</p>
+
+<details>
+<summary>Archive · The original 30-second film</summary>
+
 <!-- The film: docs/video/pixcull-30s.mp4, uploaded to GitHub as an
      attachment, because that URL on a line of its own is the only way
      GitHub plays a video inline (an mp4 committed to the repo is "too big
@@ -86,6 +97,8 @@ https://github.com/user-attachments/assets/69eddc6b-24d3-406a-ace5-2ed3a5b44e67
   It shows what PixCull does using the photographs in <code>samples/input</code>;
   it is not a recording of the app. <a href="docs/video/README.md">What each line rests on</a>.</sub>
 </p>
+
+</details>
 
 ---
 
@@ -1147,6 +1160,14 @@ from scratch.
 > 所以那之后的每一次新安装都受影响,从 PyPI 安装的全部在内。
 > `pip install -U pixcull` 之后,重要的拍摄请重新跑一遍:`scores.csv` 里 `laion_aes`
 > 一列为空或者不存在,就说明那次是缺了美学轴打的分。
+
+<p align="center">
+  <a href="https://cdn.jsdelivr.net/gh/ChrisChen667788/pixcull@main/docs/video/one-print/CN.mp4"><img src="docs/video/one-print/ZH.jpg" alt="只剩一张相纸。AI 能认出你的眼光吗？" width="100%" /></a><br/>
+  <b>只剩一张相纸。AI 能认出你的眼光吗？</b><br/>
+  <a href="https://cdn.jsdelivr.net/gh/ChrisChen667788/pixcull@main/docs/video/one-print/EN.mp4">60s · English subtitles</a> · <a href="https://cdn.jsdelivr.net/gh/ChrisChen667788/pixcull@main/docs/video/one-print/CN.mp4">中文配音与字幕</a><br/>
+  <a href="https://github.com/ChrisChen667788/pixcull/raw/main/docs/video/one-print/CN-1080p.mp4">1080p</a> · <a href="https://github.com/ChrisChen667788/pixcull/raw/main/docs/video/one-print/Vertical.mp4">竖版</a> · <a href="docs/video/one-print/README.md">宣传物料</a><br/>
+  <sub>给 PixCull 五张参考照，看看哪一张更像你会选的。</sub>
+</p>
 
 <p align="center">
   <sub>▶ <a href="https://cdn.jsdelivr.net/gh/ChrisChen667788/pixcull@main/docs/video/pixcull-30s.mp4">30 秒介绍片</a>(有配乐,画面文字为英文)。用
