@@ -33,8 +33,8 @@ import os
 from typing import Any
 
 
-# The source is public. A Sentry DSN identifies the event-ingestion
-# endpoint and contains no authentication secret. Override
+# Sentry DSN — public, since the project is OSS and the DSN is
+# just an event-ingestion endpoint (no auth secret).  Override
 # via PIXCULL_SENTRY_DSN if you want to point at your own
 # self-hosted Sentry; we keep the default empty so nothing
 # accidentally ships to a 3rd-party endpoint without the user

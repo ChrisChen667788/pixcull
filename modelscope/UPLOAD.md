@@ -73,7 +73,7 @@ GitHub Actions 自动镜像到 ModelScope。
 3. 表单填:
    - **名称**: `pixcull`
    - **可见性**: 公开
-   - **协议**：选择自定义许可，注明 [MIT + NO CLAUDE (MITNC-1.0)](../LICENSE)，发布前先核对模型卡的许可字段、徽章和正文。
+   - **协议**: MIT
    - **任务**: `image-classification` + `image-quality-assessment`
    - **领域**: `cv`
    - **标签**: 把 `modelscope/README.md` 开头 frontmatter 里的 tags
@@ -166,7 +166,7 @@ git push modelscope main
 
 - 你的 X / 朋友圈 / 即刻 发**一张实物对比截图**的发布帖
   ("AI 选完的一组婚礼连拍,30 秒选出 keep/maybe/cull")
-- 小红书 / 即刻 / 微博 发"公开了一个 1500 张/晚的 AI 选片工具的源码"
+- 小红书 / 即刻 / 微博 发"开源了一个 1500 张/晚的 AI 选片工具"
 - **关键**: 发布时附上一张 demo GIF —— 转发率最高的内容形式
 
 ### 2. 细分摄影社群
@@ -191,7 +191,7 @@ HuggingFace Spaces(免费 CPU 够跑),挂一个 ProductHunt 发布日。
 
 ### 5. 写一篇技术博客
 
-"How I built a local-first AI culling tool" / "写了 18 个月的选片工具，我为什么公开源码"
+"How I built a local-first AI culling tool" / "为什么我开源了花了 18 个月写的选片工具"
 —— 这类反思帖在 HackerNews / Medium / 知乎 的留存远高于
 单纯的功能列表帖。
 

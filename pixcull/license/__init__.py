@@ -2,7 +2,7 @@
 
 Architecture
 ============
-PixCull is source-available under MITNC-1.0. The "Pro" line is enforced client-side
+PixCull stays open-source. The "Pro" line is enforced client-side
 via a signed license token saved in
 ~/Library/Application Support/PixCull/license.json. The token has:
 

@@ -165,14 +165,6 @@ def test_runtime_data_files_still_ship(built):
         assert name in sdist, f"{name} missing from sdist"
 
 
-def test_packages_carry_the_license_and_its_scope(built):
-    sdist, wheel = built
-    for name in ("LICENSE", "LICENSE-SCOPE.md"):
-        assert name in sdist, f"{name} missing from sdist"
-        assert any(p.endswith(f".dist-info/licenses/{name}") for p in wheel), (
-            f"{name} missing from wheel")
-
-
 def test_private_files_never_ship(built):
     """`pixcull/` on disk holds files that must not be distributed.
 

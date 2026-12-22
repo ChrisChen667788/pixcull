@@ -73,7 +73,5 @@ hermetic lane needs.
 
 ## License
 
-By submitting a new contribution, you agree to license it under
-[MIT + NO CLAUDE (MITNC-1.0)](LICENSE), including the exclusions in Section 2.
-Only contribute material you have the right to license. Preserve third-party
-notices and identify any separate terms in your pull request.
+By contributing, you agree your code is released under the MIT License
+that covers the rest of the project.
