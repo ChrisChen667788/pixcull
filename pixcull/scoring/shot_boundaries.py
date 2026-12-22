@@ -19,10 +19,10 @@ reel behave exactly as it did before — the same contract the audio
 tagger (ONNX → DSP) and reel captions (VLM → template) already follow.
 
 Licence note, recorded because it was the deciding factor in the survey:
-PySceneDetect is BSD-3 and OpenCV-based, so it composes with PixCull's
-MIT licence and adds no new heavy dependency (OpenCV is already
-required).  The AGPL-3.0 alternatives surveyed alongside it could not be
-vendored without relicensing all of PixCull.
+PySceneDetect is BSD-3 and OpenCV-based. It adds no new heavy
+dependency because OpenCV is already required. The AGPL-3.0 alternatives
+surveyed alongside it could not be vendored without relicensing all
+of PixCull.
 """
 
 from __future__ import annotations

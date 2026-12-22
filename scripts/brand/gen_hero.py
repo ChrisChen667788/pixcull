@@ -325,7 +325,7 @@ def _svg(theme: str, thumbs: dict[str, str]) -> str:
   <text x="{W/2}" y="{H-22}" text-anchor="middle"
         font-family="ui-monospace,'SF Mono',Menlo,monospace"
         font-size="11.5" fill="{text_lo}" opacity="0.75"
-        letter-spacing="0.6">real frames · scored on this machine · MIT</text>
+        letter-spacing="0.6">real frames · scored on this machine · MITNC-1.0</text>
 </svg>
 '''
 

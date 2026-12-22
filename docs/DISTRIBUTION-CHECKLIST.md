@@ -86,16 +86,14 @@ and "where you can get stuck".
 
 ---
 
-## Windows — SignPath OSS approval + WiX MSI
+## Windows — SignPath approval + WiX MSI
 
 ### What to do today
 
-1. **Apply for SignPath OSS sponsorship**
-   - URL: https://about.signpath.io/product/open-source
-   - Cost: free for OSS projects with a public GitHub repo
-   - Approval window: 1-2 weeks
-   - Required: GitHub repo URL, project description, MIT/Apache
-     license badge visible in README
+1. **Check signing eligibility**
+   - Send [SignPath](https://about.signpath.io/product/open-source) the repository
+     URL and [MITNC-1.0 terms](../LICENSE) before relying on OSS sponsorship.
+   - For local signing, see [Windows signing setup](WINDOWS-SIGNING-SETUP.md).
 2. After approval, SignPath issues:
    - A project token (save into `.env`: `SIGNPATH_API_TOKEN=...`)
    - A signing policy ID (save: `SIGNPATH_POLICY_ID=...`)
@@ -106,7 +104,7 @@ and "where you can get stuck".
    This:
    - PyInstaller-builds `dist/PixCull/PixCull.exe`
    - WiX-builds `dist/PixCull-0.11.0.msi`
-   - signs both via SignPath CLI (chain-signs with our OSS sponsorship cert)
+   - signs both via SignPath CLI with the approved certificate
    - uploads the signed MSI to GitHub Release
 4. **Verify** on a clean Windows 11 host:
    - download from GitHub Release
@@ -115,8 +113,7 @@ and "where you can get stuck".
 
 ### Stuck?
 
-- SignPath rejects: usually wants a public LICENSE file in the repo
-  root + a README "Contributors" section. Both present.
+- If sponsorship is unavailable, use a local signing certificate.
 - `signtool` errors "Certificate not found": the SignPath cert lives
   in their cloud, not your local store. Use the SignPath GitHub Action
   for CI signing instead of running locally.

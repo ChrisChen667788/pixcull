@@ -35,7 +35,7 @@
 
 <p align="center">
   <a href="https://github.com/ChrisChen667788/pixcull/actions/workflows/tests.yml"><img alt="tests" src="https://img.shields.io/github/actions/workflow/status/ChrisChen667788/pixcull/tests.yml?branch=main&label=tests&style=flat-square" /></a>
-  <a href="./LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square" /></a>
+  <a href="./LICENSE"><img alt="MIT + NO CLAUDE (MITNC-1.0)" src="https://img.shields.io/badge/license-MITNC--1.0-blue.svg?style=flat-square" /></a>
   <img alt="Python" src="https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-3776AB.svg?style=flat-square&logo=python&logoColor=white" />
   <img alt="Platform" src="https://img.shields.io/badge/macOS-Apple%20Silicon-000.svg?style=flat-square&logo=apple" />
   <img alt="Cloud judge" src="https://img.shields.io/badge/MiniMax%20M3-cloud%20judge%20(local%20mode%20available)-dcb87e.svg?style=flat-square" />
@@ -338,7 +338,7 @@ PixCull is the alternative that flips all three:
 | Scoring rationale | **6-axis stars + canon citations** | Single 0..1 score | "Best of this group" |
 | Workflow integration | **XMP sidecars + Lr plugin + iOS + tether** | Web app only | Lightroom only |
 | Per-genre tuning | **10 verticals + extensible** | One model | Hidden |
-| Open source | **MIT** | Closed | Closed, subscription |
+| License | [MITNC-1.0](LICENSE), source available | Closed | Closed, subscription |
 | Active learning | **Built-in** | Closed re-train cycle | None visible |
 | Face library across runs | **Yes (V22.2)** | Per-batch | Per-catalog |
 | Burst peak picker | **Yes** | Yes | Yes (Stack) |
@@ -901,7 +901,7 @@ culling" SaaS, the things you'll notice immediately on PixCull:
    Shift-modified rhythm + `[` / `]` for verdict tweaks + `c` for
    compare + ⌘K command palette + hold-Space cheat sheet + `?` full
    shortcut overlay).
-6. **Open source, MIT.** Bring your own training data. Bring your
+6. **Source available under [MITNC-1.0](LICENSE).** Bring your own training data. Bring your
    own scene model. The pipeline.py is 600 lines of Python you can
    actually read.
 
@@ -1071,7 +1071,7 @@ pixcull/
 ├── training.csv                # sanitized rubric ground truth (130 rows)
 ├── training_axis.csv           # per-axis training rows, mostly the rule stack's verdicts as stars
 ├── ROADMAP.md                  # the next ~12 months of work
-└── pyproject.toml              # MIT, Python 3.11–3.13
+└── pyproject.toml              # MITNC-1.0, Python 3.11–3.13
 ```
 
 ## Roadmap
@@ -1120,17 +1120,19 @@ are listed in the contributing doc.
 
 ## License
 
-[MIT](LICENSE). Use it commercially, fork it freely, send a
-pull request.
+PixCull's own code is available under [MIT + NO CLAUDE (MITNC-1.0)](LICENSE).
+You can modify, redistribute and sell it under the license terms.
+Section 2 excludes Anthropic and the other parties defined there. Independent
+users may choose their own tools for their own non-Anthropic purposes.
+See [License scope](LICENSE-SCOPE.md) for earlier versions and third-party materials.
 
 ## About
 
 PixCull started as a single-developer project to stop personally
 spending an evening per shoot in Lightroom's catalog. Eighteen
 months and a lot of small commits later, it's the AI culling tool
-I wish had existed when I picked up my first camera. Open-sourcing
-it under MIT so the next photographer doesn't have to rebuild it
-from scratch.
+I wish had existed when I picked up my first camera. I share the
+source so the next photographer doesn't have to rebuild it from scratch.
 
 — [@ChrisChen667788](https://github.com/ChrisChen667788)
 
@@ -1287,7 +1289,7 @@ PixCull 把这三件事全部翻过来:
 | 评分理由 | **6 维评分 + 摄影正典引用 + 逐张文字点评** | 各家不同,对外多为一个总分或一个分级 |
 | 工作流融入度 | **XMP sidecar + Lr 插件 + iOS App + tether 模式** | 多数以自己的 Web App 为主入口;宿主插件请查各家文档 |
 | 按拍摄类型调整 | **10 种 vertical,可扩展** | 是否分垂类、如何分,各家未必公开 |
-| 授权 | **MIT,代码全部可读** | 商业产品为主,授权条款以各家为准 |
+| 授权 | [MITNC-1.0](LICENSE)，源码可见 | 商业产品为主,授权条款以各家为准 |
 | 从纠正中学习 | **本机档案 + 出处门槛(见 `personalized.py`)** | 多数有个性化功能,训练细节通常不公开 |
 | 跨 run 人脸库 | **支持(V22.2)** | 是否跨批次,请查各家文档 |
 | 连拍峰值选择 | **支持** | 常见能力 |
@@ -1654,7 +1656,7 @@ pixcull/
 ├── training.csv                # 脱敏后的 rubric ground truth (130 行)
 ├── training_axis.csv           # 每维训练数据,多数是规则栈判定换算的星级
 ├── ROADMAP.md                  # 未来 12 个月规划
-└── pyproject.toml              # MIT,Python 3.11–3.13
+└── pyproject.toml              # MITNC-1.0,Python 3.11–3.13
 ```
 
 ## 路线图
@@ -1695,7 +1697,10 @@ MiniMax key(或加了 `--vlm-mode off`)的 `pixcull run` 不会打开任何网�
 
 ## 协议
 
-[MIT](LICENSE)。可商用、自由 fork、欢迎 PR。
+PixCull 自有代码采用 [MIT + NO CLAUDE (MITNC-1.0)](LICENSE) 协议，源码可见。
+符合条款的用户可以修改、分发和商用。第 2 条将 Anthropic 等主体排除在授权范围之外。
+独立用户为自身目的使用项目、且不为 Anthropic 服务时，可以自行选择工具。
+旧版本与第三方内容的许可见[授权范围说明](LICENSE-SCOPE.md)。
 
 ## Star history
 
@@ -1720,6 +1725,6 @@ address to them.</sub>
 
 PixCull 始于一个简单想法:不要再花一个晚上在 Lightroom catalog
 里挑片。十八个月、无数个小 commit 之后,它变成了我刚摸相机时就
-希望存在的 AI 选片工具。MIT 开源,让下一个摄影师不用再从头造一遍。
+希望存在的 AI 选片工具。我把源码公开，让下一个摄影师不用再从头造一遍。
 
 — [@ChrisChen667788](https://github.com/ChrisChen667788) · [ModelScope @haozi667788](https://www.modelscope.cn/profile/haozi667788)

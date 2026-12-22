@@ -51,7 +51,7 @@ ENV PIP_EXTRA_INDEX_URL=https://download.pytorch.org/whl/cpu
 
 # Copy minimal install metadata first so the heavy pip-install
 # layer caches between rebuilds when only source code changes.
-COPY pyproject.toml README.md LICENSE ./
+COPY pyproject.toml README.md README-PYPI.md LICENSE LICENSE-SCOPE.md ./
 COPY pixcull/ ./pixcull/
 
 RUN pip install --upgrade pip && \

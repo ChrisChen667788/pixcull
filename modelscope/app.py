@@ -454,7 +454,7 @@ with gr.Blocks(title="PixCull — AI 选片 · v2.8", theme=THEME, css=CUSTOM_CS
 - 🎯 **从纠正中学习** — 你改判后写入个人画像,阈值自动微调 + "🎯 已按你调校" 徽标
 - ⌨️ **键盘优先 cull 流** + 🔍 **自然语言语义搜索**(CLIP)
 - 🎨 **v2.8 OKLCH 三变量配色** — base/accent/contrast 派生全部表面,旧浏览器 hex 兜底
-- 📤 **XMP / DNG / CSV / JSON 导出** · 💾 **5k+ 张稳定** · 0 上传 · 开源
+- 📤 **XMP / DNG / CSV / JSON 导出** · 💾 **5k+ 张稳定** · 0 上传 · 源码可见
         """
     )
 
@@ -519,7 +519,7 @@ with gr.Blocks(title="PixCull — AI 选片 · v2.8", theme=THEME, css=CUSTOM_CS
 #### 关于 PixCull v2.8
 
 PixCull 是一个本地优先的摄影师 / 视频博主 AI 选片工具。在你的电脑上跑,
-照片 / 视频永远不上传。开源:
+照片 / 视频永远不上传。源码采用 [MITNC-1.0](https://github.com/ChrisChen667788/pixcull/blob/main/LICENSE) 协议。
 [github.com/ChrisChen667788/pixcull](https://github.com/ChrisChen667788/pixcull)
 
 **双语字幕的后端逻辑**(与桌面版一致,本页如实标注当前用的是哪个):

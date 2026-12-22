@@ -40,13 +40,12 @@ SPARKLE_NET_SIGN_BIN=/path/to/NetSparkleGenerator
 
 ## 2. SignPath cloud signing (recommended path)
 
-**Why SignPath**: free for open-source projects (PixCull qualifies),
-their HSM stores the cert so your laptop never sees it, and their
-GitHub Action integrates cleanly with the release flow.
+PixCull uses [MITNC-1.0](../LICENSE). Confirm eligibility with SignPath
+before relying on an open-source sponsorship. The local certificate
+option in §3 is available without a SignPath account.
 
-1. Apply at <https://about.signpath.io/open-source>. Tell them the
-   PixCull GitHub URL — they typically approve OSS within 1–2
-   business days.
+1. Ask [SignPath](https://about.signpath.io/open-source) which plan covers
+   the current license. Include the PixCull repository URL.
 2. After approval, log in and create a project named `pixcull`.
 3. Under *Signing Policies*, create one called `release-signing`
    with these settings:

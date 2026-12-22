@@ -101,4 +101,7 @@ interactive review workspace: keyboard-first grid, ⌘K palette, per-axis
 - [Releases](https://github.com/ChrisChen667788/pixcull/releases)
 - [ModelScope mirror](https://www.modelscope.cn/models/haozi667788/pixcull)
 
-MIT © Chris Chen
+© Chris Chen · [MIT + NO CLAUDE (MITNC-1.0)](https://github.com/ChrisChen667788/pixcull/blob/main/LICENSE)
+
+PixCull is source-available. Section 2 excludes Anthropic and related parties.
+See [License scope](https://github.com/ChrisChen667788/pixcull/blob/main/LICENSE-SCOPE.md) for earlier versions and third-party materials.
