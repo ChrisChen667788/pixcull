@@ -249,3 +249,31 @@ def test_builtin_example_wildlife_loads(tmp_path, monkeypatch):
     assert info["example_wildlife"].n_axes == 1
     assert info["example_wildlife"].n_cull_reasons == 2
     assert not info["example_wildlife"].enabled   # opt-in by default
+
+
+def test_events_reach_an_enabled_observer_after_persistence(tmp_path, monkeypatch):
+    import io
+    from types import SimpleNamespace
+
+    from pixcull import plugins
+    from pixcull.pipeline import orchestrator
+    from pixcull.report import serve_app
+
+    registry = plugins._Registry()
+    monkeypatch.setattr(plugins, "_registry", registry)
+    events = []
+    api = plugins.PluginAPI("recorder")
+    api.on("after_pipeline_complete", lambda event: events.append(event["output"]))
+    api.on("after_decision_change", lambda event: events.append(
+        (event["decision"], (tmp_path / "annotations.jsonl").read_text())))
+    registry.register("recorder", {}, api, "fixture", True)
+    monkeypatch.setattr(orchestrator, "parallel_analyze", lambda *a, **kw: [])
+    orchestrator.run_pipeline(tmp_path, tmp_path)
+    monkeypatch.setattr(serve_app, "_get_run", lambda rid: {"output_dir": str(tmp_path)})
+    monkeypatch.setattr(serve_app, "_annotations_since_retrain", 0)
+    payload = b'{"overall_label":"keep"}'
+    request = SimpleNamespace(headers={"Content-Length": len(payload)}, rfile=io.BytesIO(payload),
+                              _send_json=lambda *a: None)
+    serve_app._Handler._handle_save_annotation(request, "test/frame.jpg")
+    assert events[0] == str(tmp_path)
+    assert events[1][0] == "keep" and "frame.jpg" in events[1][1]

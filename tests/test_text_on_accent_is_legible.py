@@ -33,21 +33,8 @@ STOP_MIN = 3.0
 #: At or above this opacity a background is an accent fill, not a tint.
 FILL_ALPHA = 0.5
 
-#: Accent-coloured text on an accent *tint*, light theme, measured below
-#: 4.5:1 (4.11–4.48) when v3.104 fixed the fills. A different defect —
-#: the text colour, not the fill — and a visible change of its own, so it
-#: is recorded rather than fixed here. The check below fails if this list
-#: grows, and if an entry is fixed without being taken off it.
-KNOWN_TINT_SHORTFALLS = {
-    "light": {
-        ".tuned-badge", ".presence-pill", ".stats .vertical-badge",
-        ".cluster-divider .compare-btn", ".row1 .style-chip",
-        ".filters button.export-btn:hover", ".row1 .rs.meta",
-        ".chip--brand", ".row1 .moment-chip", ".onboard-tip .onb-dismiss",
-        ".scene-anomaly-banner", ".shortcuts-ctx-badge",
-        ".lightbox .info-pane .style-tag",
-    },
-}
+# v3.115 closes all thirteen measured exceptions. No new ones are allowed.
+KNOWN_TINT_SHORTFALLS = {}
 
 _COLLECT = r"""(theme) => {
   if (theme === 'light') document.documentElement.setAttribute('data-theme', 'light');
@@ -110,17 +97,26 @@ def _over(c, ground):
     return [c[i] * a + ground[i] * (1 - a) for i in range(3)]
 
 
-def measure(page: Path, themes=("dark", "light")):
+@pytest.fixture(scope="module")
+def chromium():
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        try:
+            yield browser
+        finally:
+            browser.close()
+
+
+def measure(browser, page: Path, themes=("dark", "light")):
     """{theme: [(selector, text-vs-mean, worst-stop, alpha)]} for one page.
 
     ``alpha`` is the most transparent stop: an accent *fill* is opaque or
     nearly so; a *tint* (`--accent-soft`, 10–16%) is mostly page ground.
     """
-    from playwright.sync_api import sync_playwright
     res = {}
-    with sync_playwright() as p:
-        browser = p.chromium.launch()
-        pg = browser.new_page()
+    with browser.new_context() as context:
+        pg = context.new_page()
         pg.route("**/*", lambda r: r.continue_() if r.request.url.startswith("file:")
                  else r.abort())
         pg.goto(page.resolve().as_uri(), wait_until="domcontentloaded",
@@ -138,7 +134,6 @@ def measure(page: Path, themes=("dark", "light")):
                              round(min(_ratio(fg, s) for s in stops), 2),
                              min(s[3] for s in r["stops"]) / 255))
             res[theme] = rows
-        browser.close()
     return res
 
 
@@ -154,8 +149,8 @@ def _failures(res, fills=True):
     return bad
 
 
-def test_text_on_the_accent_is_legible_in_both_themes():
-    res = measure(TEMPLATES / "results.html")
+def test_text_on_the_accent_is_legible_in_both_themes(chromium):
+    res = measure(chromium, TEMPLATES / "results.html")
     # Sentinel: the walk has to reach the primary buttons, or an empty
     # list would agree with any colour.
     sels = " ".join(r[0] for r in res["dark"])
@@ -170,17 +165,17 @@ def test_text_on_the_accent_is_legible_in_both_themes():
 
 
 @pytest.mark.parametrize("page", ["video_review.html", "timeline.html"])
-def test_the_dark_only_pages_draw_legible_text_on_the_accent(page):
+def test_the_dark_only_pages_draw_legible_text_on_the_accent(chromium, page):
     """These two have one theme and their own palette."""
-    res = measure(TEMPLATES / page, themes=("dark",))
+    res = measure(chromium, TEMPLATES / page, themes=("dark",))
     assert res["dark"], f"no accent rule with text measured in {page}"
     bad = _failures(res)
     assert not bad, "\n".join(bad)
 
 
-def test_accent_text_on_a_tint_does_not_get_worse():
+def test_accent_text_on_a_tint_does_not_get_worse(chromium):
     """The ratchet for the defect v3.104 measured and did not fix."""
-    res = measure(TEMPLATES / "results.html")
+    res = measure(chromium, TEMPLATES / "results.html")
     now = {}
     for theme, rows in res.items():
         for sel, mean, worst, alpha in rows:
@@ -200,7 +195,7 @@ _PAGES = sorted(p.name for p in (TEMPLATES / "pages").glob("*.html"))
 
 
 @pytest.mark.parametrize("name", _PAGES)
-def test_the_server_pages_draw_legible_text_on_the_accent(name, tmp_path):
+def test_the_server_pages_draw_legible_text_on_the_accent(chromium, name, tmp_path):
     """The pages under templates/pages/ carry the server's own token CSS,
     which has a light theme of its own. Rendered the way the server
     serves them, then measured like the results page. Measured on the tree
@@ -212,6 +207,6 @@ def test_the_server_pages_draw_legible_text_on_the_accent(name, tmp_path):
     assert "--on-accent" in html, f"{name} does not get the shared tokens"
     page = tmp_path / name
     page.write_text(html, encoding="utf-8")
-    res = measure(page)
+    res = measure(chromium, page)
     bad = _failures(res)
     assert not bad, f"{name}:\n  " + "\n  ".join(bad)

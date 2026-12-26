@@ -58,15 +58,15 @@ def test_the_gaps_are_named_rather_than_counted():
     """"11 things are missing" is a number. "eyes-open is the live
     question and it is absent" is work."""
     gaps = TD.gaps()
-    assert gaps
-    assert all(why.strip() for _, why in gaps)
+    assert not gaps, gaps
+    assert not TD.undecided()
 
 
-def test_the_eyes_open_signals_are_recorded_as_gaps_not_as_deliberate():
+def test_the_eyes_open_signals_are_live():
     """A tethered portrait session is watching for blinks. Calling that
     a deliberate omission would be the file lying to the next reader."""
     for col in ("face_count", "face_max_blink", "face_region_lap_var"):
-        assert TD.disposition_for(col)[0] == "gap"
+        assert col in TD.TETHER_COLUMNS
 
 
 def test_whole_shoot_passes_are_impossible_not_gaps():

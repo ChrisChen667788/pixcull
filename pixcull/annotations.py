@@ -58,7 +58,8 @@ def decision_overrides(output_dir: Path | str) -> dict[str, str]:
                 rec = json.loads(f.read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 continue
-            if isinstance(rec, dict) and rec.get("decision") in DECISIONS:
+            if (isinstance(rec, dict) and isinstance(rec.get("decision"), str)
+                    and rec["decision"] in DECISIONS):
                 out[f.stem] = rec["decision"]
 
     jsonl = root / "annotations.jsonl"
@@ -77,7 +78,7 @@ def decision_overrides(output_dir: Path | str) -> dict[str, str]:
                         continue
                     fn = rec.get("filename")
                     label = rec.get("overall_label") or rec.get("decision")
-                    if fn and label in DECISIONS:
+                    if isinstance(fn, str) and fn and isinstance(label, str) and label in DECISIONS:
                         out[fn] = label
         except OSError:
             pass

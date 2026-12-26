@@ -10,8 +10,7 @@ via a signed license token saved in
   tier          "free" | "pro" | "studio" | "lifetime"
   expires_at    UNIX seconds; absent = perpetual
   monthly_quota integer; -1 = unlimited
-  signature     HMAC-SHA256 over the rest, with a public-key-style
-                offline-verifiable scheme
+  signature     Ed25519 over the base64url payload
 
 Free tier
 =========
@@ -42,8 +41,8 @@ from __future__ import annotations
 
 import base64
 import datetime
-import hashlib
-import hmac
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 import json
 import os
 from dataclasses import dataclass, field
@@ -53,7 +52,7 @@ from pathlib import Path
 # Public verification key — anyone can verify licenses; only the
 # license-issuing server can sign them. Replace this in your
 # production fork with the real key embedded in the .app bundle.
-_VERIFY_KEY = b"pixcull-v12-public-verify-key-replace-in-prod"
+_VERIFY_KEY: bytes | None = None  # unprovisioned builds reject paid credentials
 
 # V12.1 — cloud verification server. Defaults to the public
 # pixcull.dev endpoint; overridable via PIXCULL_LICENSE_API env
@@ -118,31 +117,17 @@ def _now() -> float:
     return datetime.datetime.now().timestamp()
 
 
-def _hmac(payload: bytes) -> str:
-    return base64.urlsafe_b64encode(
-        hmac.new(_VERIFY_KEY, payload, hashlib.sha256).digest()
-    ).decode("ascii").rstrip("=")
-
-
-def encode_license(payload: dict) -> str:
-    """Helper for the issuing server (or for tests).
-
-    Token format: <base64(json payload)>.<base64(hmac)>
-    """
-    body = base64.urlsafe_b64encode(
-        json.dumps(payload, sort_keys=True).encode("utf-8")
-    ).decode("ascii").rstrip("=")
-    sig = _hmac(body.encode("ascii"))
-    return f"{body}.{sig}"
-
-
 def decode_license(token: str) -> License | None:
-    """Verify HMAC + parse. Returns None on tamper / malformed."""
-    if not token or "." not in token:
+    """Accept only canonical Ed25519 signatures under the pinned key."""
+    if not _VERIFY_KEY or not isinstance(token, str) or token.count(".") != 1:
         return None
-    body_b64, sig = token.rsplit(".", 1)
-    expected = _hmac(body_b64.encode("ascii"))
-    if not hmac.compare_digest(expected, sig):
+    body_b64, sig = token.split(".")
+    try:
+        raw = base64.urlsafe_b64decode(sig + "==")
+        if base64.urlsafe_b64encode(raw).decode().rstrip("=") != sig:
+            return None
+        Ed25519PublicKey.from_public_bytes(_VERIFY_KEY).verify(raw, body_b64.encode("ascii"))
+    except (ValueError, InvalidSignature):
         return None
     try:
         # Pad b64 if needed
@@ -319,7 +304,7 @@ def status_line() -> str:
 #
 # Why this exists
 # ---------------
-# Offline HMAC verification (decode_license) catches naive token
+# Offline Ed25519 verification (decode_license) catches naive token
 # forgery, but it can't stop a stolen / refunded / abused token —
 # the bytes still verify. The cloud server keeps a revocation list
 # AND can roll the token's expires_at forward as the user keeps

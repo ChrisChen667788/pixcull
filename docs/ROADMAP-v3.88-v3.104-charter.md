@@ -1453,7 +1453,58 @@ That is a change to the text colour, visible in its own right, so the
 thirteen are a ratchet in the same test: a fourteenth fails, and fixing one
 without taking it off the list fails too.
 
-### v3.105 — the ledger, and the competitive refresh that did not run
+### v3.105 — the face detector was reporting to Google
+
+Inserted at the owner's request (2026-11-26), the way v3.102 was: the
+ledger and the refresh move to v3.106.
+
+It was noticed in a log, not looked for. A PoseLandmarker pass over 1,700
+images printed `Failed to send to clearcut: FAILED_PRECONDITION: Not valid
+for uploading until …` about once a minute, and `lsof` showed the Python
+process holding a connection to the local proxy. That line is printed
+after a send succeeds, not instead of one: the time it names was fifteen
+minutes after an upload that had just completed.
+
+From 0.10.35 MediaPipe's PyPI wheel carries Google's Clearcut uploader in
+`libmediapipe`. Sixty seconds after a task is created it POSTs to
+`play.googleapis.com/log`, one request per task, so `FaceDetector` makes
+two per worker. On macOS the request goes through NSURLSession and the
+system proxy, not `HTTPS_PROXY`. The body was captured in-process with
+every outbound connection denied and decoded with the schema the library
+embeds: platform, Python version, task names, init latency, and every 30 s
+a call count and latencies. No pixels, file names or paths. Setting the
+host environment to unknown, or the CA bundle to a missing file, does not
+stop it, and upstream will not add a switch (google-ai-edge/mediapipe#6291).
+
+Nothing PixCull ran could have seen it. The v3.89 measurement and
+`tests/test_runs_without_network.py` refuse Python's `socket`, which this
+request never touches, and a 32-photo run ends before the timer. A
+240-frame `pixcull run --vlm-mode off` made eight requests; 60 and 120
+frames made none, by about a second of worker lifetime.
+
+The `[face]` extra is capped below 0.10.34. On the 0.10.33 macOS wheel the
+uploader's strings are absent and CFNetwork is not linked; the tripwire
+ran its full 75 s; face metrics, flags and boxes match 0.10.35 exactly on
+the astronaut fixture and the 32 sample frames; and the 240-frame run,
+with `PIXCULL_DETECTOR_CACHE=0` so that the detector actually ran,
+made no request. The first attempt at that run hit the cache, analysed 240
+frames in 1.5 s, and would have reported "no requests" about anything.
+
+`tests/test_face_detector_sends_nothing.py` holds it twice. The scan reads
+the installed native library for the uploader on every platform; the
+tripwire runs `FaceDetector` for 75 s under
+`(deny network-outbound (remote ip) (with send-signal SIGKILL))`, loopback
+included. Each has a control that fails if it could not have seen
+anything. With 0.10.35 both fail, the tripwire at 55-60 s. The evidence is
+`docs/MEDIAPIPE-TELEMETRY.md`.
+
+Not checked here: the Linux and Windows 0.10.33 wheels and 0.10.33 on
+Python 3.13. The hermetic lane installs `[face]` on Linux under 3.12 and
+3.13 and runs the scan; no lane runs Windows. The cap is a dead end: 1.x also reports, and
+upstream says every platform will. Replacing the detector is on
+`docs/OPEN-ITEMS.md`.
+
+### v3.106 — the ledger, and the competitive refresh that did not run
 
 Close the OPEN-ITEMS rows that are closed in the code (three skip-ledger
 gaps, the `import-catalog` traceback, the synthetic `24-transcript-edit`

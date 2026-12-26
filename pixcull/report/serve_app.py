@@ -10839,6 +10839,9 @@ class _Handler(BaseHTTPRequestHandler):
         except (json.JSONDecodeError, UnicodeDecodeError):
             self.send_error(400, "invalid JSON")
             return True
+        if not isinstance(body, dict) or not isinstance(body.get("personalized", False), bool):
+            self.send_error(400, "Expected an object and boolean personalized")
+            return True
         folder = str(body.get("folder") or "").strip()
         if not folder:
             self.send_error(400, "missing 'folder'")
@@ -10846,7 +10849,8 @@ class _Handler(BaseHTTPRequestHandler):
         vertical = body.get("vertical") or None
         from pixcull.tether import start_session
         try:
-            session = start_session(Path(folder), vertical=vertical)
+            session = start_session(Path(folder), vertical=vertical,
+                                    personalized=body.get("personalized") is True)
         except ValueError as exc:
             self.send_error(400, str(exc))
             return True
@@ -11595,12 +11599,18 @@ class _Handler(BaseHTTPRequestHandler):
         # Read optional body for target mode
         clen = int(self.headers.get("Content-Length", "0") or "0")
         target_mode = "tmp"
+        naming = "lightroom"
         if clen > 0:
             try:
                 params = json.loads(self.rfile.read(clen).decode("utf-8") or "{}")
+                if not isinstance(params, dict) or params.get("naming", "lightroom") not in ("lightroom", "darktable"):
+                    self._reject_upload(400, "expected object with lightroom or darktable naming")
+                    return
+                naming = params.get("naming", "lightroom")
                 target_mode = params.get("target", "tmp")
             except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-                _dbg("export/parse_body", exc)
+                self._reject_upload(400, "invalid export JSON")
+                return
         # V29.1 — new "embedded" mode writes IPTC INTO the original
         # file via exiftool. Same scope rules as "alongside": only
         # works for scanned runs where we know the originals.
@@ -11637,7 +11647,7 @@ class _Handler(BaseHTTPRequestHandler):
         )
 
         output_dir = Path(run["output_dir"])
-        xmp_dir = output_dir / "xmp"
+        xmp_dir = output_dir / ("xmp-darktable" if naming == "darktable" else "xmp")
         xmp_dir.mkdir(parents=True, exist_ok=True)
 
         # V29 — surface face cluster labels + run vertical for IPTC
@@ -11674,10 +11684,14 @@ class _Handler(BaseHTTPRequestHandler):
                     skipped += 1
                     continue
                 # Sidecar lands at <orig_dir>/<stem>.xmp
-                write_xmp(src, stars, label,
-                          keywords=iptc["keywords"],
-                          description=iptc["description"],
-                          headline=iptc["headline"])
+                try:
+                    write_xmp(src, stars, label, naming=naming,
+                              keywords=iptc["keywords"],
+                              description=iptc["description"],
+                              headline=iptc["headline"])
+                except (OSError, ValueError):
+                    self._reject_upload(409, f"Could not safely write sidecar. {written} written before stopping.")
+                    return
             elif target_mode == "embedded":
                 # V29.1 — write IPTC into the original via exiftool.
                 # No sidecar; metadata travels with the file.
@@ -11698,10 +11712,14 @@ class _Handler(BaseHTTPRequestHandler):
                     continue
             else:
                 virtual = xmp_dir / Path(fn).name
-                write_xmp(virtual, stars, label,
-                          keywords=iptc["keywords"],
-                          description=iptc["description"],
-                          headline=iptc["headline"])
+                try:
+                    write_xmp(virtual, stars, label, naming=naming,
+                              keywords=iptc["keywords"],
+                              description=iptc["description"],
+                              headline=iptc["headline"])
+                except (OSError, ValueError):
+                    self._reject_upload(409, f"Could not safely write sidecar. {written} written before stopping.")
+                    return
             written += 1
             per_decision[decision] += 1
 
@@ -11711,8 +11729,13 @@ class _Handler(BaseHTTPRequestHandler):
             "per_decision": dict(per_decision),
             "target": target_mode,
         }
+        from pixcull.plugins import fire_event
+        fire_event("after_export", {**response, "run_id": run_id,
+                                    "per_decision": dict(per_decision)})
         if target_mode == "tmp":
             response["zip_url"] = f"/xmp_zip/{run_id}"
+            if naming == "darktable":
+                response["zip_url"] += "?naming=darktable"
             response["xmp_dir"] = str(xmp_dir)
         else:
             response["origin_folder"] = run.get("origin_folder") or run.get("source_dir")
@@ -11981,7 +12004,9 @@ class _Handler(BaseHTTPRequestHandler):
         if run is None:
             self.send_error(404, "no such run")
             return
-        xmp_dir = Path(run["output_dir"]) / "xmp"
+        from urllib.parse import parse_qs, urlparse
+        darktable = parse_qs(urlparse(self.path).query).get("naming") == ["darktable"]
+        xmp_dir = Path(run["output_dir"]) / ("xmp-darktable" if darktable else "xmp")
         if not xmp_dir.exists():
             self.send_error(404, "no xmp exported yet — POST /export first")
             return
@@ -12381,6 +12406,12 @@ class _Handler(BaseHTTPRequestHandler):
         ann_path.parent.mkdir(parents=True, exist_ok=True)
         with open(ann_path, "a", encoding="utf-8") as f:
             f.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+        if overall_label_clean in ("keep", "maybe", "cull"):
+            from pixcull.plugins import fire_event
+            fire_event("after_decision_change", {
+                "run_id": run_id, "filename": fn, "decision": overall_label_clean,
+            })
 
         # v0.12-P0-3 — invalidate hard-example cache when the user
         # just produced a reversal.  Next next_to_label call will see

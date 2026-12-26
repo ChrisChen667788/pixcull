@@ -1,4 +1,20 @@
-# PixCull Roadmap — V30 status check
+# PixCull 产品路线图
+
+面向专业摄影师和摄影爱好者的 AI 选片、拍摄辅助与交付质量保障系统。
+
+**PixCull — AI Culling & Delivery Assurance for Professional Photographers**
+
+- 拍摄时，尽早发现可能漏掉的重要画面。
+- 选片时，理解摄影师的审美和客户的具体要求。
+- 交付时，检查每一项承诺是否真正落实。
+
+[产品设计与对照验收](docs/PRODUCT-STRATEGY-v3.155.md) · [个人模型和全双工语音](docs/DUPLEX-v3.155.md) · [v3.155 至 v3.204 候选任务](docs/ROADMAP-v3.155-v3.204.md)
+
+上一阶段为 [v3.105 至 v3.154 本地集成](docs/ROADMAP-v3.105-v3.154.md)。新增计划尚未发布。以下 V30 内容保留为历史记录，不作为当前排期或功能可用性依据。
+
+---
+
+## PixCull Roadmap — V30 status check
 
 Living doc. Order = current best-guess priority but not commitments.
 Last refreshed at the V22.2 + INFRA-5 commit (post-V29).

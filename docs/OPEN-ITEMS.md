@@ -70,11 +70,10 @@ of photographs against 67.4% with none, 47 of the 50 extra on the one event shoo
 first and third were answered "not now": the active profile still carries
 its −0.080 fitted against 65%, and each run says so.
 
-**Found by that version's review, not changed: the live tether path ignores
-the profile.** `run_pipeline` (`pixcull run`, the web analysis) applies an
-active profile's shift; `tether._analyze_one_file` calls `decide()` without
-`personal_shift`. The same photograph can be judged differently live and in
-a run. Which one is right depends on the decisions above.
+**v3.113 — optional personalisation on live capture.** The default remains
+off. Selecting a trusted active profile applies its thresholds, scene
+exemptions and axis weights to new frames. This does not run the later
+whole-shoot passes or establish that the profile improves decisions.
 
 **v3.8 was measured in v3.99 (2026-10-29): a profile per kind of shoot does
 not help.** Only portrait was shot more than once. Held out a shoot at a time,
@@ -147,10 +146,7 @@ almost nothing to import here.
 So the feature works and its premise does not hold for this user. Worth
 knowing before anything is built on top of it.
 
-**Found while checking:** `import-catalog` answers a file it cannot open
-with a raw traceback rather than the clean refusal the section above
-describes — the same shape as the `contact-sheet` fault fixed in v3.75,
-which that sweep did not reach.
+Closed in the CLI. An unreadable catalogue gets a clean refusal.
 
 ---
 
@@ -430,9 +426,7 @@ of its 608 rows were endorsements, its folds straddle zero, and the two
 documents that quote it now say so. Numbers and the rerunnable command are
 in the v3.96 entry of `docs/ROADMAP-v3.88-v3.104-charter.md`.
 
-**`24-transcript-edit.png` is still synthetic**, and declared as such. It needs
-footage with speech in it; the owner's working copy of the source clip is no
-longer on this machine.
+Re-shot from real footage in v3.77. The frame clearance applies only to this capture (see screenshot-dispositions.tsv).
 
 ---
 
@@ -447,26 +441,16 @@ with `--host 0.0.0.0` and opened the page by its LAN address. Either wire the
 module up and measure it, or delete it. Until then the guide says what the
 polling does.
 
-**The licence signing key cannot be rotated without editing the source.**
-`issue_license.py` and the webhook script promised a `PIXCULL_LICENSE_KEY`
-override that nothing read; they sign with `_VERIFY_KEY` in
-`pixcull/license/__init__.py`, the development value. The quota gate is off
-by default, so no paid token depends on it today. Before a paid tier ships,
-the key has to come from outside the repository, for the verifier and the
-issuer together. It is also an HMAC key, so the verifier that ships in every
-install can mint a token as easily as check one; signing has to become
-asymmetric before the key means anything.
+**Issuer provisioning remains open.** The verifier now expects a pinned
+Ed25519 public key. No production key is provisioned. Old shared-key
+tokens require reissue before enabling quotas.
 
-**The plugin SDK registers things and nothing reads them.** Found while
-answering issue #11. `pixcull/plugins/__init__.py` says a plugin can add a
-rubric axis "that the scoring pipeline calls", custom cull reasons, and
-observers on `after_pipeline_complete` and friends. `register_rubric_axis`
-takes a name, labels and a weight but no function, and the only reader of
-the registered axes and cull reasons is `pixcull plugins` counting them;
-nothing in the tree calls `fire_event`. The public READMEs do not advertise
-the SDK, so this is the module's own description. Either wire one extension
-point end to end with a test that a plugin changes an outcome, or say in the
-module that it registers and does not yet act.
+**Observers.** Pipeline start/completion, review label saves and sidecar
+export now dispatch events. Custom axes and reasons remain registration-only.
+
+**Pose.** The November study used 756 labels. With a whole shoot held out,
+adding pose reduced AUC in three of four evaluable shoots. No scoring change.
+Revisit with full-body fashion or dance shoots labelled by rejection reason.
 
 ---
 
@@ -555,7 +539,7 @@ by coincidence on a surface that does not follow the theme, and the 24 in
 script sit in the lightbox and modals, whose surfaces need reading first.
 Held by `tests/test_every_colour_that_paints_is_counted.py`.
 
-**Open from v3.104: accent text on an accent tint, light theme.** Thirteen
+**Resolved in v3.115.** The browser contrast test now admits zero exceptions. Historical finding from v3.104 — Thirteen
 rules draw `--accent`-family text on a 10–16% accent tint at 4.11–4.48:1,
 just under WCAG's 4.5. Fixing it means a darker text step in the light
 theme, a visible change, so it waits for a decision. Listed, and held from
@@ -565,6 +549,20 @@ Related, and also a visible change: the champagne-to-bronze brand gradient
 puts dark text at 6.36:1 in the middle, where labels sit, but 4.15:1 at the
 bronze corner. The contrast test holds text to the fill's mean and allows
 3:1 at a stop; a gradient whose dark end stays above 4.5:1 would close it.
+
+**Open from v3.105: the face detector is held on an old MediaPipe.**
+0.10.35 and every 1.x release carry Google's usage uploader, upstream has
+said there will be no switch and that every platform gets it, so `[face]`
+is capped at 0.10.33 and can never move up. That is a dead end, not a fix.
+The way out is a detector that does not come from that wheel: OpenCV,
+already a dependency, ships YuNet for faces, but closed eyes come from
+MediaPipe's blendshapes and need a replacement measured against them. Until
+then a MediaPipe security fix cannot be taken. Also unchecked here: the
+Linux and Windows 0.10.33 wheels and 0.10.33 on Python 3.13. The hermetic
+lane installs `[face]` on Linux under 3.12 and 3.13 and runs the scan, so
+the next push answers two of the three; no lane runs Windows.
+`docs/MEDIAPIPE-TELEMETRY.md`;
+held by `tests/test_face_detector_sends_nothing.py`.
 
 ---
 
@@ -621,23 +619,9 @@ deliberately.
 
 ---
 
-## Three gaps the skip ledger now names
+## Skip coverage reconciled in v3.106
 
-v3.51 turned the CI skip census into `tests/ci_skip_dispositions.tsv`,
-where a row marked `gap` has to say what closes it. Three do, and each is
-the same one-line shape as the fix that closed the face extra:
-
-1. **`zeroconf not installed`** — multi-machine sync discovery, three
-   tests, no CI coverage. Closed by adding the `sync` extra to the
-   hermetic install.
-2. **`shot detection extra not installed`** — README claim 17 says a reel
-   candidate never spans a hard cut. Closed by adding `pixcull[shots]`.
-3. **`scikit-image unavailable`** — the public-domain astronaut face.
-   v3.50 installs it, so this should already be gone; if the reason
-   reappears the install did not take.
-
-These are engineering, not owner asks. They are here so the next block
-starts from a list rather than from another accident.
+The sync and scikit-image installs cover discovery and the astronaut fixture. The shots lane exercises the slow cut test (see ci_skip_dispositions.tsv).
 
 ---
 

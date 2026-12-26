@@ -154,6 +154,23 @@ def test_journey_serve_then_export(shoot, tmp_path):
                 f"img{i}.jpg missing from the results page — the run "
                 f"loaded but its rows didn't")
 
+        # Export both naming modes in succession. A ZIP must never mix them.
+        import io
+        import zipfile
+        for naming, suffix in (("lightroom", ".xmp"), ("darktable", ".jpg.xmp")):
+            request = urllib.request.Request(
+                f"{base}/export/{shoot['run_id']}",
+                data=json.dumps({"naming": naming}).encode(),
+                headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(request, timeout=30) as response:
+                exported = json.load(response)
+            code, archive = _get(base + exported["zip_url"])
+            assert code == 200
+            with zipfile.ZipFile(io.BytesIO(archive)) as z:
+                assert set(z.namelist()) == {"README.txt"} | {
+                    f"img{i}{suffix}" for i in range(len(_DECISIONS))
+                }
+
         # --- the API agrees with the page -----------------------------
         status, body = _get(
             f"{base}/api/v1/runs/{shoot['run_id']}/rows?limit=100")

@@ -104,6 +104,34 @@ https://github.com/user-attachments/assets/69eddc6b-24d3-406a-ace5-2ed3a5b44e67
 
 ## What's new
 
+**v3.154** — Run `pixcull review RUN_DIR --out review.html` before handing
+over a shoot. It puts client picks that disagree with your final decisions
+first. Open the report offline, filter by scene or issue and download the
+visible rows. The report contains filenames. Keep it with the shoot.
+
+The original files stay in place. Copying selected originals requires
+`--deliver NEW_FOLDER` and verifies the copies by digest. The [development
+ledger](docs/ROADMAP-v3.105-v3.154.md) lists the intermediate changes.
+
+**v3.105** — The face detector was reporting to Google. From 0.10.35,
+MediaPipe's PyPI wheel carries a usage reporter: a minute after the detector
+starts, each worker sends the task names, call counts and timings to
+`play.googleapis.com/log`, and again about every fifteen minutes. No pixels
+and no file names; the body was captured inside the process with the network
+denied, and decoded with the schema the library itself ships. Upstream has
+said it will not add a switch. A 240-frame `--vlm-mode off` run made eight
+such requests. A 60-frame run made none, only because its workers finished
+inside the minute.
+
+The `[face]` extra is capped at 0.10.33, which has no reporter and gives the
+same face metrics, flags and boxes on the astronaut fixture and the 32 sample
+frames. `pip install "mediapipe<0.10.34"` moves an existing install back. One
+new test reads the installed library for the reporter, on every platform; the
+other runs the detector past the minute in a macOS sandbox that kills the
+process at its first connection, loopback included. The README's offline
+measurement had refused Python's sockets, which this request never touches;
+that paragraph now says so.
+
 **v3.104** — The colour linter counted colours that never paint and missed
 colours that do. 51 fallbacks of the form `var(--x, #…)` sat on properties
 every element inherits, so none could ever reach the screen, yet twelve of
@@ -157,39 +185,6 @@ what the code does. Its table of environment variables listed four that
 nothing reads, which the registry test passed because it counted a mention
 as a read; it parses reads now, and fails on any value the repository sets
 that nothing reads.
-
-**v3.100** — The README contradicted itself about how much the vision judge
-may change. One paragraph said `vlm_authority` ships `primary`, which is what
-the code does; eighty lines on, another said `off`, a sentence from v2.58 that
-v2.64's change back to `primary` never reached. The ModelScope card carried the
-same pair in Chinese. Both now say `primary`, and a test reads every statement
-of that default, in either language, against the code. The same README counted
-its tests three ways, 614, 1,200+ and 240+, none of them near the real number;
-a public document no longer states it, and a test keeps it out. And
-`CONTRIBUTING.md` sent contributors to the server's location before v2.31,
-said the results page had no build step, and called the rubric calibrated
-against thousands of human labels. It is current now, and a test checks every
-path it gives and every name it places in a file. The review found the same
-defect elsewhere: the README named nine verticals where the code has ten,
-four of them not verticals at all, counted the command palette's groups, and
-still called the rubric calibrated on human labels. Each is corrected and
-read against the code.
-
-**v3.99.1** — A taste profile's threshold shift is now measured against what
-the machine keeps of the same photographs, not against a fixed 65%. v3.98
-found that the 65% pushed a photographer stricter than the machine toward
-keeping more, and the owner chose to change it. On the owner's five
-blind-labelled shoots, learned on four and applied whole to the fifth, a
-profile now agrees with them on 74.3% of photographs, against 67.4% with no
-profile and 67.2% with the old formula, and finds 74 of their 177 culls where
-the old one found 5. Nearly all of that is one shoot, the event where they
-culled most frames (47 of the 50 photographs it now agrees on); on the other
-four the new shift is within 0.02 of zero and changes six verdicts. keep-F1
-falls, 0.743 to 0.716. Without the machine's
-verdicts on the same photographs a profile now gets no shift rather than the
-65% one. A profile written before this keeps applying as it was: the owner's
-own is unchanged, and `pixcull run` and `pixcull personalize show` say its
-shift was fitted against 65% and how to re-fit it.
 
 Earlier releases are in [`CHANGELOG.md`](CHANGELOG.md).
 
@@ -907,6 +902,8 @@ culling" SaaS, the things you'll notice immediately on PixCull:
 
 ## Quick start
 
+For darktable use `pixcull export RUN_DIR --naming darktable` to write `photo.CR3.xmp` instead of `photo.xmp`. Back up existing sidecars first.
+
 ```bash
 # 1. Clone
 git clone https://github.com/ChrisChen667788/pixcull.git
@@ -1104,9 +1101,20 @@ straight to DeepSeek with *your* token (we never proxy).
 **Working without a network.** The models download once, on first use,
 into the usual caches. After that, `pixcull run` with no MiniMax key (or
 with `--vlm-mode off`) opens no network connection. Since v3.89 a cached model is
-read from disk before the hub is asked; measured on 32 photos with the socket
-layer blocked, loopback included, the run made no connection attempt where it
+read from disk before the hub is asked; measured on 32 photos with Python's
+sockets refused, loopback included, the run made no connection attempt where it
 had made 48. A test holds the model-loading half of that the same way.
+
+That probe could not see a request made from native code, and one was being
+made. MediaPipe, the face detector, reports usage to Google from 0.10.35 on:
+a minute after it starts, each worker sends the task names, call counts and
+timings, never an image. The face extra is capped at 0.10.33, which has no
+such reporter, and a second test runs the detector past that minute inside a
+sandbox that kills the process at its first connection. An install made
+before v3.105 may hold 0.10.35; `pip install "mediapipe<0.10.34"` replaces it.
+What was sent, and how it was read, is in
+[`docs/MEDIAPIPE-TELEMETRY.md`](docs/MEDIAPIPE-TELEMETRY.md).
+
 The one exception is a paid licence, which checks in at most once a day with
 its token and nothing else; with no licence installed that check is skipped.
 To prepare a machine that will be offline from the start, run it once where
@@ -1520,6 +1528,8 @@ pixcull m3 label --folder <photos> --limit 150
 
 ## 快速开始
 
+使用 darktable 时，先备份已有侧车，再用 `pixcull export RUN_DIR --naming darktable` 导出 `photo.CR3.xmp`。默认仍为 `photo.xmp`。
+
 ```bash
 # 1. 克隆
 git clone https://github.com/ChrisChen667788/pixcull.git
@@ -1681,9 +1691,18 @@ TL;DR:可信本地用户,不可信图像输入 (Pillow 钉在 ≥ 10.2);无遥
 
 **断网使用。** 模型在第一次用到时下载一次,放进常规缓存。之后,没有配置
 MiniMax key(或加了 `--vlm-mode off`)的 `pixcull run` 不会打开任何网络连接。从 v3.89
-起,已缓存的模型先从本地读取,不再先去问 Hub;把 socket 层连同本机回环一起堵上
-跑 32 张照片,联网尝试从 48 次降到 0 次。模型加载这一半由一道同样堵住 socket
-的测试守着。唯一的例外是付费 license:它每天最多联网核对一次,只带 token,
+起,已缓存的模型先从本地读取,不再先去问 Hub;把 Python 的 socket 连同本机回环一起
+堵上跑 32 张照片,联网尝试从 48 次降到 0 次。模型加载这一半由一道同样堵住 socket
+的测试守着。
+
+这种堵法看不见原生代码发出的请求,而当时确实有一个。人脸检测用的 MediaPipe 从
+0.10.35 起会向 Google 上报使用情况:启动一分钟后,每个 worker 发出任务名、调用
+次数和耗时,从不带图片。人脸这个可选依赖现在限制在 0.10.33,它没有这个上报模块;
+另一道测试把检测器跑过这一分钟,放在一联网就杀掉进程的沙箱里。v3.105 之前装的
+环境里可能是 0.10.35,`pip install "mediapipe<0.10.34"` 会把它换掉。发出去的是什么、
+怎么读出来的,见 [`docs/MEDIAPIPE-TELEMETRY.md`](docs/MEDIAPIPE-TELEMETRY.md)。
+
+唯一的例外是付费 license:它每天最多联网核对一次,只带 token,
 不带别的;没装 license 时这一步直接跳过。要给一台从一开始
 就离线的机器做准备,先在有网的地方跑一次,或者把 `~/.cache/huggingface/hub`
 拷过去。

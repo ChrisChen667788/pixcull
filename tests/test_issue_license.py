@@ -202,3 +202,12 @@ def test_tampered_signature_rejected():
     flipped = body[:-1] + ("A" if body[-1] != "A" else "B")
     bad_token = f"{flipped}.{sig}"
     assert decode_license(bad_token) is None
+
+
+pytestmark = pytest.mark.usefixtures("temporary_issuer")
+
+
+def test_cannot_issue_without_private_key(temporary_issuer):
+    temporary_issuer.unlink()
+    with pytest.raises(ValueError, match="external"):
+        _load()._issue("test@example.org", "studio", 30, False, None)

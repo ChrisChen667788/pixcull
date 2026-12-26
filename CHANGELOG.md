@@ -9,6 +9,23 @@ The most recent releases stay in the README under **What's new**.
 
 ---
 
+**v3.100** — The README contradicted itself about how much the vision judge
+may change. One paragraph said `vlm_authority` ships `primary`, which is what
+the code does; eighty lines on, another said `off`, a sentence from v2.58 that
+v2.64's change back to `primary` never reached. The ModelScope card carried the
+same pair in Chinese. Both now say `primary`, and a test reads every statement
+of that default, in either language, against the code. The same README counted
+its tests three ways, 614, 1,200+ and 240+, none of them near the real number;
+a public document no longer states it, and a test keeps it out. And
+`CONTRIBUTING.md` sent contributors to the server's location before v2.31,
+said the results page had no build step, and called the rubric calibrated
+against thousands of human labels. It is current now, and a test checks every
+path it gives and every name it places in a file. The review found the same
+defect elsewhere: the README named nine verticals where the code has ten,
+four of them not verticals at all, counted the command palette's groups, and
+still called the rubric calibrated on human labels. Each is corrected and
+read against the code.
+
 ## Upgrading from 3.53.1 — read this first
 
 3.53.1 was the last version on PyPI, and 3.92.0 is the next one.
@@ -156,6 +173,8 @@ beside it now asserting the guard can still see the newest release in the log,
 which is the thing that was actually false.
 
 One line each, exactly as the release was titled at the time.
+
+**v3.99.1** — the taste profile's shift is measured against what the machine keeps
 
 **v3.99** — a taste profile per kind of shoot does not help, and the test for it measured memory
 

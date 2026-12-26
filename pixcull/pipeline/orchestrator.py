@@ -564,6 +564,13 @@ def run_pipeline(
             ``scripts/serve_demo.py`` to drive a browser progress bar. No-op
             when None — CLI users see only the tqdm bar as before.
     """
+    from pixcull.plugins import fire_event
+    fire_event("before_pipeline_start", {"output": str(output)})
+
+    def completed():
+        fire_event("after_pipeline_complete", {"output": str(output)})
+        return output
+
     output.mkdir(parents=True, exist_ok=True)
     config = PixCullConfig.load()
     if rescorer_mode is not None:
@@ -639,7 +646,7 @@ def run_pipeline(
         console.print("[red]No analyzable images.[/]")
         if progress_cb is not None:
             progress_cb(total, total, no_results_message(failure_summary))
-        return output
+        return completed()
 
     if progress_cb is not None:
         progress_cb(total, total, "聚类与连拍检测…")
@@ -1079,4 +1086,4 @@ def run_pipeline(
     _auto_index_library(output)
     if progress_cb is not None:
         progress_cb(total, total, "完成")
-    return output
+    return completed()

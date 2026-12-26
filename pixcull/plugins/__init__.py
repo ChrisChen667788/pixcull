@@ -1,15 +1,8 @@
 """v0.13.13 — Plugin SDK foundation.
 
-PixCull plugins extend the core in three ways:
-
-  1. **Custom rubric axes** — register a 7th / 8th / ... rubric axis
-     that the scoring pipeline calls in addition to the canonical 6.
-  2. **Custom cull-reason taxonomy** — replace / extend the built-in
-     ``out_of_focus / closed_eye / ...`` list with vertical-specific
-     reasons (event-photog vs wildlife-photog).
-  3. **Hook-style observers** — receive callbacks on
-     ``after_pipeline_complete``, ``after_decision_change``,
-     ``after_export``, etc.
+Axis and taxonomy contributions are registration-only. Scoring still
+uses the built-in rubric. Observers receive pipeline start/completion,
+review label saves and XMP export summaries. Resume is reserved.
 
 A plugin is **any Python module that exposes a
 ``register(api)`` function** and lives in:

@@ -2,11 +2,12 @@
 
 We write a minimal Adobe-flavored XMP packet with two fields:
 
-* ``xmp:Rating`` — 0..5 stars. Lightroom and Capture One both read this.
+* ``xmp:Rating`` — 0..5 stars, or an existing -1 reject. Lightroom and Capture One both read this.
 * ``xmp:Label`` — color flag (``Green``/``Yellow``/``Red``/...). Optional;
   empty string means "don't set a label".
 
-The sidecar lives next to the image as ``<stem>.xmp``. Both editors look
+With darktable naming the full name is retained as <name.ext>.xmp.
+By default the sidecar lives next to the image as ``<stem>.xmp``. Both editors look
 for the sidecar by stem, so ``IMG_0042.JPG`` and ``IMG_0042.CR3`` share
 the same ``IMG_0042.xmp`` — when both exist on disk, the editor that
 opens the JPG and the editor that opens the RAW will both see the rating.
@@ -42,13 +43,22 @@ _VALID_LABELS = frozenset({"", "Red", "Yellow", "Green", "Blue", "Purple"})
 PIXCULL_KEYWORD_PREFIX = "PixCull:"
 
 
-def read_xmp_keywords(image_path: Path) -> list[str]:
+def sidecar_path(image_path: Path, naming: str = "lightroom") -> Path:
+    path = Path(image_path)
+    if naming == "darktable":
+        return path.with_name(path.name + ".xmp")
+    if naming != "lightroom":
+        raise ValueError("naming must be lightroom or darktable")
+    return path.with_suffix(".xmp")
+
+
+def read_xmp_keywords(image_path: Path, naming: str = "lightroom") -> list[str]:
     """Keywords already in the sidecar, in file order.
 
     Returns [] when there is no sidecar or no `dc:subject` block. Used to
     make PixCull's write additive instead of destructive.
     """
-    sidecar = Path(image_path).with_suffix(".xmp")
+    sidecar = sidecar_path(image_path, naming)
     if not sidecar.exists():
         return []
     try:
@@ -67,7 +77,7 @@ def write_xmp(image_path: Path, rating: int, color_label: str = "",
                  keywords: list[str] | None = None,
                  description: str = "",
                  headline: str = "",
-                 preserve_existing: bool = True) -> Path:
+                 preserve_existing: bool = True, naming: str = "lightroom") -> Path:
     """Write Lightroom-compatible XMP sidecar next to ``image_path``.
 
     Args:
@@ -109,11 +119,11 @@ def write_xmp(image_path: Path, rating: int, color_label: str = "",
     # `preserve_existing=False` restores the old behaviour for a caller
     # that genuinely wants PixCull's rating to win.
     if preserve_existing:
-        prior = read_xmp(Path(image_path))
-        prior_kw = read_xmp_keywords(Path(image_path))
+        prior = read_xmp(Path(image_path), naming)
+        prior_kw = read_xmp_keywords(Path(image_path), naming)
         if prior.get("rating"):
             rating = int(prior["rating"])
-        if prior.get("color_label"):
+        if prior.get("color_label") and (naming != "darktable" or prior["color_label"] in _VALID_LABELS):
             color_label = str(prior["color_label"])
         if prior_kw:
             # PixCull's OWN keywords are replaced, not accumulated: a
@@ -129,7 +139,7 @@ def write_xmp(image_path: Path, rating: int, color_label: str = "",
             f"color_label must be one of {sorted(_VALID_LABELS)}, "
             f"got {color_label!r}"
         )
-    rating = max(0, min(5, int(rating)))
+    rating = -1 if preserve_existing and prior.get("rating") == -1 else max(0, min(5, int(rating)))
 
     label_tag = (
         f"      <xmp:Label>{escape(color_label)}</xmp:Label>\n"
@@ -197,8 +207,42 @@ def write_xmp(image_path: Path, rating: int, color_label: str = "",
         '<?xpacket end="w"?>\n'
     )
 
-    sidecar = image_path.with_suffix(".xmp")
-    sidecar.write_text(body, encoding="utf-8")
+    import tempfile
+
+    sidecar = sidecar_path(image_path, naming)
+    if naming == "darktable" and preserve_existing and sidecar.exists():
+        # Never flatten a develop history. Fill only missing fields in
+        # third-party packets, leaving all other bytes untouched.
+        import xml.etree.ElementTree as ET
+        old = sidecar.read_bytes().decode("utf-8")
+        try:
+            root = ET.fromstring(old)
+        except ET.ParseError as exc:
+            raise ValueError("Invalid existing darktable sidecar") from exc
+        def present(field):
+            tag = "{http://ns.adobe.com/xap/1.0/}" + field
+            return any(tag in e.attrib or e.tag == tag for e in root.iter())
+        additions = "" if present("Rating") else f"<xmp:Rating>{rating}</xmp:Rating>"
+        if not present("Label"):
+            additions += label_tag
+        if not additions:
+            return sidecar
+        head, sep, tail = old.rpartition("</rdf:RDF>")
+        if not sep:
+            raise ValueError("Unsupported darktable packet")
+        body = (head + '<rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/">'
+                + additions + "</rdf:Description>" + sep + tail)
+        ET.fromstring(body)
+    with tempfile.NamedTemporaryFile(dir=sidecar.parent, delete=False) as tmp:
+        pending = Path(tmp.name)
+        try:
+            tmp.write(body.encode("utf-8"))
+            tmp.close()
+            if sidecar.exists():
+                pending.chmod(sidecar.stat().st_mode & 0o777)
+            pending.replace(sidecar)
+        finally:
+            pending.unlink(missing_ok=True)
     return sidecar
 
 
@@ -286,7 +330,7 @@ def read_develop_settings(image_path: Path) -> dict:
     return out
 
 
-def read_xmp(image_path: Path) -> dict:
+def read_xmp(image_path: Path, naming: str = "lightroom") -> dict:
     """Read existing XMP sidecar → ``{"rating": int, "color_label": str}``.
 
     Returns ``{"rating": 0, "color_label": ""}`` if the sidecar doesn't
@@ -297,7 +341,7 @@ def read_xmp(image_path: Path) -> dict:
     """
     import re  # local — read path is rarely hit
 
-    sidecar = image_path.with_suffix(".xmp")
+    sidecar = sidecar_path(image_path, naming)
     out = {"rating": 0, "color_label": "", "source": ""}
     if not sidecar.exists():
         return out
@@ -308,11 +352,11 @@ def read_xmp(image_path: Path) -> dict:
 
     # Match either <xmp:Rating>5</xmp:Rating> form or attribute form
     # xmp:Rating="5" (Lightroom uses both depending on version).
-    m = re.search(r'xmp:Rating(?:="(\d)"|>(\d)</xmp:Rating>)', text)
+    m = re.search(r"""xmp:Rating(?:\s*=\s*["'](-?\d)["']|>(-?\d)</xmp:Rating>)""", text)
     if m:
         out["rating"] = int(m.group(1) or m.group(2))
     m = re.search(
-        r'xmp:Label(?:="([^"]*)"|>([^<]*)</xmp:Label>)', text
+        r"""xmp:Label(?:\s*=\s*["']([^"']*)["']|>([^<]*)</xmp:Label>)""", text
     )
     if m:
         out["color_label"] = (m.group(1) or m.group(2) or "").strip()

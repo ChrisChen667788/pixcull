@@ -4,7 +4,7 @@
 Why this exists
 ===============
 The license verifier already lives in ``pixcull/license/__init__.py``
-(V12.0+ — token = base64(payload) + HMAC-SHA256 of the body).  What
+(V12.0+ — token = base64(payload) + Ed25519 signature of the body).  What
 was missing: a way to mint new tokens from a CLI rather than the
 billing repo's web app.  This script fills that gap, and prepares
 the v0.11 charter's commercial first step:
@@ -16,13 +16,9 @@ the v0.11 charter's commercial first step:
   pro    → legacy single-seat alias kept for v0.10 compat
   lifetime → like pro but never expires
 
-The HMAC key is a build-time constant, ``_VERIFY_KEY`` in
-``pixcull/license/__init__.py``, and this script signs with that same
-constant through ``encode_license``.  There is no environment override
-(this note used to offer ``PIXCULL_LICENSE_KEY``; nothing ever read it,
-so a token "minted for production" that way was signed with the dev
-key).  Rotating the key means changing the constant, for the verifier
-and this script together — never ship the dev key in a production build.
+Provision the raw public key in the verifier before distribution.
+Keep the signing PEM outside the checkout at ~/.config/pixcull-issuer/private.pem.
+Legacy shared-secret tokens need reissue.
 
 Usage
 =====
@@ -72,7 +68,6 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
 from pixcull.license import (  # noqa: E402  — sys.path mutated above
-    encode_license,
     decode_license,
     license_path,
 )
@@ -111,7 +106,20 @@ def _issue(email: str, tier: str, days: int | None,
     if not lifetime:
         days_val = days if days is not None else 30
         payload["expires_at"] = now + int(days_val) * 86400
-    token = encode_license(payload)
+    import base64
+    from cryptography.hazmat.primitives.serialization import load_pem_private_key
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    key_file = (Path.home() / ".config/pixcull-issuer/private.pem").resolve()
+    if REPO_ROOT in key_file.parents or not key_file.is_file():
+        raise ValueError("An external issuer key is required")
+    key = load_pem_private_key(key_file.read_bytes(), password=None)
+    if not isinstance(key, Ed25519PrivateKey):
+        raise ValueError("Expected an Ed25519 issuer key")
+    body = base64.urlsafe_b64encode(json.dumps(payload, sort_keys=True).encode()).rstrip(b"=")
+    token = (body + b"." + base64.urlsafe_b64encode(key.sign(body)).rstrip(b"=")).decode()
+    if decode_license(token) is None:
+        raise ValueError("Issuer does not match the pinned verification key")
     return token
 
 
@@ -177,7 +185,7 @@ def main(argv: list[str] | None = None) -> int:
             lifetime=args.lifetime,
             seats=args.seats,
         )
-    except ValueError as exc:
+    except (ValueError, TypeError, OSError) as exc:
         print(f"[license] {exc}", file=sys.stderr)
         return 2
 

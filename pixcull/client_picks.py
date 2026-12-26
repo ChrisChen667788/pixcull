@@ -100,6 +100,8 @@ def load(output_dir) -> dict[str, dict]:
             rec = json.loads(line)
         except json.JSONDecodeError:
             continue
+        if not isinstance(rec, dict):
+            continue
         fn = rec.get("filename")
         if fn:
             out[str(fn)] = rec        # later wins

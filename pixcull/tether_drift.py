@@ -33,12 +33,12 @@ from pathlib import Path
 TETHER_COLUMNS = (
     "filename", "path", "scene", "decision", "score_final", "flags",
     "reason", "mtime", "sharpness", "is_burst_peak",
-    # v3.30 — five of the seventeen gaps v3.24 named, carried. Chosen for
-    # what changes the NEXT frame: blown highlights and a tilted horizon
-    # are fixable immediately, a blink means reshoot before the subject
-    # moves. The other twelve stay decided-and-not-done.
     "highlight_clip_pct", "shadow_clip_pct", "horizon_tilt_deg",
     "face_count", "face_max_blink",
+    "mean_luma", "face_min_ear", "face_max_smile", "face_max_brow_down",
+    "face_region_lap_var", "wedding_moment", "wedding_moment_confidence",
+    "score_sharpness", "score_exposure", "score_composition",
+    "score_aesthetic", "score_moment",
 )
 
 #: A snapshot of a real finished run's columns. Refreshed by re-running
@@ -69,28 +69,6 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
     "scene_probs": ("deliberate", "a distribution is not glanceable"),
     "elapsed_s": ("deliberate", "per-frame timing is a diagnostic"),
     "datetime": ("deliberate", "the photographer knows what time it is"),
-    # Real gaps, named.
-    "score_sharpness": ("gap", "the sub-scores behind the verdict are hidden"),
-    "score_composition": ("gap", "same"),
-    "score_exposure": ("gap", "same"),
-    "score_aesthetic": ("gap", "same"),
-    "score_moment": ("gap", "same"),
-    "face_count": ("gap", "eyes-open is the live question and it is absent"),
-    "face_max_blink": ("gap", "same — this is THE tether-time signal"),
-    "face_min_ear": ("gap", "same"),
-    "face_max_smile": ("gap", "same"),
-    "face_max_brow_down": ("gap", "same"),
-    "face_region_lap_var": ("gap",
-                            "sharpness INSIDE the face — the tethered "
-                            "portrait question, and it is missing"),
-    # Exposure. A tethered photographer is watching for blown highlights
-    # more than for anything else on this list; the live path reports a
-    # verdict and not the one number that would let them fix the next
-    # frame.
-    "mean_luma": ("gap", "exposure is what a tether session is watching"),
-    "highlight_clip_pct": ("gap", "blown highlights are fixable NEXT frame"),
-    "shadow_clip_pct": ("gap", "same"),
-    "horizon_tilt_deg": ("gap", "a tilt is correctable while still on set"),
     # Present in a different form, or not glanceable.
     "laplacian_global": ("deliberate", "the live schema carries `sharpness`"),
     "laplacian_subject": ("deliberate", "same"),
@@ -124,8 +102,6 @@ FAMILY_DISPOSITIONS: tuple[tuple[str, str, str], ...] = (
     ("vlm_", "impossible",
      "a cloud round trip per frame does not fit between shutter releases"),
     ("meta_", "impossible", "the meta-judge runs after the VLM pass"),
-    ("wedding_moment", "gap",
-     "moment classification is per-frame and would be useful live"),
 )
 
 

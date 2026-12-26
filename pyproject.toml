@@ -1,6 +1,6 @@
 [project]
 name = "pixcull"
-version = "3.104.0"
+version = "3.154.0"
 description = "AI photo culling for professional photographers — MiniMax M3 judges the frame while reading the on-device measurements, 6-axis rubric, XMP/IPTC export, Lightroom & Capture One ready."
 # v2.23 — dedicated PyPI readme: the repo README leans on relative-path
 # screenshots and GitHub-only markup that render broken on pypi.org.
@@ -35,6 +35,7 @@ classifiers = [
 ]
 
 dependencies = [
+    "cryptography>=41",
     # core
     # v3.64 — numpy 2.x. The <2 ceiling was set because mediapipe 0.10.x
     # was built against numpy 1.x and, under 2.x, silently failed to
@@ -194,8 +195,17 @@ face = [
     #
     # It wants a Metal service that is not there on a headless macOS
     # run, and it is a hard abort rather than an exception, so nothing
-    # downstream can catch it. 0.10.35 works, including under numpy 2.4.
-    "mediapipe>=0.10.14,<1.0",
+    # downstream can catch it.
+    #
+    # v3.105 — capped below 0.10.34. From 0.10.35 the wheel carries
+    # Google's usage uploader: 60 s after the detector is created, each
+    # worker POSTs task names, call counts and latencies to
+    # play.googleapis.com/log, and upstream will not add a switch
+    # (google-ai-edge/mediapipe#6291). 0.10.33 has no uploader and gives
+    # the same face metrics, flags and boxes as 0.10.35 on the astronaut
+    # fixture and the 32 sample frames, under numpy 2.4.
+    # docs/MEDIAPIPE-TELEMETRY.md; tests/test_face_detector_sends_nothing.py.
+    "mediapipe>=0.10.14,<0.10.34",
 ]
 bird = [
     "ultralytics>=8.2",       # YOLOv8
