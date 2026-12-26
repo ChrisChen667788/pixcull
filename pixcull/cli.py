@@ -3444,7 +3444,7 @@ def cut(
 def review_command(
     run_dir: Path = typer.Argument(..., exists=True, file_okay=False),
     out: Optional[Path] = typer.Option(None, "--out", help="New .json, .csv or .html report"),
-    scope: str = typer.Option("keep", help="keep | client | union"),
+    scope: Optional[str] = typer.Option(None, help="keep | client | union"),
     naming: str = typer.Option("lightroom", help="lightroom | darktable"),
     issue: Optional[str] = typer.Option(None, help="Queue reason, e.g. client_conflict"),
     scene: Optional[str] = typer.Option(None),
@@ -3456,21 +3456,63 @@ def review_command(
     max_bytes: Optional[int] = typer.Option(None, min=0),
     previous: Optional[Path] = typer.Option(None, exists=True, dir_okay=False),
     strict: bool = typer.Option(False, "--strict"),
+    init_project: bool = typer.Option(False, "--init-project", help="Register and verify source identities"),
+    source_root: Optional[Path] = typer.Option(None, exists=True, file_okay=False),
+    commission_template: bool = typer.Option(False, "--commission-template", help="Print an empty personal checklist"),
+    plan_commission: Optional[Path] = typer.Option(None, exists=True, dir_okay=False),
+    destination: Optional[Path] = typer.Option(None, help="Bind a planned original-copy destination"),
+    approve: Optional[str] = typer.Option(None, help="Apply this preview ID with --actor"),
+    actor: Optional[str] = typer.Option(None),
+    undo: Optional[str] = typer.Option(None, help="Preview reversal of the current revision"),
+    history: bool = typer.Option(False, "--history"),
+    commission: bool = typer.Option(False, "--commission", help="Require the approved project checklist"),
     deliver: Optional[Path] = typer.Option(None, help="New folder for verified copies of selected originals"),
 ):
     """Check a run locally. Filters affect reports only, never delivery selection."""
     import csv
     import json
+    import sqlite3
 
-    from pixcull import review
+    from pixcull import assets, operations, review
+    from pixcull.commission import EMPTY
 
     try:
+        actions = sum(bool(x) for x in (init_project, commission_template, plan_commission, approve, undo, history))
+        if destination and not plan_commission or actor and not approve:
+            raise ValueError("--destination requires --plan-commission and --actor requires --approve")
+        if actions:
+            if actions != 1 or any((out, commission, deliver, scope, issue, scene, flag,
+                                    previous, strict, deep, hashes, threshold is not None,
+                                    max_bytes is not None, naming != "lightroom", margin != 0.05)):
+                raise ValueError("Use one project operation per invocation, without report options")
+            if commission_template:
+                result = EMPTY
+            elif init_project:
+                result = assets.initialize(run_dir, source_root)
+            elif history:
+                result = operations.history(run_dir)
+            elif approve:
+                result = operations.approve(run_dir, approve, actor, source_root=source_root)
+            else:
+                doc = json.loads(plan_commission.read_text(encoding="utf-8"),
+                                 object_pairs_hook=assets.unique_dict) if plan_commission else None
+                result = operations.preview(run_dir, doc, undo=undo, destination=destination,
+                                            source_root=source_root)
+            typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
+            return
+        if source_root and not commission:
+            raise ValueError("--source-root requires a project operation or --commission")
+        if deliver and not commission and (run_dir / assets.DB).exists():
+            raise ValueError("Registered projects require --commission for delivery")
         if deliver and any((issue, scene, flag)):
             raise ValueError("Use --scope for delivery. Queue filters are report-only.")
-        paths = _run_path_map(run_dir)
-        report = review.review(run_dir, paths, scope=scope, naming=naming,
-                               threshold=threshold, margin=margin, deep=deep,
-                               hashes=hashes or bool(deliver), limit=max_bytes)
+        options = dict(naming=naming, threshold=threshold, margin=margin, deep=deep, limit=max_bytes)
+        if commission:
+            report = operations.check(run_dir, scope=scope, source_root=source_root, **options)
+        else:
+            paths = _run_path_map(run_dir)
+            report = review.review(run_dir, paths, scope=scope or "keep",
+                                   hashes=hashes or bool(deliver), **options)
         if previous:
             report["changes"] = review.compare(report, json.loads(previous.read_text(encoding="utf-8")))
         if any((issue, scene, flag)):
@@ -3493,11 +3535,14 @@ def review_command(
                        f"blockers: {', '.join(report['blockers']) or 'none'}")
         else:
             typer.echo(content)
-        if report["blockers"] and (strict or deliver):
+        if report["blockers"] and (commission or strict or deliver):
             raise typer.Exit(3)
         if deliver:
-            review.deliver(report, paths, deliver)
-    except (OSError, ValueError, csv.Error) as error:
+            if commission:
+                operations.deliver(run_dir, report, deliver, source_root=source_root)
+            else:
+                review.deliver(report, paths, deliver)
+    except (OSError, ValueError, csv.Error, sqlite3.Error) as error:
         typer.echo(f"review: {error}", err=True)
         raise typer.Exit(1) from error
 

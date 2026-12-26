@@ -9,6 +9,18 @@ The most recent releases stay in the README under **What's new**.
 
 ---
 
+**v3.101** — The user guide taught features the code does not have. It
+started with the attribution heatmap removed in v3.78 and its screenshot,
+and checking every claim in the guide against the code found far more: all
+four install routes it gave were unavailable (it is `pip install pixcull`),
+the pipeline table named the wrong face detector and burst method, `j` and
+`k` were backwards, and collaboration was described as WebRTC across
+networks when it polls every five seconds on one LAN. The guide now says
+what the code does. Its table of environment variables listed four that
+nothing reads, which the registry test passed because it counted a mention
+as a read; it parses reads now, and fails on any value the repository sets
+that nothing reads.
+
 **v3.100** — The README contradicted itself about how much the vision judge
 may change. One paragraph said `vlm_authority` ships `primary`, which is what
 the code does; eighty lines on, another said `off`, a sentence from v2.58 that

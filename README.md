@@ -104,6 +104,12 @@ https://github.com/user-attachments/assets/69eddc6b-24d3-406a-ace5-2ed3a5b44e67
 
 ## What's new
 
+**v3.160 · local candidate** — [Project delivery checks](docs/DELIVERY-v3.160.md)
+link photo IDs, client picks and required moments to the files selected for
+delivery. Review the proposed changes, then approve them locally. A missed
+required shot blocks original-copy delivery even when the whole shoot scores
+well. Unregistered runs keep the earlier review workflow.
+
 **v3.154** — Run `pixcull review RUN_DIR --out review.html` before handing
 over a shoot. It puts client picks that disagree with your final decisions
 first. Open the report offline, filter by scene or issue and download the
@@ -173,18 +179,6 @@ English reader in Chinese, because the check skipped every script; it reads
 their string literals now. A Chinese string had picked up an English word, and
 a gate now compares each JavaScript fallback with the Chinese catalogue it
 copies.
-
-**v3.101** — The user guide taught features the code does not have. It
-started with the attribution heatmap removed in v3.78 and its screenshot,
-and checking every claim in the guide against the code found far more: all
-four install routes it gave were unavailable (it is `pip install pixcull`),
-the pipeline table named the wrong face detector and burst method, `j` and
-`k` were backwards, and collaboration was described as WebRTC across
-networks when it polls every five seconds on one LAN. The guide now says
-what the code does. Its table of environment variables listed four that
-nothing reads, which the registry test passed because it counted a mention
-as a read; it parses reads now, and fails on any value the repository sets
-that nothing reads.
 
 Earlier releases are in [`CHANGELOG.md`](CHANGELOG.md).
 

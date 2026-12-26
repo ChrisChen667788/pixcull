@@ -124,3 +124,6 @@ manifest.jsonl
 docs/M3-EVAL*.md
 *-review.html
 *-review.json
+
+# Local project manifest and approvals
+.pixcull-project.sqlite3*

@@ -147,6 +147,10 @@ def load_run_centroids(output_dir: Path
                           ) -> tuple[np.ndarray, np.ndarray] | None:
     """Return ``(cluster_ids, centroids)`` arrays, or None when no
     centroids file exists or it's malformed."""
+    from pixcull.pipeline import face_quality
+    quality = face_quality.read(Path(output_dir) / "scores.csv")
+    if quality and quality["status"] != "measured":
+        return None
     p = Path(output_dir) / _CENTROIDS_FILE
     if not p.exists():
         return None

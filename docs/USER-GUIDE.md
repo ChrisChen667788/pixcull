@@ -348,6 +348,7 @@ PixCull 读取下面这些环境变量,**只有这些**。设了别的名字,程
 | `PIXCULL_DETECTOR_CACHE_DIR` | detector cache location |
 | `PIXCULL_DISABLE_QUOTA` | bypass the licence quota (development) |
 | `PIXCULL_ENV` | environment name reported in telemetry |
+| `PIXCULL_FACE_IDENTITY` | Set to `off` before starting the pipeline or server to disable face identity embeddings, clustering and centroid matching. Existing files are retained. |
 | `PIXCULL_INLINE_ROWS` | how many rows the first paint inlines |
 | `PIXCULL_LIBRARY_DIR` | cross-run library index location |
 | `PIXCULL_LANG` | page language for the server-rendered pages (`en_US`, `zh_CN`, or another supported locale) |
