@@ -15,9 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def capture(page, out, screens):
-    def shot(name):
-        spec = screens[name]
-        width, height = spec["size"]
+    def capture_view(filename, width, height):
         page.set_viewport_size({"width": width, "height": height})
         page.evaluate("document.fonts.ready")
         page.evaluate("""async () => {
@@ -25,12 +23,21 @@ def capture(page, out, screens):
             await Promise.all(Array.from(document.images).filter(img => img.offsetWidth && img.src)
                               .map(img => img.decode()));
         }""")
-        page.screenshot(path=str(out / f"{name}.png"), animations="disabled")
+        page.screenshot(path=str(out / filename), animations="disabled")
+
+    def shot(name):
+        spec = screens[name]
+        capture_view(f"{name}.png", *spec["size"])
         coords = {}
         for selector in spec["controls"]:
             rect = page.locator(selector).bounding_box()
             coords[selector] = [rect[k] for k in ("x", "y", "width", "height")] if rect else None
         (out / f"{name}.json").write_text(json.dumps(coords, indent=2) + "\n")
+        # Keep reference coordinates intact. The README has its own width budget.
+        if name in ("grid", "settings"):
+            capture_view(f"{name}-public.png", 1660, 980)
+            width, height = spec["size"]
+            page.set_viewport_size({"width": width, "height": height})
 
     page.wait_for_selector("#recent p")
     page.screenshot(path=str(out / "start.png"))

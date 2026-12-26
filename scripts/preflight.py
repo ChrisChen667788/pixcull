@@ -88,6 +88,8 @@ GATES: list[tuple[str, str]] = [
      "the reverted burst demotion has not come back under a new name"),
     ("tests/test_demo_clip_build_rules.py",
      "the clip builder keeps its rules and claims no more than it checks"),
+    ("tests/test_image_weight.py",
+     "public captures fit the README width budget"),
     ("tests/test_screenshots_are_dispositioned.py",
      "every screenshot is regenerated or written down as stale"),
     ("tests/test_capture_video_gate.py",
