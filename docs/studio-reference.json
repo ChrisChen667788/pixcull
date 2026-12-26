@@ -1,0 +1,35 @@
+{
+  "units": "native screenshot pixels, x y width height, top left origin",
+  "tolerance": {"geometry": 2, "channel": 4},
+  "sources": {"230984":"https://www.pixcakeai.com/guide/230984","233147":"https://www.pixcakeai.com/guide/233147"},
+  "missing": ["installed client on identical hardware", "short screen and focus states", "tether warnings", "delivery dialogs", "light theme and translated variants"],
+  "screens": {
+    "home": {
+      "file":"native233147-0.png","size":[2048,1224],"state":"project launcher, recent projects",
+      "controls":{"#home":[330,150,1665,1020],"#recent":[378,690,1568,480]},
+      "mask":{"tutorial callout":[40,85,288,70],"promotional images":[380,235,1560,280],"recent covers":[380,692,1560,475]}
+    },
+    "grid":{
+      "file":"native230984-1.png","size":[2048,1181],"state":"6 columns, culling panel expanded",
+      "controls":{"#viewport":[0,135,1586,982],"#inspector":[1586,135,380,1046],"#tools":[1966,54,82,1127],"#foot":[0,1117,1586,64]},
+      "mask":{"sample media":[0,135,1586,982],"outline top":[1583,363,391,9],"outline left":[1583,363,9,433],"outline right":[1961,363,10,433],"outline bottom":[1583,788,391,10],"sample favorites":[1586,1062,380,119]}
+    },
+    "settings":{
+      "file":"native230984-0.png","size":[2048,1181],"state":"personal mode, detection expanded",
+      "controls":{"#settings":[685,202,650,813],"#settingsHead":[685,202,650,76],"#scene":[838,311,464,44],"#settingsFoot":[685,927,650,88],"#apply":[1193,950,109,43]},
+      "mask":{"outside left":[0,0,685,1181],"outside right":[1335,0,713,1181],"outside above":[685,0,650,202],"outside below":[685,1015,650,166]}
+    },
+    "detail":{
+      "state_difference":"精修预览保留胶片条和检查器，未实现调参和色标弹层",
+      "file":"native230984-2.png","size":[2048,1178],"state":"image preview, filmstrip, label menu open",
+      "controls":{"#stage":[0,134,1292,785],"#strip":[0,1040,1586,138],"#inspector":[1586,134,380,1044]},
+      "mask":{"sample":[530,134,525,785],"thumbnails":[0,1040,1586,138]}
+    },
+    "assistant":{
+      "candidate_missing":"对话工作台尚未实施，命令搜索框不可作为同一任务对照",
+      "file":"native233147-1.png","size":[2048,1246],"state":"empty assistant, input centered",
+      "controls":{"#command":[675,579,758,170]},
+      "mask":{"window border":[0,0,2048,43]}
+    }
+  }
+}

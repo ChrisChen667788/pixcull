@@ -104,11 +104,11 @@ https://github.com/user-attachments/assets/69eddc6b-24d3-406a-ace5-2ed3a5b44e67
 
 ## What's new
 
-**v3.160 · local candidate** — [Project delivery checks](docs/DELIVERY-v3.160.md)
-link photo IDs, client picks and required moments to the files selected for
-delivery. Review the proposed changes, then approve them locally. A missed
-required shot blocks original-copy delivery even when the whole shoot scores
-well. Unregistered runs keep the earlier review workflow.
+**v3.165 · local candidate** — Open [PixCull Studio](docs/STUDIO-v3.165.md)
+at `/studio` on the local server. Resume a shoot, mark a series with the
+keyboard and see which faces triggered a warning. The first version speaks
+Simplified Chinese. [Project delivery checks](docs/DELIVERY-v3.160.md)
+still require explicit approval for registered commissions.
 
 **v3.154** — Run `pixcull review RUN_DIR --out review.html` before handing
 over a shoot. It puts client picks that disagree with your final decisions

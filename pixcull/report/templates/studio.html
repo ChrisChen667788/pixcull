@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PixCull Studio · 选片工作台</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'">
+<style>/*__DESIGN_TOKENS_CSS__*/
+/*__studio.css__*/</style>
+<script>try{document.documentElement.dataset.theme=localStorage.getItem('pixcull_theme')||'dark'}catch{}</script>
+</head><body>
+<header id="top">
+<button id="back" class="brand" aria-label="PixCull 主页"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14"/><path d="M3 11H19L26 26M7 5L14 19H30M18 2L9 15L16 30M29 10L22 21H4"/></svg>PixCull</button>
+<span id="project">STUDIO</span>
+<nav id="views" hidden><button id="gridView">图库</button><button id="detailView">精修预览</button></nav>
+<div class="grow"></div>
+<button id="cmd" title="工作台命令 ⌘ / Ctrl K">命令 <kbd>⌘ K</kbd></button>
+<button id="theme" aria-label="切换明暗主题" title="切换明暗主题">◐</button>
+<a id="classic" href="/?classic=1">经典版</a>
+</header>
+<main id="home">
+<section id="intro"><div class="eyebrow">PHOTOGRAPHY WORKSPACE</div>
+<h1>帮你看完这一组，<br>留住自己的眼光。</h1>
+<p>在本机选片，原片始终保留。</p>
+<nav id="modes" aria-label="工作流">
+<button data-mode="personal" aria-pressed="true">个人选片</button>
+<button data-mode="commission">委托选片</button>
+<button data-mode="audit">交付核对</button></nav></section>
+<section id="drop">
+<svg viewBox="0 0 94 80" aria-hidden="true"><rect x="10" y="15" width="66" height="47" rx="4" transform="rotate(-12 43 38)"/><rect x="18" y="22" width="66" height="47" rx="4"/><path d="M19 60L40 40L54 54L65 45L84 63"/><circle cx="62" cy="35" r="4"/></svg>
+<h2 id="dropTitle">拖入照片或文件夹</h2>
+<p id="dropNote">JPEG · PNG · HEIC · TIFF · RAW</p>
+<div class="stack"><button class="primary" id="choose">选择照片</button><button id="openFolder">打开本机目录</button></div>
+<input id="files" type="file" accept=".jpg,.jpeg,.heic,.tif,.tiff,.png,.cr2,.cr3,.nef,.arw,.raf,.orf,.dng,.rw2" multiple hidden>
+<small id="privacy">拖入会保存本机副本，打开目录只读取原片。不会上传云端或进行身份匹配。</small></section>
+<div class="full row"><h2>最近项目</h2><span class="grow"></span><button id="resume" hidden>继续上次</button><a href="/tether">联机拍摄 ↗</a><a href="/runs">历史分析 ↗</a></div>
+<section id="recent" class="full"></section>
+</main>
+<main id="work" hidden>
+<div id="toolbar" class="row"><button class="primary pick">挑图设置</button><button id="undo">撤销</button><button id="rescan">续扫目录</button>
+<select id="filter" aria-label="筛选"><option value="all">全部照片</option><option value="selected">精选</option><option value="issues">有风险</option><option value="manual">人工判决</option><option value="unknown">有未测项</option></select>
+<span id="counts" aria-live="polite"></span><span class="grow"></span>
+<button id="panelToggle">检查器</button><button id="download">保存报告</button></div>
+<section id="canvas">
+<div id="viewport" tabindex="0" role="listbox" aria-multiselectable="true" aria-label="照片图库"><div id="space"></div></div>
+<div id="detail" hidden><div id="stage"><img id="big" alt="所选照片"><div id="boxes"></div></div><div id="strip"></div></div>
+<div id="exif" hidden><strong id="meta"></strong><canvas width="206" height="64" aria-label="明度直方图"></canvas></div>
+<div id="empty" hidden>当前条件下没有照片 <button id="clear">显示全部</button></div>
+</section>
+<aside id="inspector">
+<div class="block"><div class="row"><b>AI 挑图</b><span class="grow"></span><span id="phase"></span><button id="closePanel" aria-label="收起检查器">×</button></div>
+<progress id="progress" hidden></progress><p id="status" role="status"></p>
+<button class="primary pick wide" id="mainPick">开始挑图</button></div>
+<div class="block"><h3>挑图分组</h3><div id="groups"></div></div>
+<div class="block"><h3>当前照片</h3><strong id="name"></strong><p id="evidence"></p><div id="faces"></div>
+<div class="row" id="verdict"><button data-v="keep">保留 1</button><button data-v="maybe">待定 2</button><button data-v="cull">淘汰 3</button></div>
+<button id="unlock" class="wide">取消人工判决</button><button id="metadata" class="wide">照片信息 · H</button></div>
+<div class="block" id="handoff" hidden><h3>交付复核</h3><p id="location"></p><button id="auditNow">检查本次选片</button></div>
+</aside>
+<nav id="tools"><button class="pick">挑图</button><button id="focus">单张</button><button id="info">信息</button><button id="pair">并排</button><button id="actions">命令</button></nav>
+<footer id="foot"><div id="position"></div><span class="grow"></span><span id="hint">J / K 切换　1 / 2 / 3 判决　Z 放大</span><label>密度 <input type="range" min="1" max="5" value="3" id="density"></label></footer>
+</main>
+<dialog id="folder"><form id="local"><h2 id="folderTitle">本机目录</h2>
+<p id="folderHelp"></p><input id="path" required class="wide" placeholder="/Volumes/… 或 ~/Pictures" aria-label="绝对路径">
+<label id="newProject" class="row"><input id="fresh" type="checkbox">另建项目，保留原项目记录</label>
+<div class="row end"><button id="browse" type="button">浏览目录</button><span class="grow"></span><button type="button" data-close>取消</button><button class="primary">打开</button></div><div id="paths"></div></form></dialog>
+<dialog id="ask"><h2>要帮你挑一组吗？</h2><p id="batch"></p><div class="row end"><button id="later">稍后</button><button id="now" class="primary">去挑图</button></div></dialog>
+<dialog id="settings"><form id="prefs">
+<div id="settingsHead" class="row"><h2>AI 挑图设置</h2><span class="grow"></span><button type="button" data-close aria-label="取消设置">×</button></div>
+<div id="settingsBody">
+<label class="row field">照片场景<select id="scene"></select></label>
+<small id="mapping"></small>
+<section><label class="row split"><b>AI 精选</b><input id="select" type="checkbox" role="switch"></label>
+<fieldset id="pickFields"><label class="row split">精选数量上限 <input id="count" type="number" min="1" placeholder="自动 30%"></label>
+<label><input id="front" type="checkbox"> 优先挑选正脸照片</label>
+<label><input id="ties" type="checkbox"> 保留末位同分照片，允许超出上限</label>
+<label class="row split">精选标记<select id="mark"><option value="star">★★★★★</option><option value="color">红色色标</option><option value="flag">旗标</option><option value="none">不加标记</option></select></label>
+<label><input id="protect" type="checkbox"> 保留已有星级、色标和旗标</label></fieldset></section>
+<section id="rules"><h3>检测设置</h3></section>
+<small>标记仅保存到本项目。闭眼和模糊按人检查，曝光按预览图检查。未测不计达标。</small></div>
+<footer id="settingsFoot"><button type="button" id="reset">重置</button><span id="estimate" role="status"></span><span class="grow"></span><button type="button" data-close>取消</button><button id="apply" class="primary">开始挑图</button></footer>
+</form></dialog>
+<dialog id="compare"><div class="row split"><h2>并排查看</h2><button data-close>关闭</button></div><div id="peers"></div></dialog>
+<dialog id="commands"><h2>工作台命令</h2><input id="command" class="wide" aria-label="搜索工作台命令" placeholder="查找命令或快捷键"><div id="cmdList"></div><button data-close>关闭</button></dialog>
+<dialog id="audit"><h2>交付核对</h2><p id="auditStatus"></p><div id="auditRows"></div><div class="row end"><button data-close>关闭</button><button id="auditSave" class="primary">保存复核清单</button></div></dialog>
+<div id="notice" hidden role="alert"></div>
+<script>const defaults=__STUDIO_DEFAULTS__;
+/*__studio.js__*/</script></body></html>

@@ -228,11 +228,15 @@ class FaceDetector(Detector):
         # cluster bystander silhouettes / partial back-of-head crops.
         meaningful_bboxes: list[tuple[int, int, int, int, float]] = []
 
+        # Local culling reads numeric evidence only, never a face embedding.
+        evidence = result.extras["quality_faces"] = []
         for det in detections:
             bb = det.bounding_box
             x1, y1 = max(0, bb.origin_x), max(0, bb.origin_y)
             x2 = min(w, bb.origin_x + bb.width)
             y2 = min(h, bb.origin_y + bb.height)
+            person = {"box": [x1 / w, y1 / h, x2 / w, y2 / h], "area": 0.0}
+            evidence.append(person)
             if x2 - x1 < 16 or y2 - y1 < 16:
                 continue
             bbox_area = float((x2 - x1) * (y2 - y1))
@@ -242,6 +246,7 @@ class FaceDetector(Detector):
                 bbox_area >= min_meaningful_area
                 and det_conf >= MEANINGFUL_FACE_MIN_CONF
             )
+            person.update(area=bbox_area / (w * h), meaningful=is_meaningful)
             if is_meaningful:
                 meaningful_saw_face = True
                 meaningful_bboxes.append((x1, y1, x2, y2, det_conf))
@@ -293,6 +298,21 @@ class FaceDetector(Detector):
             lm = np.array([[p.x * fw, p.y * fh] for p in lm_res.face_landmarks[0]])
             ear_avg = 0.5 * (_ear(lm[list(_LEFT_EYE_EAR)]) + _ear(lm[list(_RIGHT_EYE_EAR)]))
             all_min_ear = min(all_min_ear, ear_avg)
+            if is_meaningful:
+                gray = cv2.cvtColor(face_arr, cv2.COLOR_RGB2GRAY)
+                person["sharpness"] = float(cv2.Laplacian(gray, cv2.CV_64F).var())
+                person["ear"] = float(ear_avg)
+                if lm_res.face_blendshapes:
+                    if "eyeBlinkLeft" in bs and "eyeBlinkRight" in bs:
+                        person["blink"] = float(blink)
+                    if "mouthSmileLeft" in bs and "mouthSmileRight" in bs and "jawOpen" in bs:
+                        person["laugh"] = bool(smile >= .65 and bs["jawOpen"] >= .18)
+                # Nose offset from the two outer eye corners is a pose hint.
+                if len(lm) > 263:
+                    eyes = lm[[33, 263]]
+                    span = float(np.linalg.norm(eyes[1] - eyes[0]))
+                    if span > 1:
+                        person["frontal"] = bool(abs(lm[1, 0]-eyes[:, 0].mean()) / span <= .15)
 
             if is_meaningful:
                 meaningful_saw_landmarks = True
@@ -301,8 +321,7 @@ class FaceDetector(Detector):
                 # Face-region sharpness (largest meaningful face only).
                 if bbox_area > largest_meaningful_area:
                     largest_meaningful_area = bbox_area
-                    gray = cv2.cvtColor(face_arr, cv2.COLOR_RGB2GRAY)
-                    largest_meaningful_lap = float(cv2.Laplacian(gray, cv2.CV_64F).var())
+                    largest_meaningful_lap = person["sharpness"]
 
         # Record metrics (use "all faces" numbers so downstream has full info).
         result.metrics["face_max_blink"] = all_max_blink
