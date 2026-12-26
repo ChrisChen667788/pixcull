@@ -9,6 +9,12 @@ The most recent releases stay in the README under **What's new**.
 
 ---
 
+**v3.165 · local candidate** — Open [PixCull Studio](docs/STUDIO-v3.165.md)
+at `/studio` on the local server. Resume a shoot, mark a series with the
+keyboard and see which faces triggered a warning. The first version speaks
+Simplified Chinese. [Project delivery checks](docs/DELIVERY-v3.160.md)
+still require explicit approval for registered commissions.
+
 **v3.101** — The user guide taught features the code does not have. It
 started with the attribution heatmap removed in v3.78 and its screenshot,
 and checking every claim in the guide against the code found far more: all

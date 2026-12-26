@@ -87,7 +87,7 @@ tasks:
 **[github.com/ChrisChen667788/pixcull](https://github.com/ChrisChen667788/pixcull)**
 
 ## 最近更新
-- **v3.154** 交付前运行 `pixcull review RUN_DIR --out review.html`，先看客户选择和人工判决有冲突的照片。离线报告支持检索和下载当前清单，含文件名，请按内部资料保管。只有显式指定 `--deliver 新目录` 才复制入选原片，复制后逐张比对摘要。darktable 侧车可用 `pixcull export RUN_DIR --naming darktable`。
+- **v3.170** 在本机打开 `/studio`，组合筛选、按连拍和相似度分组，放大比较 2 至 4 张照片。保存调色配方后可输出副本。交付前用确认和取消清单独立核对成品目录。[操作与实测记录](https://github.com/ChrisChen667788/pixcull/blob/main/docs/STUDIO-v3.170.md)
 
 - **v3.105**:人脸检测一直在向 Google 上报。MediaPipe 的 PyPI 包从 0.10.35 起带了使用统计
   上报:检测器启动一分钟后,每个 worker 把任务名、调用次数和耗时发到
@@ -128,6 +128,25 @@ tasks:
   放过它们;现在按真实读取方式解析,仓库里设了却没人读的值也会报错。
 
 更早的版本记录在 [`CHANGELOG.md`](https://github.com/ChrisChen667788/pixcull/blob/main/modelscope/CHANGELOG.md)。
+
+## 摄影工作台实机演示
+
+下图使用仓库自带的 32 张公开样片。最后一张用示例名单演示漏片和取消后仍在目录的情况，已遮盖本机路径。
+本仓库的 [3.170.0 发布目录](https://www.modelscope.cn/models/haozi667788/pixcull/files/master/releases/3.170.0) 提供 Python 安装包、源码包及 SHA256SUMS。
+
+![选片完成后的图库](docs/screenshots/27-studio-gallery.png)
+
+![挑图参数与风险例外](docs/screenshots/28-studio-settings.png)
+
+![组合筛选精选或风险照片](docs/screenshots/29-studio-filters.png)
+
+![两张相邻画面的同步比片](docs/screenshots/30-studio-compare.png)
+
+![风景预设与非破坏调节](docs/screenshots/31-studio-develop.png)
+
+![检查本机助手的曝光调整范围](docs/screenshots/32-studio-assistant.png)
+
+![独立核对中发现缺片与取消后仍在的照片](docs/screenshots/33-studio-delivery.png)
 
 ## 实机截图(2022 Canon EOS 卡 200 张连续帧)
 

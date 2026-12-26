@@ -43,8 +43,14 @@ def _dispatch(handler, path):
     ]
     try:
         fields = path.split("/")
-        if handler.command == "GET" and len(fields) == 5 and fields[2] in ("thumb", "large"):
-            body = studio.image(fields[3], int(fields[4]), fields[2] == "large")
+        if (
+            handler.command == "GET"
+            and len(fields) == 5
+            and fields[2] in ("thumb", "large", "full", "original")
+        ):
+            body = studio.image(
+                fields[3], int(fields[4]), fields[2] if fields[2] != "thumb" else False
+            )
             handler.send_response(200)
             for key, value in handler._extra_headers:
                 handler.send_header(key, value)
@@ -64,6 +70,14 @@ def _dispatch(handler, path):
         if not 0 < size <= (studio.MAX_FILE if file else 8 * 1024**2):
             raise ValueError("请求大小超出范围")
         data = handler.rfile.read(size)
+        if path == "/studio/preview":
+            payload = studio.render_preview(json.loads(data))
+            handler.send_response(200)
+            handler.send_header("Content-Type", "image/jpeg")
+            handler.send_header("Content-Length", str(len(payload)))
+            handler.send_header("Cache-Control", "private, no-store")
+            handler.end_headers()
+            return handler.wfile.write(payload)
         if file:
             studio.upload(fields[3], int(fields[4]), data)
             result = {}

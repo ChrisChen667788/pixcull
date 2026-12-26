@@ -86,7 +86,7 @@ def test_subject_preference_locked_marks_and_ties():
         {"metrics": row([]), "manual": "cull"},
     ]
     report = rank(batch, DEFAULT | {"count": 2, "front": True, "scene": "child"})
-    assert report["profile"] == "general"
+    assert report["profile"] == "child"
     assert [i for i, r in enumerate(batch) if r["selected"]] == [0, 2]
     assert batch[2]["label"] == "Red"
     assert (
@@ -261,3 +261,226 @@ def test_changed_source_requires_explicit_new_project(folder):
     assert uid2 != uid and studio.create("personal", folder) == uid2
     assert act(uid, "open")["rows"] == old["rows"]
     assert act(uid2, "open")["done"] == 0
+
+
+@pytest.mark.parametrize(
+    "scene",
+    [
+        "id",
+        "child",
+        "school",
+        "family",
+        "maternity",
+        "private",
+        "wedding",
+        "event",
+        "portrait",
+        "general",
+    ],
+)
+def test_all_profiles_are_explicit(scene):
+    face = {
+        "area": 0.08,
+        "box": [0.3, 0.2, 0.7, 0.6],
+        "laugh": scene == "wedding",
+        "blink": 0.02,
+        "sharpness": 90,
+        "frontal": True,
+    }
+    batch = [{"metrics": row([])}, {"metrics": row([face])}, {"metrics": row([face, face])}]
+    summary = rank(batch, DEFAULT | {"scene": scene, "count": 1})
+    assert summary["profile"] == scene
+    if scene != "general":
+        assert max(r["score"] for r in batch) > batch[0]["score"]
+    if scene == "id":
+        assert batch[1]["selected"]
+    if scene in ("school", "family", "event"):
+        assert batch[2]["selected"]
+
+
+def test_preview_and_protected_project_tag(folder):
+    uid = studio.create("personal", folder)
+    s = act(uid, "label", indices=[2], value="Purple", revision=0)
+    result = run(uid, s["revision"], count=14)
+    before = act(uid, "open")
+    preview = act(uid, "preview", revision=result["revision"], settings=DEFAULT | {"count": 3})
+    assert len(preview["removed"]) == 11 and not preview["added"]
+    assert act(uid, "open") == before
+    assert before["rows"][2]["label"] == "Purple"
+
+
+def test_group_scan_and_split_undo(folder):
+    (folder / "copy.jpg").write_bytes((folder / "000.jpg").read_bytes())
+    uid = studio.create("personal", folder)
+    s = act(uid, "manual", revision=0, indices=[14], value="keep")
+    group = act(uid, "organize", revision=s["revision"], level=1)
+    assert {"kind": "duplicate", "indices": [14, 0]} in group["groups"]
+    split = act(uid, "split", revision=group["revision"], indices=[0])
+    assert not any(0 in g["indices"] for g in split["groups"])
+    assert act(uid, "undo", revision=split["revision"])["groups"] == group["groups"]
+    assert act(uid, "open")["rows"][14]["manual"] == "keep"
+
+
+def test_bursts_need_camera_evidence_and_visual_threshold():
+    from pixcull.scoring.studio_groups import groups
+
+    def frame(t, c, b):
+        return {"manual": None, "signature": {"at": t, "camera": c, "bits": b, "rgb": [20] * 3}}
+
+    seq = [
+        frame(0, "a", "0"),
+        frame(0.5, "a", "7f"),
+        frame(0.8, "b", "1"),
+        frame(1, None, "1"),
+        frame(10, "a", "1"),
+    ]
+    assert [r["indices"] for r in groups(seq, 1, []) if r["kind"] == "burst"] == [[0, 1]]
+    assert not any(
+        0 in r["indices"] and 1 in r["indices"]
+        for r in groups(seq, 1, [])
+        if r["kind"] == "similar"
+    )
+    assert any(
+        0 in r["indices"] and 1 in r["indices"]
+        for r in groups(seq, 2, [])
+        if r["kind"] == "similar"
+    )
+
+
+def test_non_destructive_edit_and_compare(folder):
+    uid = studio.create("personal", folder)
+    original = (folder / "002.jpg").read_bytes()
+    s = act(
+        uid,
+        "edit",
+        indices=[2, 3],
+        value={"exposure": 1, "rotate": 1, "aspect": "1:1", "temperature": 12},
+        revision=0,
+    )
+    assert s["rows"][2]["recipe"] == s["rows"][3]["recipe"]
+    assert (
+        len(studio.render_preview({"id": uid, "indices": [2], "value": {"saturation": -100}})) > 100
+    )
+    out = act(uid, "export", indices=[2], kind="PNG", side=2048, revision=s["revision"])
+    with Image.open(Path(out["directory"]) / out["mapping"]["002.jpg"]) as im:
+        assert im.size == (60, 60) and im.getpixel((1, 1))[1] > 30
+    assert (folder / "002.jpg").read_bytes() == original
+    x = act(uid, "pair", indices=[2, 3], value="preferred", winner=2, revision=s["revision"])
+    assert x["rows"][2]["manual"] == "keep" and x["rows"][3]["manual"] is None
+    with pytest.raises(ValueError, match="锁片"):
+        act(uid, "pair", indices=[2, 3], value="neither", revision=x["revision"])
+    different = act(uid, "pair", indices=[2, 3], value="different", revision=x["revision"])
+    assert different["rows"] == x["rows"]
+    assert act(uid, "undo", revision=different["revision"])["pairs"] == x["pairs"]
+
+
+@pytest.mark.parametrize(
+    "recipe",
+    [
+        {"exposure": 7},
+        {"path": "test"},
+        {"aspect": "../"},
+        {"shadows": float("nan")},
+        {"rotate": True},
+    ],
+)
+def test_bad_recipe(folder, recipe):
+    with pytest.raises(ValueError):
+        act(studio.create("personal", folder), "edit", indices=[0], value=recipe, revision=0)
+
+
+def test_delivery_import_idempotent_cancel_and_stale(folder):
+    req = {
+        "action": "delivery",
+        "project": "event",
+        "version": 2,
+        "folder": str(folder),
+        "confirmed": ["A/one.cr3", "A/one.cr3", "B/two.cr3", "cancel.jpg"],
+        "cancelled": ["cancel.jpg"],
+        "mapping": [["A/one.cr3", "000.jpg"], ["cancel.jpg", "001.jpg"]],
+    }
+    check = studio.command(req)
+    assert check["imported"] and {r["status"] for r in check["rows"]} == {
+        "matched",
+        "missing",
+        "cancelled_present",
+        "extra",
+    }
+    assert not studio.command(req)["imported"]
+    for params in (
+        {"version": 1},
+        {"confirmed": ["x"]},
+        {"project": "../bad"},
+        {"mapping": [["A/one.cr3", "../b"]]},
+    ):
+        with pytest.raises(ValueError):
+            studio.command(req | params)
+    newer = studio.command(
+        req | {"version": 3, "mapping": [["B/two.cr3", "001.jpg"], ["A/one.cr3", "001.jpg"]]}
+    )
+    assert sum(r["status"] == "ambiguous" for r in newer["rows"]) == 2
+    with pytest.raises(ValueError):
+        studio.command(req)
+
+
+def test_calibration_is_held_out_and_opt_in(folder):
+    from pixcull.scoring.studio_calibration import propose
+
+    rows = [
+        (value, label, shoot)
+        for shoot in ("a", "b", "c")
+        for value, label in [(2, False), (4, True)]
+        for _ in range(5)
+    ]
+    assert propose({"over": rows})["over"]["adopted"]
+    assert not propose({"over": rows[:10]})["over"]["adopted"]
+    uid = studio.create("personal", folder)
+    s = run(uid)
+    t = act(
+        uid,
+        "annotation",
+        indices=[0],
+        shoot="event",
+        key="under",
+        risk=True,
+        revision=s["revision"],
+    )
+    assert t["calibration"]["under"]["n"] == 1
+    with pytest.raises(ValueError, match="增益不足"):
+        act(uid, "calibrate", revision=t["revision"])
+    assert "0" not in act(uid, "undo", revision=t["revision"])["annotations"]
+
+
+def test_bounded_cr3_preview_and_camera_orientation(tmp_path, monkeypatch):
+    import io
+
+    from pixcull.io import loader
+    from pixcull.io.studio_preview import load_preview
+    from pixcull.scoring.studio_groups import features
+
+    def box(kind, data):
+        return (len(data) + 8).to_bytes(4, "big") + kind + data
+
+    def exif(tags):
+        e = Image.Exif()
+        e.update(tags)
+        return e.tobytes()[6:]
+
+    path = tmp_path / "camera.cr3"
+    raw = io.BytesIO()
+    Image.new("RGB", (900, 600), "red").save(raw, "JPEG")
+    jpeg = raw.getvalue()
+    header = (
+        box(b"ftyp", b"crx ")
+        + box(b"CMT1", exif({274: 8, 272: "Studio"}))
+        + box(b"CMT2", exif({42033: "example", 36867: "2024:01:01 00:00:00", 37521: "125"}))
+    )
+    path.write_bytes(header + box(b"PRVW", bytes(12) + len(jpeg).to_bytes(4, "big") + jpeg))
+    fallback = Image.new("RGB", (16, 16))
+    monkeypatch.setattr(loader, "load_image", lambda *a, **kw: fallback)
+    photo = load_preview(path, 420)
+    assert photo.size == (280, 420)
+    assert features(photo)["at"] % 1 == 0.125
+    assert load_preview(path, 1600) is fallback
+    path.write_bytes(header + b"\xff" * 4 + b"PRVW")
+    assert load_preview(path, 420) is fallback

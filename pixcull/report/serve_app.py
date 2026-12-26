@@ -6388,7 +6388,7 @@ class _Handler(BaseHTTPRequestHandler):
         from pixcull.scoring.studio import DEFAULT
         self._extra_headers = [("X-Frame-Options", "DENY"), ("Referrer-Policy", "no-referrer")]
         html = _read_template("studio.html")
-        for file in ("studio.css", "studio.js"):
+        for file in ("studio.css", "studio.js","studio_tools.js"):
             html = html.replace("/*__"+file+"__*/", (_RESULTS_HTML_PATH.parent / file).read_text("utf-8"))
         self._send_html(200, html.replace("__STUDIO_DEFAULTS__", json.dumps(DEFAULT)).encode())
 

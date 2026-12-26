@@ -387,6 +387,15 @@ $('ask').oncancel = (e) => {
   safe(() => dismiss(false));
 };
 function match(r, k) {
+  if (k.startsWith('and:') || k.startsWith('or:')) {
+    const [op, keys] = k.split(':');
+    return keys
+      .split(',')
+      .map(decodeURIComponent)
+      [op === 'or' ? 'some' : 'every']((key) => match(r, key));
+  }
+  if (k.startsWith('group:')) return r.sets?.includes(+k.slice(6));
+  if (k.startsWith('tag:')) return (r.label || '').split(' ').includes(k.slice(4));
   switch (k) {
     case 'all':
       return true;
@@ -394,6 +403,20 @@ function match(r, k) {
       return !!r.selected;
     case 'issues':
       return !!r.issues?.length;
+    case 'untagged':
+      return !r.label;
+    case 'star':
+      return /★|[1-5]/.test(r.label || '');
+    case 'color':
+      return /Red|Yellow|Green|Blue|Purple/.test(r.label || '');
+    case 'flag':
+      return /⚑|拒绝/.test(r.label || '');
+    case 'edited':
+      return !!Object.keys(r.recipe || {}).length;
+    case 'duplicate':
+    case 'burst':
+    case 'similar':
+      return r.memberships?.includes(k);
     case 'manual':
       return !!r.manual;
     case 'unknown':
@@ -418,12 +441,21 @@ $('filter').onchange = (e) => changeFilter(e.target.value);
 $('clear').onclick = () => changeFilter('all');
 function update() {
   if (!job) return;
+  mountSets();
   visible = [];
   const counts = {
     all: 0,
     selected: 0,
     issues: 0,
     manual: 0,
+    untagged: 0,
+    star: 0,
+    color: 0,
+    flag: 0,
+    duplicate: 0,
+    similar: 0,
+    burst: 0,
+    edited: 0,
     unknown: 0,
     eyes: 0,
     blur: 0,
@@ -434,12 +466,19 @@ function update() {
     for (const key of Object.keys(counts)) if (match(r, key)) counts[key]++;
     if (match(r, filter)) visible.push(i);
   });
+  if (filter.startsWith('group:')) visible = job.groups[+filter.slice(6)].indices.slice();
   if (!visible.includes(active)) {
     active = visible.find((i) => i >= active) ?? visible.at(-1) ?? 0;
     anchor = active;
   }
   chosen = new Set([...chosen].filter((i) => match(job.rows[i], filter)));
   if (!chosen.size && visible.length) chosen.add(active);
+  $('filter').querySelector('[data-custom]')?.remove();
+  if (![...$('filter').options].some((o) => o.value === filter)) {
+    const option = new Option(filter.startsWith('group:') ? '当前分组' : '组合筛选', filter);
+    option.dataset.custom = '1';
+    $('filter').add(option);
+  }
   $('filter').value = filter;
   $('empty').hidden = !!visible.length;
   text('counts', '共 ' + job.total + ' 张 · 精选 ' + counts.selected + ' · 风险 ' + counts.issues);
@@ -452,6 +491,10 @@ function update() {
     issues: '风险照片',
     ...names,
     unknown: '有未测项',
+    untagged: '无标签',
+    ...Object.fromEntries(
+      ['duplicate', 'burst', 'similar', 'edited'].filter((k) => counts[k]).map((k) => [k, facets[k]]),
+    ),
   })) {
     const b = button(label, () => changeFilter(k));
     b.append(node('span', counts[k]));
@@ -550,6 +593,7 @@ function paint() {
         card.append(node('span', r.manual ? '◆ ' + verdict[r.manual] : '精选', 'tag'));
       if (r.issues?.length || r.metrics?.error)
         card.append(node('span', r.metrics?.error ? '不可读' : '! ' + r.issues.length, 'tag warn'));
+      if (r.sets?.length) card.append(node('span', facets[r.memberships[0]], 'groupBadge'));
       card.onclick = (e) => select(i, e);
       card.ondblclick = () => switchView(true);
       frag.append(card);
@@ -649,16 +693,9 @@ function pair() {
     indices = [active, visible[pos + 1] ?? visible[pos - 1]];
   }
   if (indices.length > 4) throw Error('请用 Shift 或 ⌘ 选择 2–4 张照片');
-  const list = $('peers');
-  list.replaceChildren();
-  for (const i of indices) {
-    const box = node('figure');
-    box.append(img(i, true), node('figcaption', job.rows[i].name));
-    list.append(box);
-  }
-  $('compare').showModal();
+  syncPair(indices);
 }
-$('pair').onclick = () => safe(pair);
+$('pickPair').onclick = $('pair').onclick = () => safe(pair);
 function inspect() {
   if (!visible.length) $('exif').hidden = true;
   else if (!$('exif').hidden) safe(showInfo);
@@ -681,6 +718,7 @@ function inspect() {
             )
             .join('\n')),
   );
+  if (r?.checks) $('evidence').append(node('small', '曝光仅指预览图高光和暗部截断，请另查主体亮度。'));
   const levels = job.summary?.thresholds;
   $('evidence').title = levels
     ? Object.entries(levels)
@@ -765,6 +803,7 @@ function outline(p) {
   $('boxes').replaceChildren(marker);
 }
 function drawDetail() {
+  loadRecipe();
   const pos = visible.indexOf(active);
   $('stage').classList.remove('zoom');
   $('boxes').replaceChildren();
@@ -791,6 +830,8 @@ function drawDetail() {
 }
 function switchView(value, save = true) {
   detail = !!value;
+  $('develop').hidden = !detail;
+  $('inspector').scrollTop = 0;
   $('detail').hidden = !detail;
   viewport.hidden = detail;
   press($('detailView'), detail);
@@ -917,10 +958,16 @@ function describe() {
   const profile = {
     general: '通用 · 按细节和检测风险排序',
     portrait: '人像 · 增加主角清晰度权重',
+    id: '证件照 · 单人正脸、居中和睁眼',
+    family: '家庭 · 多人清晰、睁眼覆盖率',
+    child: '儿童 · 主角清晰和大笑瞬间',
+    school: '学校 · 多人正脸和睁眼比例',
+    maternity: '孕妇 · 留出环境和半身构图空间',
+    private: '私房 · 单人近景和眼神',
     event: '活动 · 兼顾多人睁眼',
     wedding: '婚礼 · 兼顾大笑瞬间',
   };
-  text('mapping', profile[cfg.scene] || '本题材尚无专属校准，沿用通用规则');
+  text('sceneHelp', profile[cfg.scene] || '本题材尚无专属校准，沿用通用规则');
   text(
     'estimate',
     (cfg.select ? '上限 ' + (cfg.count ?? Math.max(locks, Math.ceil(job.total * 0.3))) : '仅检测') +
@@ -958,18 +1005,44 @@ $('prefs').onsubmit = (e) => {
   e.preventDefault();
   safe(async () => {
     if (saving || running) return;
-    saving = true;
-    try {
-      const result = await api('start', { settings: readPrefs() });
-      pendingView = { active, anchor, filter, chosen: new Set(chosen), top: viewport.scrollTop, detail };
-      Object.assign(job, result);
-      $('settings').close();
-    } finally {
-      saving = false;
+    if (job.applied) {
+      const proposal = readPrefs();
+      const diff = await api('preview', { settings: proposal });
+      const ui = $('runChanges');
+      ui.replaceChildren();
+      for (const [key, label] of Object.entries({
+        added: '新增精选',
+        removed: '移出精选',
+        changed: '判定或标记变化',
+      })) {
+        ui.append(
+          node('p', label + ' · ' + diff[key].length),
+          node('small', diff[key].slice(0, 15).join('　') + (diff[key].length > 15 ? ' …' : '')),
+        );
+      }
+      $('acceptRun').onclick = () => {
+        $('confirmRun').close();
+        safe(() => launch(proposal));
+      };
+      $('confirmRun').showModal();
+      return;
     }
-    await run();
+    await launch(readPrefs());
   });
 };
+async function launch(proposal) {
+  if (saving || running) return;
+  saving = true;
+  try {
+    const result = await api('start', { settings: proposal });
+    pendingView = { active, anchor, filter, chosen: new Set(chosen), top: viewport.scrollTop, detail };
+    Object.assign(job, result);
+    $('settings').close();
+  } finally {
+    saving = false;
+  }
+  await run();
+}
 let stopRequested = false,
   pendingView;
 async function run() {
@@ -1110,4 +1183,3 @@ document.addEventListener('keydown', (e) => {
   } else return;
   e.preventDefault();
 });
-safe(home);

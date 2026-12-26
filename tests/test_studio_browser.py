@@ -81,9 +81,11 @@ def test_shortcuts_and_recovery(local_page):
     stage = page.locator("#stage").bounding_box()
     foot = page.locator("#foot").bounding_box()
     strip = page.locator("#strip").bounding_box()
-    assert stage["x"] == 0 and stage["width"] > 800
+    assert stage["x"] == 0 and stage["width"] > 650
+    shelf = page.locator("#presets").bounding_box()
+    assert shelf["width"] >= 180 and abs(stage["width"] - shelf["x"]) < 1
     assert abs(foot["y"] + foot["height"] - strip["y"]) < 1
-    assert abs(stage["y"] + stage["height"] - foot["y"]) < 1
+    assert 39 <= foot["y"] - stage["y"] - stage["height"] <= 58
     page.click("#back")
     page.click("#resume")
     page.wait_for_selector("#detail:visible")
@@ -144,3 +146,84 @@ def test_foreign_request_blocked(local_page):
         headers={"Origin": "https://example.invalid", "X-PixCull-Studio": "1"},
     )
     assert response.status == 403
+
+
+def test_develop_multifilter_compare_assistant_and_delivery(local_page):
+    page, folder = local_page
+    page.click("#openFolder")
+    page.fill("#path", str(folder))
+    page.click("#local .primary")
+    page.click("#frame0")
+    page.keyboard.press("Shift+ArrowRight")
+    page.click("#applyTag")
+    page.click("[data-mark=Red]")
+    page.wait_for_selector("#tagDialog", state="hidden")
+    page.click("#multi")
+    page.check('#criteria input[value="tag:Red"]')
+    page.check("#criteria input[value=color]")
+    page.select_option("#logic", "and")
+    page.click("#filterRun")
+    assert page.locator(".frame").count() == 2
+    page.click("#pickPair")
+    page.click("#pairZoom")
+    assert page.locator("#peers.actual img").count() == 2
+    page.click("[data-choice=different]")
+    page.wait_for_selector("#compare", state="hidden")
+    page.click("#frame0")
+    page.keyboard.press("Shift+ArrowRight")
+    page.click("#detailView")
+    page.click("#askPhoto")
+    page.fill("#promptText", "把选中照片调亮 0.3 档")
+    page.click("#interpret")
+    assert "2 张" in page.inner_text("#answer")
+    page.click("#execute")
+    page.wait_for_selector("#big[src^='blob:']")
+    assert page.input_value("#edit-exposure") == "0.3"
+    page.select_option("#aspect", "1:1")
+    with page.expect_response(
+        lambda r: r.url.endswith("/studio/api") and r.request.post_data_json["action"] == "edit"
+    ):
+        page.click("#syncEdit")
+    page.wait_for_selector("#editStatus:text('当前已保存配方')")
+    page.click("#exportEdit")
+    page.select_option("#format", "PNG")
+    page.click("#writeOut")
+    page.wait_for_selector("#destination:text('已输出 2 张')")
+    page.click("#renderOut [data-close]")
+    page.click("#back")
+    page.click("#verifyDelivery")
+    assert page.locator("#mapping").count() == 1
+    assert len(page.input_value("#mapping").splitlines()) == 2
+    page.fill("#deliveryName", "Demo")
+    page.click("#deliveryForm .primary")
+    page.wait_for_selector("#checkSummary:text('0 项待处理')")
+    page.fill("#releaseNumber", "2")
+    page.fill("#mapping", "")
+    page.click("#deliveryForm .primary")
+    page.wait_for_selector("#matches p:text('缺片')")
+    page.click("#finished [data-close]")
+    page.click("#resume")
+    page.wait_for_selector("#detail:visible")
+    page.click("#gridView")
+    page.select_option("#filter", "all")
+    page.click("#sets")
+    page.click("#scanSet")
+    page.wait_for_selector("#setList p:text('共 ')")
+    page.click("#cluster [data-close]")
+    page.click("#mainPick")
+    page.fill("#count", "6")
+    page.click("#apply")
+    page.wait_for_selector("#handoff:visible", timeout=30000)
+    page.click("#mainPick")
+    page.fill("#count", "3")
+    page.click("#apply")
+    page.wait_for_selector("#confirmRun:visible")
+    assert "移出精选 · 3" in page.inner_text("#runChanges")
+    page.click("#confirmRun [data-close]")
+    page.click("#settingsFoot [data-close]")
+    assert "精选 6" in page.inner_text("#counts")
+    page.click("#mainPick")
+    page.fill("#count", "3")
+    page.click("#apply")
+    page.click("#acceptRun")
+    page.wait_for_selector("#counts:text('精选 3')")

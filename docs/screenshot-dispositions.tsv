@@ -32,3 +32,10 @@
 24-transcript-edit.png	manual-verified	2026-09-13	Edit-by-text, re-shot in v3.77 from real footage with its own audio. Its own capture script: scripts/brand/capture_transcript_edit.py, fed by make_demo_clip.py. The 31 frames in THIS picture were eye-checked at full size and carry no legible face — that still holds. What does not: v3.87 measured the clip they come from and the frosting misses the face on a substantial share of its 620 frames (on frame 101 the detector put two boxes on the subject's coat, none on her face, and the containment check passed at 100%). Do not shoot anything new from that clip on the frosting's word: since v3.103 this shot's own capture script refuses unless every frame on screen is in docs/demo-clip-frames.tsv, as 18/19 do, and none of this clip's frames are.
 25-client-proof-sheet.png	stale	2026-09-01	Client proof sheet, re-shot from the owner's own Canon set.
 26-blind-label-sheet.png	stale	2026-09-01	Blind labelling sheet, same re-shoot.
+27-studio-gallery.png	scripted	2026-12-26	Gallery after a nine-frame shortlist. Captured with scripts/capture_studio.py from samples/input (grid.png).
+28-studio-settings.png	scripted	2026-12-26	Culling settings and exceptions. Captured with scripts/capture_studio.py from samples/input (settings.png).
+29-studio-filters.png	scripted	2026-12-26	Combine picks and warnings. Captured with scripts/capture_studio.py from samples/input (combination.png).
+30-studio-compare.png	scripted	2026-12-26	Compare adjacent frames with synchronized zoom. Captured with scripts/capture_studio.py from samples/input (comparison.png).
+31-studio-develop.png	scripted	2026-12-26	Fine-tune a landscape preset. Captured with scripts/capture_studio.py from samples/input (develop.png).
+32-studio-assistant.png	scripted	2026-12-26	Review a local exposure command before applying it. Captured with scripts/capture_studio.py from samples/input (instruction.png).
+33-studio-delivery.png	scripted	2026-12-26	Check for missing and cancelled deliveries. Captured with scripts/capture_studio.py from samples/input (delivery.png). Demonstration manifest, local directory masked.

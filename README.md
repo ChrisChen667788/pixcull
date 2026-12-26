@@ -104,11 +104,11 @@ https://github.com/user-attachments/assets/69eddc6b-24d3-406a-ace5-2ed3a5b44e67
 
 ## What's new
 
-**v3.165 · local candidate** — Open [PixCull Studio](docs/STUDIO-v3.165.md)
-at `/studio` on the local server. Resume a shoot, mark a series with the
-keyboard and see which faces triggered a warning. The first version speaks
-Simplified Chinese. [Project delivery checks](docs/DELIVERY-v3.160.md)
-still require explicit approval for registered commissions.
+**v3.170** — Compare two to four photographs, combine flags and quality
+warnings, and save adjustments as new files. Before handoff, check the
+finished folder against a versioned list of picks and cancellations.
+[Studio guide and measurements](docs/STUDIO-v3.170.md) ·
+[Commission approval](docs/DELIVERY-v3.160.md)
 
 **v3.154** — Run `pixcull review RUN_DIR --out review.html` before handing
 over a shoot. It puts client picks that disagree with your final decisions
@@ -181,6 +181,26 @@ a gate now compares each JavaScript fallback with the Chinese catalogue it
 copies.
 
 Earlier releases are in [`CHANGELOG.md`](CHANGELOG.md).
+
+## Studio in action
+
+Open `/studio` on the local server. These captures use the 32 public
+[sample photographs](samples/input). The last screen shows two issues
+in a demonstration checklist. The local folder path is hidden.
+
+![Gallery after a nine-frame shortlist](docs/screenshots/27-studio-gallery.png)
+
+![Culling settings and exceptions](docs/screenshots/28-studio-settings.png)
+
+![Combine picks and warnings](docs/screenshots/29-studio-filters.png)
+
+![Compare adjacent frames with synchronized zoom](docs/screenshots/30-studio-compare.png)
+
+![Fine-tune a landscape preset](docs/screenshots/31-studio-develop.png)
+
+![Review a local exposure command before applying it](docs/screenshots/32-studio-assistant.png)
+
+![Check for missing and cancelled deliveries](docs/screenshots/33-studio-delivery.png)
 
 ## Why PixCull
 

@@ -66,7 +66,7 @@ def _combine(states):
     return next(s for s in ("risk", "unknown", "excepted", "clear", "off") if s in states)
 
 
-def assess(metrics, settings, subject=None):
+def assess(metrics, settings, subject=None, levels=LEVELS):
     """One status per frame and per person. Never call a missing measurement a pass."""
     people = metrics.get("people") or []
     group = settings["group"]
@@ -74,17 +74,17 @@ def assess(metrics, settings, subject=None):
     persons = []
     for key in ("over", "under"):
         level = settings[key]
-        report[key] = _risk(metrics.get(key), LEVELS[key][level - 1]) if level else "off"
+        report[key] = _risk(metrics.get(key), levels[key][level - 1]) if level else "off"
     for i, person in enumerate(people):
         eyes, blur = settings["eyes"], settings["blur"]
-        blink = _risk(person.get("blink"), LEVELS["eyes"][eyes - 1])
+        blink = _risk(person.get("blink"), levels["eyes"][eyes - 1])
         if blink == "unknown":
             blink = _risk(person.get("ear"), (0.11, 0.15, 0.19)[eyes - 1], True)
         if not eyes:
             blink = "off"
         elif (group and len(people) > group) or (settings["laugh"] and person.get("laugh") is True):
             blink = "excepted"
-        sharp = _risk(person.get("sharpness"), LEVELS["blur"][blur - 1], True) if blur else "off"
+        sharp = _risk(person.get("sharpness"), levels["blur"][blur - 1], True) if blur else "off"
         persons.append({"person": i, "eyes": blink, "blur": sharp, **person})
     for key in ("eyes", "blur"):
         report[key] = _combine([p[key] for p in persons]) if settings[key] else "off"
@@ -109,17 +109,21 @@ def measure(path, detector):
     import numpy as np
 
     from pixcull.detectors.exposure import ExposureDetector
-    from pixcull.io.loader import load_image
+    from pixcull.io.studio_preview import load_preview
 
-    photo = load_image(path, max_side=1600)
+    photo = load_preview(path, max_side=1600)
     if photo is None:
         return {"error": "无法解码"}
-    photo = photo.convert("RGB")
+    from pixcull.scoring.studio_groups import features
+
+    if photo.mode != "RGB":
+        photo = photo.convert("RGB")
     exposure = ExposureDetector().analyze(photo).metrics
     gray = cv2.cvtColor(np.asarray(photo), cv2.COLOR_RGB2GRAY)
     metrics = {
         "over": exposure["highlight_clip_pct"],
         "under": exposure["shadow_clip_pct"],
+        "signature": features(photo),
         "detail": float(cv2.Laplacian(gray, cv2.CV_64F).var()),
         "people": None,
     }
@@ -132,16 +136,14 @@ def measure(path, detector):
     return metrics
 
 
-def rank(rows, settings):
+def rank(rows, settings, levels=LEVELS):
     options(settings, len(rows))
-    profile = (
-        settings["scene"] if settings["scene"] in ("portrait", "wedding", "event") else "general"
-    )
+    profile = settings["scene"]
     order = []
     manual = []
     for i, r in enumerate(rows):
         metrics = r.get("metrics") or {}
-        report = assess(metrics, settings, r.get("subject"))
+        report = assess(metrics, settings, r.get("subject"), levels)
         r.update(report)
         r["selected"] = False
         r["label"] = r.get("original") or ""
@@ -163,8 +165,42 @@ def rank(rows, settings):
             detail = 0.45 * detail + 0.55 * math.log1p(face["sharpness"])
         elif profile == "wedding" and face.get("laugh"):
             bonus += 0.07
-        elif profile == "event" and len(people) > 1 and report["eyes"] == "clear":
+        elif profile == "event" and len(people) > 1 and report["checks"]["eyes"] == "clear":
             bonus += 0.05
+        # Visual cues only. Do not infer age, identity, family status or pregnancy.
+        elif profile in ("id", "family", "child", "school", "maternity", "private"):
+            count = len(people)
+            frontal = sum(p.get("frontal") is True for p in people)
+            eyes = sum(p["eyes"] == "clear" for p in people)
+            sharp_count = sum(p["blur"] == "clear" for p in people)
+            area = face.get("area", 0)
+            box = face.get("box")
+            center = max(0, 1 - abs(box[0] + box[2] - 1)) if box else 0
+            if profile == "id":
+                bonus += (
+                    0.06 * center
+                    + 0.08 * int(count == 1 and frontal == 1)
+                    + 0.04 * int(count == eyes == 1)
+                )
+                cost += 0.12 * int(count > 1)
+            elif profile == "family" and count:
+                bonus += 0.04 * min(3, count) + 0.06 * eyes / count + 0.04 * sharp_count / count
+            elif profile == "child":
+                bonus += 0.10 * int(bool(face.get("laugh"))) + 0.07 * int(
+                    face.get("blur") == "clear"
+                )
+            elif profile == "school" and count:
+                bonus += 0.08 * frontal / count + 0.06 * eyes / count + 0.04 * min(1, count / 5)
+            elif profile == "maternity":
+                bonus += (
+                    0.08 * int(0.012 <= area <= 0.12) + 0.05 * center + 0.03 * int(count in (1, 2))
+                )
+            elif profile == "private":
+                bonus += (
+                    0.08 * int(count == 1)
+                    + 0.05 * int(0.04 <= area <= 0.35)
+                    + 0.04 * int(face.get("eyes") == "clear")
+                )
         r["score"] = round(max(0, 0.35 + min(0.45, detail / 18) + bonus - cost), 6)
         if r.get("manual") == "keep":
             manual.append(i)
@@ -190,7 +226,7 @@ def rank(rows, settings):
     return {
         "profile": profile,
         "thresholds": {
-            key: (v[settings[key] - 1] if settings[key] else None) for key, v in LEVELS.items()
+            key: (v[settings[key] - 1] if settings[key] else None) for key, v in levels.items()
         },
         "target": count,
         "selected": len(manual) + len(picks),

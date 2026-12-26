@@ -27,6 +27,8 @@ on:
     paths:
       - 'modelscope/README.md'
       - 'scripts/sync_modelscope_readme.py'
+      - 'scripts/sync_modelscope_release.py'
+      - 'pyproject.toml'
       # v3.0.3 — the images too.  Without this a re-shot screenshot never
       # reaches ModelScope: the README text is unchanged, so nothing
       # triggers, and the model card keeps serving the old picture
@@ -40,12 +42,16 @@ on:
       - 'docs/video/**'
   workflow_dispatch:  # manual trigger
 
+permissions:
+  contents: read
+concurrency: pixcull-modelscope
+
 jobs:
   sync:
     runs-on: ubuntu-latest
     # Don't run on forks — the secret won't be available there
     # and the job would fail with an opaque error
-    if: github.repository == 'ChrisChen667788/pixcull'
+    if: github.repository == 'ChrisChen667788/pixcull' && github.ref == 'refs/heads/main'
     steps:
       - uses: actions/checkout@v4
 
@@ -60,20 +66,19 @@ jobs:
         # base package is enough for HubApi.
         run: |
           pip install --upgrade pip
-          pip install modelscope
+          pip install modelscope build
+
+      - name: Build wheel and sdist from main
+        run: python -m build --outdir "$RUNNER_TEMP/pixcull-dist"
 
       - name: Sync README
         env:
           MODELSCOPE_API_TOKEN: ${{ secrets.MODELSCOPE_TOKEN }}
         run: |
-          # v2.22 — a missing secret is a SKIP, not a failure.  This
-          # workflow was red on every push while the owner hadn't
-          # configured the token, which buried real failures in noise
-          # (2030Q3 audit).  Once the secret exists the sync runs for
-          # real; until then we annotate and exit green.
           if [ -z "$MODELSCOPE_API_TOKEN" ]; then
             echo "::warning::MODELSCOPE_TOKEN secret not configured — skipping ModelScope sync (README mirror will lag until the secret is added; see modelscope/UPLOAD.md § 路径 0)"
             exit 0
           fi
+          python scripts/sync_modelscope_release.py "$RUNNER_TEMP/pixcull-dist" --publish
           python scripts/sync_modelscope_readme.py \
             --commit-message "chore(docs): mirror from GitHub ${{ github.sha }}"

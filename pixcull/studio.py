@@ -16,7 +16,7 @@ from pathlib import Path
 
 from pixcull import review
 from pixcull.io.formats import ALL_EXTS
-from pixcull.scoring.studio import DEFAULT, options, rank
+from pixcull.scoring.studio import DEFAULT, LEVELS, options, rank
 
 _LOCK = threading.RLock()
 _ANALYZE = threading.Lock()
@@ -213,12 +213,13 @@ def _thumb(path, stamp):
 
 
 def _image(path, side):
-    from pixcull.io.loader import load_image, load_image_for_display
+    from pixcull.io.loader import load_image_for_display
+    from pixcull.io.studio_preview import load_preview
 
     img = (
         load_image_for_display(path, max_side=side)
         if side > 420
-        else load_image(path, max_side=side)
+        else load_preview(path, max_side=side)
     )
     if img is None:
         raise ValueError("无法生成预览")
@@ -239,7 +240,14 @@ def source_for(uid, index):
 
 def image(uid, index, large):
     source = source_for(uid, index)
-    return _image(source, 4096) if large else _thumb(source, source.stat().st_mtime_ns)
+    if large:
+        from pixcull.studio_edit import jpeg
+
+        recipe = _load(_project(uid) / "state.json").get("edits", {}).get(str(index), {})
+        if recipe and large != "original":
+            return jpeg(source, recipe, 65535 if large == "full" else 4096)
+        return _image(source, 65535 if large == "full" else 4096)
+    return _thumb(source, source.stat().st_mtime_ns)
 
 
 def metadata(uid, index):
@@ -309,6 +317,8 @@ def _rows(p, s, items):
             "name": item["name"],
             "manual": s["manual"].get(str(i)),
             "subject": s["subjects"].get(str(i)),
+            "recipe": s.get("edits", {}).get(str(i), {}),
+            "tag": s.get("labels", {}).get(str(i)),
         }
         if f.name in existing:
             row.update(_load(f))
@@ -334,11 +344,27 @@ def _view(p, s, items):
         if result["missing"]:
             result["pending_files"] = {i: items[i] for i in result["missing"]}
     if s["applied"]:
-        result["summary"] = rank(rows, s["settings"])
+        result["summary"] = rank(rows, s["settings"], s.get("levels", LEVELS))
         result["output"] = str(p / "output")
     else:
         for row in rows:
             row["selected"] = row["manual"] == "keep"
+    for r in rows:
+        if r["tag"]:
+            r["label"] = r["tag"]
+    from pixcull.scoring import studio_calibration, studio_groups
+
+    result["calibration"] = studio_calibration.evidence(rows, s.get("annotations", {}))
+    result["annotations"] = s.get("annotations", {})
+    result["pairs"] = s.get("pairs", [])
+    result["group_level"] = s.get("group_level", 0)
+    if result["group_level"] and (p / "signatures.json").exists():
+        signatures = _load(p / "signatures.json")
+        if len(signatures) == len(rows):
+            tagged = [r | {"signature": f} for r, f in zip(rows, signatures, strict=True)]
+            result["groups"] = studio_groups.groups(
+                tagged, result["group_level"], s.get("split", [])
+            )
     return result
 
 
@@ -479,13 +505,192 @@ def _advance(p, s):
     if len(remaining) > len(chunk):
         return {"done": len(items) - len(remaining) + len(chunk)}
     s["task"] = None
-    s["history"] = (
-        s["history"] + [{k: s[k] for k in ("manual", "subjects", "applied", "settings")}]
-    )[-32:]
+    s["history"] = (s["history"] + [_snapshot(s)])[-32:]
     s["settings"] = s.pop("pending")
     s["applied"] = True
     s["revision"] += 1
     return _publish(p, s, items)
+
+
+def _indices(request, n):
+    keys = request["indices"]
+    if (
+        not isinstance(keys, list)
+        or not keys
+        or any(type(i) is not int or not 0 <= i < n for i in keys)
+    ):
+        raise ValueError("请选择有效照片")
+    return list(dict.fromkeys(keys))
+
+
+def _extra(p, s, items, request):
+    from pixcull import studio_edit
+    from pixcull.scoring import studio_calibration, studio_groups
+
+    action = request["action"]
+
+    def source(i):
+        return _source(p, s, items[i])
+
+    if action == "preview":
+        if not s["applied"]:
+            raise ValueError("尚未完成初次检测")
+        old = _view(p, s, items)["rows"]
+        new = _view(p, s | {"settings": options(request["settings"], len(items))}, items)["rows"]
+        return {
+            k: [a["name"] for a, b in zip(old, new, strict=True) if fn(a, b)]
+            for k, fn in {
+                "added": lambda a, b: b["selected"] and not a["selected"],
+                "removed": lambda a, b: a["selected"] and not b["selected"],
+                "changed": lambda a, b: a["label"] != b["label"] or a["checks"] != b["checks"],
+            }.items()
+        }
+    if action == "organize":
+        level = request["level"]
+        if type(level) is not int or level not in (1, 2, 3):
+            raise ValueError("分组参数错误")
+        for i in range(len(items)):
+            source(i)
+        evidence = p / "signatures.json"
+        if not evidence.exists() or len(_load(evidence)) != len(items):
+            _write(evidence, _json(list(studio_groups.scan(items, source, _rows(p, s, items)))))
+        s["group_level"] = level
+        return
+    if action == "calibrate":
+        scores = studio_calibration.evidence(_rows(p, s, items), s.get("annotations", {}))
+        if request.get("reset"):
+            s["levels"] = LEVELS
+        elif not any(v["adopted"] for v in scores.values()):
+            raise ValueError("有效标注或跨场次验证增益不足，保留原阈值")
+        else:
+            s["levels"] = {k: v["levels"] for k, v in scores.items()}
+        return
+    indices = _indices(request, len(items))
+    if action == "export":
+        return studio_edit.export(
+            p,
+            ((items[i]["name"], source(i), s.get("edits", {}).get(str(i), {})) for i in indices),
+            request["kind"],
+            request["side"],
+        )
+    if action == "split":
+        s["split"] = sorted(set(s.get("split", [])) | set(indices))
+    elif action == "annotation":
+        import copy
+
+        if len(indices) != 1 or not s["applied"]:
+            raise ValueError("请选择一张已检测照片")
+        i = str(indices[0])
+        key = request["key"]
+        risk = request["risk"]
+        shoot = request["shoot"]
+        if (
+            key not in LEVELS
+            or type(risk) not in (bool, type(None))
+            or not isinstance(shoot, str)
+            or not (1 <= len(shoot.strip()) <= 64)
+        ):
+            raise ValueError("请填写拍摄场次和明确判断")
+        person = s["subjects"].get(i)
+        if key in ("eyes", "blur") and risk is not None and person is None:
+            raise ValueError("请先点击待标注的人脸")
+        labels = copy.deepcopy(s.get("annotations", {}))
+        entry = labels.setdefault(i, {})
+        if risk is None:
+            entry.pop(key, None)
+        else:
+            entry[key] = {"risk": risk, "shoot": shoot.strip(), "person": person}
+        s["annotations"] = labels
+    elif action == "pair":
+        choice = request["value"]
+        if not 2 <= len(indices) <= 4 or choice not in (
+            "both",
+            "neither",
+            "different",
+            "preferred",
+        ):
+            raise ValueError("无效比片结果")
+        if choice == "preferred" and (
+            type(request["winner"]) is not int or request["winner"] not in indices
+        ):
+            raise ValueError("优先项无效")
+        s["pairs"] = (
+            s.get("pairs", [])
+            + [
+                {
+                    "indices": indices,
+                    "choice": choice,
+                    "winner": request["winner"] if choice == "preferred" else None,
+                }
+            ]
+        )[-200:]
+        if choice != "different":
+            manual = s["manual"].copy()
+            for i in indices:
+                if choice == "preferred" and i != request["winner"]:
+                    continue
+                if manual.get(str(i)) == "keep" and choice == "neither":
+                    raise ValueError("请先解除人工锁片")
+                manual[str(i)] = "cull" if choice == "neither" else "keep"
+            s["manual"] = manual
+    elif action in ("label", "edit"):
+        key = "edits" if action == "edit" else "labels"
+        value = request["value"]
+        if action == "edit":
+            studio_edit.validate(value)
+        elif value not in (
+            None,
+            "★",
+            "★★",
+            "★★★",
+            "★★★★",
+            "★★★★★",
+            "Red",
+            "Yellow",
+            "Green",
+            "Blue",
+            "Purple",
+            "⚑",
+            "拒绝",
+        ):
+            raise ValueError("无效标记")
+        updated = s.get(key, {}).copy()
+        for i in indices:
+            source(i)
+            if value:
+                updated[str(i)] = value
+            else:
+                updated.pop(str(i), None)
+        s[key] = updated
+    else:
+        raise ValueError("无效操作")
+
+
+def _snapshot(s):
+    return {
+        k: s.get(k, default)
+        for k, default in (
+            ("manual", {}),
+            ("subjects", {}),
+            ("applied", False),
+            ("settings", DEFAULT),
+            ("edits", {}),
+            ("labels", {}),
+            ("annotations", {}),
+            ("levels", LEVELS),
+            ("pairs", []),
+            ("group_level", 0),
+            ("split", []),
+        )
+    }
+
+
+def render_preview(req):
+    from pixcull.studio_edit import jpeg
+
+    i = _indices(req, 10**9)[0]
+    path = source_for(req["id"], i)
+    return jpeg(path, req["value"], 1600)
 
 
 def _change(p, s, items, request):
@@ -518,14 +723,16 @@ def _change(p, s, items, request):
         if not added:
             return _view(p, s, items)
         items += added
-        s.update(total=len(items), applied=False, history=[], prompt=len(added) >= 150)
+        s.update(
+            total=len(items), applied=False, history=[], group_level=0, prompt=len(added) >= 150
+        )
         # Publish the inventory and revision together below.
     elif action == "undo":
         if not s["history"]:
             raise ValueError("没有可撤销的操作")
         s.update(s["history"].pop())
     else:
-        before = {k: s[k] for k in ("manual", "subjects", "applied", "settings")}
+        before = _snapshot(s)
         if action == "start":
             cfg = options(request["settings"], len(items))
             locks = sum(v == "keep" for v in s["manual"].values())
@@ -557,7 +764,9 @@ def _change(p, s, items, request):
                     updated[str(i)] = value
             s[field] = updated
         else:
-            raise ValueError("无效操作")
+            result = _extra(p, s, items, request)
+            if result is not None:
+                return result
         if action != "start":
             s["history"] = (s["history"] + [before])[-32:]
     s["revision"] += 1
@@ -615,6 +824,10 @@ def command(request):
     if action == "step":
         return _step(_project(request["id"]), request["task"])
     with _LOCK:
+        if action == "delivery":
+            from pixcull.studio_delivery import check
+
+            return check(_base(), request, _walk, _write)
         if action == "recent":
             return recent()
         if action == "create":

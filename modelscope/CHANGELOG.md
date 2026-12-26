@@ -5,6 +5,8 @@
 
 ---
 
+- **v3.154** 交付前运行 `pixcull review RUN_DIR --out review.html`，先看客户选择和人工判决有冲突的照片。离线报告支持检索和下载当前清单，含文件名，请按内部资料保管。只有显式指定 `--deliver 新目录` 才复制入选原片，复制后逐张比对摘要。darktable 侧车可用 `pixcull export RUN_DIR --naming darktable`。
+
 - **v3.100**:README 对「视觉判官能改多少」自相矛盾。一段说 `vlm_authority` 默认
   `primary`,和代码一致;八十行后另一段说是 `off` —— 那是 v2.58 的句子,v2.64 改回
   `primary` 时没有跟着改。ModelScope 卡片的中文里也有同样一对。现在两处都写

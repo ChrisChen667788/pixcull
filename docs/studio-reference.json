@@ -20,15 +20,15 @@
       "mask":{"outside left":[0,0,685,1181],"outside right":[1335,0,713,1181],"outside above":[685,0,650,202],"outside below":[685,1015,650,166]}
     },
     "detail":{
-      "state_difference":"精修预览保留胶片条和检查器，未实现调参和色标弹层",
+      "state_difference":"精修配方已启用，标签菜单独立打开，未展示美颜工具",
       "file":"native230984-2.png","size":[2048,1178],"state":"image preview, filmstrip, label menu open",
       "controls":{"#stage":[0,134,1292,785],"#strip":[0,1040,1586,138],"#inspector":[1586,134,380,1044]},
       "mask":{"sample":[530,134,525,785],"thumbnails":[0,1040,1586,138]}
     },
     "assistant":{
-      "candidate_missing":"对话工作台尚未实施，命令搜索框不可作为同一任务对照",
+      "state_difference":"本机自然语言操作预览，不含云端生成",
       "file":"native233147-1.png","size":[2048,1246],"state":"empty assistant, input centered",
-      "controls":{"#command":[675,579,758,170]},
+      "controls":{"#promptText":[675,579,758,170]},
       "mask":{"window border":[0,0,2048,43]}
     }
   }

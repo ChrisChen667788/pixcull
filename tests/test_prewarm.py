@@ -118,7 +118,7 @@ def test_prewarm_starts_only_after_the_socket_is_listening():
     i = code.find("def main(")
     assert i > 0
     body = code[i:]
-    bind = body.find("ThreadingHTTPServer(")
+    bind = body.find("ReviewServer(")
     warm = body.find("_prewarm_heavy_imports()")
     assert bind > 0, "could not find the server construction"
     assert warm > 0, "main() never pre-warms"

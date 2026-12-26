@@ -1,0 +1,69 @@
+"""Bounded Canon CR3 embedded preview for Studio thumbnails and analysis only."""
+
+import io
+
+from PIL import Image, ImageOps
+
+
+def _box(data, kind):
+    i = data.index(kind)
+    if i < 4:
+        raise ValueError
+    length = int.from_bytes(data[i - 4 : i], "big")
+    if length < 8 or i - 4 + length > len(data):
+        raise ValueError
+    return data[i + 4 : i - 4 + length]
+
+
+def _canon(path, side):
+    # PRVW is typically near the beginning, before the much larger raw mdat.
+    with path.open("rb") as f:
+        data = f.read(256 * 1024)
+        if data[4:12] != b"ftypcrx ":
+            raise ValueError
+        i = data.index(b"PRVW")
+        size = int.from_bytes(data[i - 4 : i], "big")
+        if not 24 < size <= 4 * 1024**2:
+            raise ValueError
+        if i - 4 + size > len(data):
+            data += f.read(i - 4 + size - len(data))
+    preview = _box(data, b"PRVW")
+    length = int.from_bytes(preview[12:16], "big")
+    jpeg = preview[16 : 16 + length]
+    if len(jpeg) != length or not jpeg.startswith(b"\xff\xd8") or not jpeg.endswith(b"\xff\xd9"):
+        raise ValueError
+    with Image.open(io.BytesIO(jpeg), formats=["JPEG"]) as image:
+        if (
+            max(image.size) < side
+            or max(image.size) > 8192
+            or image.width * image.height > 24_000_000
+        ):
+            raise ValueError
+        primary = Image.Exif()
+        primary.load(_box(data, b"CMT1"))
+        # Preview JPEGs often have no orientation of their own.
+        image.getexif()[274] = primary.get(274, image.getexif().get(274, 1))
+        if side <= 420:
+            image.draft("RGB", (side, side))
+        photo = ImageOps.exif_transpose(image).convert("RGB")
+        photo.thumbnail((side, side), Image.Resampling.LANCZOS)
+        if b"CMT2" in data[:i]:
+            extra = Image.Exif()
+            extra.load(_box(data, b"CMT2"))
+            for tags, keys in ((primary, (272, 306)), (extra, (42033, 36867, 37521))):
+                for key in keys:
+                    if key in tags:
+                        photo.getexif()[key] = tags[key]
+        return photo
+
+
+def load_preview(path, max_side):
+    if path.suffix.lower() == ".cr3":
+        try:
+            return _canon(path, max_side)
+        except Exception:
+            # Absent, malformed or unsupported camera layout. Use LibRaw.
+            pass
+    from pixcull.io.loader import load_image
+
+    return load_image(path, max_side=max_side)
