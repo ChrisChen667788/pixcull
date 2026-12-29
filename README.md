@@ -1,36 +1,7 @@
-<!-- Banner from scripts/brand/gen_brand_svg.py. The mark is the frame
-     you marked: crop brackets around one frame with the rest of the take
-     dimmed behind it. See docs/BRAND.md. Regenerate with:
-       python scripts/brand/gen_brand_svg.py -->
 <div align="center">
-  <img src="docs/brand/pixcull-horizontal-lockup.svg"
-       alt="PixCull · Local-first AI photo culling for working photographers"
+  <img src="docs/video/studio/masthead.png"
+       alt="PixCull · AI culling and delivery checks. Three landscape photographs with the middle frame selected."
        width="100%" />
-</div>
-
-<!-- The hero. Six real frames, five pushed back, the one that was
-     marked in crop brackets — the brand mark at a size where you can
-     see what it is bracketing. Its neighbour is the same view five
-     seconds later, and the run folds the two into one cluster, so the
-     picture shows a grouping the product actually makes. Photographs
-     and scores come from samples/input and the run in samples/output.
-     The alt text below is generated — do not edit it by hand; it comes
-     from gen_hero.alt_text() and a gate compares the two.
-
-     Two files rather than one: prefers-color-scheme inside an
-     <img>-embedded SVG reads the OS setting, not GitHub's theme toggle,
-     so <picture> + media= is the only thing that follows the toggle.
-     Regenerate via: python scripts/brand/gen_hero.py -->
-<div align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)"
-            srcset="docs/brand/pixcull-hero-dark.svg" />
-    <source media="(prefers-color-scheme: light)"
-            srcset="docs/brand/pixcull-hero-light.svg" />
-    <img src="docs/brand/pixcull-hero-dark.svg"
-         alt="6 real frames laid out as a strip, five of them desaturated and dimmed. The 4th stands proud at full colour inside amber crop brackets, carrying a green badge reading 保留 0.84. The frame beside it is the same view five seconds later, scored 0.76, tied to it by a line — the choice this tool exists to make and to explain."
-         width="100%" />
-  </picture>
 </div>
 
 <p align="center">
@@ -43,30 +14,91 @@
   <a href="https://github.com/ChrisChen667788/pixcull/releases/latest"><img alt="latest release" src="https://img.shields.io/github/v/release/ChrisChen667788/pixcull?style=flat-square&color=dcb87e" /></a>
 </p>
 
+<a id="pixcull-ai-photo-culling-for-professional-photographers"></a>
+
 <p align="center">
-  <b>English</b> ·
+  <b>AI photo culling and delivery checks for photographers</b><br/>
+  Pick the frame that tells the story. Check that the client gets the right file.
+</p>
+
+<p align="center">
+  <a href="#try-the-sample-shoot"><b>Try 32 photos</b></a> ·
+  <a href="#before-you-deliver">Check a delivery</a> ·
   <a href="#中文">简体中文</a> ·
-  日本語 (in-app) ·
-  <a href="https://www.modelscope.cn/profile/haozi667788">ModelScope</a> ·
-  <a href="https://github.com/ChrisChen667788/pixcull/releases">Releases</a>
+  <a href="https://github.com/ChrisChen667788/pixcull/releases/tag/v3.170.0">Download v3.170.0</a> ·
+  <a href="https://www.modelscope.cn/models/haozi667788/pixcull">ModelScope</a>
 </p>
 
-<p align="center">
-  A culling tool for photographers who have to explain the cull.<br/>
-  PixCull sorts a shoot into keep, maybe and cull, scores every frame on six
-  axes, and writes the reason in a sentence you could read out to a client.<br/>
-  It runs on your machine. The RAW files do not have to go anywhere.
-</p>
+![PixCull Studio on macOS. Shortlist nine frames, compare two views of a mountain road, zoom in together and preview an edit.](docs/video/studio/shortlist.gif)
 
-> **Upgrade to 3.94.1: earlier releases lose a scoring axis on a new install.**
-> Before 3.94.1 the aesthetic axis failed to load wherever setuptools was 82 or
-> newer (setuptools 82, February 2026, removed a module one of PixCull's
-> dependencies imports), and runs scored five of the six axes with only a
-> warning in the log. torch has required a recent setuptools since 2.13 (July
-> 2026), so every new installation since then was affected, every install from
-> PyPI included. `pip install -U pixcull`, then re-run the shoots that matter:
-> a `scores.csv` whose `laion_aes` column is empty or missing was scored without
-> the aesthetic axis.
+**32 frames. Nine picks. Which one would you print?** In one frame, a bus rounds a bend. In the other, it almost disappears against the mountains. Compare them at the same magnification, keep both for different uses or choose one. PixCull can rank the frames. You decide what the photograph is about.
+
+[Full-size stills](#studio-in-action) · [How to replay this shoot](docs/video/studio/README.md) · [Unreleased work](#development-preview)
+
+| On a real job | What you can do in v3.170.0 |
+| --- | --- |
+| A client wants nine picks | Set a target, group similar frames and review quality warnings. Keep your own picks locked. |
+| Two frames are almost identical | Compare two to four photos. Press **Z** for synchronized 1:1 zoom. Keep the stronger expression or use both. |
+| You edit in Lightroom or Capture One | Export ratings and labels as XMP sidecars. In Studio, try a recipe and export a separate copy. |
+| A client changes their mind | Check the finished folder against confirmed and cancelled filenames before sending anything. |
+
+### Try the sample shoot
+
+Python 3.11–3.13 on macOS or Linux. The example uses Python 3.12. The Studio walkthrough runs locally without a cloud API key. Installation and some models need an initial download.
+
+```bash
+git clone --depth 1 --branch v3.170.0 https://github.com/ChrisChen667788/pixcull.git
+cd pixcull
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install ".[face]"
+python -m pixcull serve --no-open
+```
+
+1. Open [Studio](http://127.0.0.1:8770/studio). If port 8770 is busy, append `/studio` to the local address printed in your terminal.
+2. Choose **打开本机目录** and enter the absolute path to [samples/input](samples/input). Click **开始挑图**, set the target to **9** and apply.
+3. Select frames **008** and **009** with Shift, click **比片**, then press **Z**. The four scenes above were captured in Studio with Chinese controls. Playback is condensed.
+
+[Install notes](#quick-start) · [Keyboard and Studio guide](docs/STUDIO-v3.170.md) · [Data and cloud features](#security-and-privacy)
+
+### Before you deliver
+
+The client approved `3J0A5516.jpg` and cancelled `3J0A5204.jpg`. Our demonstration folder contained just the cancelled file. The file count was exactly right.
+
+| First check · 2 issues | Same list after correcting the folder · 0 issues |
+| --- | --- |
+| ![The approved file is missing and the cancelled file is present](docs/video/studio/check.png) | ![A second check of the same list finds the approved filename and no cancelled copy](docs/video/studio/recheck.png) |
+
+Open **独立核对成品** from the home screen. Supply the two lists, add filename mappings for renamed exports and save the report. The photographer corrected the temporary folder between checks. **Open the finished image to confirm the contents.** Studio does not send the files or approve the handoff.
+
+### Development preview
+
+**4.0.0.dev1 · local build only.** These screens show experimental features under development after v3.170.0. The public download still uses a text assistant with local rules.
+
+**What if the name is right but the photo is wrong?** In this example we renamed the other bus photo to `Cover.jpg`. Studio puts the original, the client’s choice and the proposed cover side by side for a human decision.
+
+![Development build. The requested image shows the ridgeline, but the proposed cover shows the bend in the road.](docs/video/studio/proof-preview.png)
+
+| Review before batch edits | Hands-free controls in testing |
+| --- | --- |
+| ![Both sample previews reviewed before syncing exposure to two photographs](docs/video/studio/sync-preview.png) | ![Experimental local microphone settings and two-take stop phrase setup](docs/video/studio/voice-preview.png) |
+| If a sample fails to render, switching photos leaves confirmation blocked until the failed pair is resolved. | Record a personal stop phrase twice or switch to typing. Overlapping speech can still obscure commands. Live duplex operation is unverified. |
+
+<details>
+<summary>More from the development build · two-source checks and personal model settings</summary>
+
+**Two sources, one filename.** These folders each contain a different `3J0A5516.jpg`. The storage hint also reports that both folders share a file system. Two copies can disappear together if the drive goes offline.
+
+![Development preview showing two different files with the same name on one file system](docs/video/studio/sources-preview.png)
+
+**Optional model settings.** Choose a provider, inspect the protocol and test command handling before enabling it. The screenshot shows an empty profile with no credentials. Provider checks may incur charges.
+
+![Personal model setup, with an empty key field and the capability checks still pending](docs/video/studio/profile-preview.png)
+
+</details>
+
+<details>
+<summary>Two short films about how PixCull makes a choice</summary>
 
 <p align="center">
   <a href="https://cdn.jsdelivr.net/gh/ChrisChen667788/pixcull@main/docs/video/one-print/EN.mp4"><img src="docs/video/one-print/EN.jpg" alt="Only one print. Can PixCull learn your eye?" width="100%" /></a><br/>
@@ -100,7 +132,7 @@ https://github.com/user-attachments/assets/69eddc6b-24d3-406a-ace5-2ed3a5b44e67
 
 </details>
 
----
+</details>
 
 ## What's new
 
@@ -119,74 +151,34 @@ The original files stay in place. Copying selected originals requires
 `--deliver NEW_FOLDER` and verifies the copies by digest. The [development
 ledger](docs/ROADMAP-v3.105-v3.154.md) lists the intermediate changes.
 
-**v3.105** — The face detector was reporting to Google. From 0.10.35,
-MediaPipe's PyPI wheel carries a usage reporter: a minute after the detector
-starts, each worker sends the task names, call counts and timings to
-`play.googleapis.com/log`, and again about every fifteen minutes. No pixels
-and no file names; the body was captured inside the process with the network
-denied, and decoded with the schema the library itself ships. Upstream has
-said it will not add a switch. A 240-frame `--vlm-mode off` run made eight
-such requests. A 60-frame run made none, only because its workers finished
-inside the minute.
+**v3.105** — The optional face detector now uses a pinned MediaPipe build without the usage reporter. [Telemetry findings and upgrade instructions](docs/MEDIAPIPE-TELEMETRY.md)
 
-The `[face]` extra is capped at 0.10.33, which has no reporter and gives the
-same face metrics, flags and boxes on the astronaut fixture and the 32 sample
-frames. `pip install "mediapipe<0.10.34"` moves an existing install back. One
-new test reads the installed library for the reporter, on every platform; the
-other runs the detector past the minute in a macOS sandbox that kills the
-process at its first connection, loopback included. The README's offline
-measurement had refused Python's sockets, which this request never touches;
-that paragraph now says so.
+<details>
+<summary>Revisiting shoots scored before v3.94.1</summary>
 
-**v3.104** — The colour linter counted colours that never paint and missed
-colours that do. 51 fallbacks of the form `var(--x, #…)` sat on properties
-every element inherits, so none could ever reach the screen, yet twelve of
-them counted as undesigned colours. They are gone; the computed paint of
-every element on the review page, in both themes, is identical before and
-after. Meanwhile the review page writes some of its CSS as text from
-JavaScript, and 31 colours painted that way without being counted. The linter
-reads live script now. The undesigned count moved from 64 to 63, for a set
-that is now the right one. The video review and timeline pages use their own
-colour variables where they had repeated the values.
+On some older installations the aesthetic model could fail to load after a setuptools update. Check `scores.csv` for an empty or missing `laion_aes` column. Reinstall the current release and rerun affected shoots if that axis matters to your selection.
 
-One change you can see: text on the gold accent. Every primary button and
-active pill drew white text on champagne, 1.95:1 in the default dark theme,
-under half of what WCAG asks, on the review page and on every page the
-server writes; the upload page's main button was 1.74:1. It is dark now
-(9.3:1 on a flat fill) and stays white on the light theme's bronze (7.5:1),
-through a new `--on-accent` token. A browser test measures every
-stylesheet rule that puts text on the accent, on the review page and all
-eleven page templates, in both themes; a second test reads the styles that
-JavaScript and the server write as text.
+</details>
 
-**v3.103** — The caption under the transcript screenshot said the faces in
-the demo footage are frosted. v3.87 had measured that frosting and found a
-frame where the detector's boxes landed on the subject's coat and her face
-stayed legible, so the caption now says what does hold: the frames in that
-picture were checked by eye at full size. It also told readers to re-take the
-shot with a script that wrote whatever was on screen. That script now refuses
-unless every frame on screen is in the list of frames a person has screened,
-the gate the video screenshots have gone through since v3.87.
+<details>
+<summary>Earlier fixes to display, documentation and translations</summary>
 
-**v3.102** — Every page outside the review workspace now speaks English: the
-contribution of @olitreadwell in PR #7, landed with their own commits. Choose
-it with `?lang=en_US`, which is remembered, or `PIXCULL_LANG`; otherwise the
-browser's language decides. The five changes review asked for are made here.
-The history and disagreement pages translated the photographer's folder names
-along with the page, so a run called `上传` linked to `/results/Upload` and
-404'd. Messages built in JavaScript, alerts and confirms among them, reached an
-English reader in Chinese, because the check skipped every script; it reads
-their string literals now. A Chinese string had picked up an English word, and
-a gate now compares each JavaScript fallback with the Chinese catalogue it
-copies.
+**v3.104** — The colour checker now accounts for styles that reach the visible interface.
+
+**v3.103** — The video review guide corrects its description of face masking.
+
+**v3.102** — English translations now cover the pages around the review workspace. Thanks to [@olitreadwell](https://github.com/ChrisChen667788/pixcull/pull/7).
+
+</details>
 
 Earlier releases are in [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Studio in action
 
-Open `/studio` on the local server. These captures use the 32 public
-[sample photographs](samples/input). The last screen shows two issues
-in a demonstration checklist. The local folder path is hidden.
+These seven full-size captures use the [32 public photos](samples/input). The final screen uses a sample delivery list. Local folder paths are masked.
+
+<details>
+<summary>Gallery, settings, filters, comparison, editing, the assistant and delivery</summary>
 
 ![Gallery after a nine-frame shortlist](docs/screenshots/27-studio-gallery.png)
 
@@ -202,35 +194,41 @@ in a demonstration checklist. The local folder path is hidden.
 
 ![Check for missing and cancelled deliveries](docs/screenshots/33-studio-delivery.png)
 
+</details>
+
 ## Why PixCull
 
-A 1,500-frame wedding takes a human ~6 hours to cull. AI-assist tools
-exist, but the popular ones make three trade-offs working photographers
-shouldn't have to swallow:
+<!-- The hero. Six real frames, five pushed back, the one that was
+     marked in crop brackets — the brand mark at a size where you can
+     see what it is bracketing. Its neighbour is the same view five
+     seconds later, and the run folds the two into one cluster, so the
+     picture shows a grouping the product actually makes. Photographs
+     and scores come from samples/input and the run in samples/output.
+     The alt text below is generated — do not edit it by hand; it comes
+     from gen_hero.alt_text() and a gate compares the two.
 
-- **They upload your photos.** Wedding contracts and journalism NDAs
-  routinely forbid third-party cloud processing of client images.
-  Most "AI culling" SaaS apps need an upload to even start.
-- **They give you a score, not a reason.** A single 0..1 number tells
-  you nothing about *why* a frame got picked. Defending a culling
-  decision to a client — or learning from your own taste — needs an
-  audit trail.
-- **They live outside your tooling.** Lightroom, Capture One, Photo
-  Mechanic, your tethered shoot — that's where the work happens. A
-  walled-garden web app forces a context switch on every batch.
+     Two files rather than one: prefers-color-scheme inside an
+     <img>-embedded SVG reads the OS setting, not GitHub's theme toggle,
+     so <picture> + media= is the only thing that follows the toggle.
+     Regenerate via: python scripts/brand/gen_hero.py -->
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)"
+            srcset="docs/brand/pixcull-hero-dark.svg" />
+    <source media="(prefers-color-scheme: light)"
+            srcset="docs/brand/pixcull-hero-light.svg" />
+    <img src="docs/brand/pixcull-hero-dark.svg"
+         alt="6 real frames laid out as a strip, five of them desaturated and dimmed. The 4th stands proud at full colour inside amber crop brackets, carrying a green badge reading 保留 0.84. The frame beside it is the same view five seconds later, scored 0.76, tied to it by a line — the choice this tool exists to make and to explain."
+         width="100%" />
+  </picture>
+</div>
 
-PixCull is the alternative that flips all three:
 
-- **Local-first.** RAW decode, scoring, faces, GPS — everything runs
-  on your machine. The optional DeepSeek meta-judge runs against
-  *your* API token; the photos stay on disk either way.
-- **6-axis rubric.** Every frame gets stars on technical, subject,
-  composition, light, moment, and aesthetic — each with a short
-  rationale and (for V5.2+ advice) a canon citation (Adams' Zone
-  System, Cartier-Bresson decisive-moment, etc).
-- **Sidecar-native.** Verdicts ship as XMP files Lightroom and
-  Capture One pick up natively. IPTC captions, standalone HTML
-  galleries, Lr plugin, iOS swipe companion — all included.
+In the strip above, the two mountain views were made five seconds apart. The score can put one first. A photographer laying out a spread might keep the quieter frame for the space around the subject.
+
+- **See why a frame surfaced.** Inspect focus, exposure and expressions alongside the group. Compare at the same scale before deciding.
+- **Keep the decision with the photo.** Export ratings and color labels to XMP. Reopen the shoot in your usual editor.
+- **Choose where judging happens.** For local scoring, use `pixcull run /path/to/shoot --vlm-mode off`. With a MiniMax key and saved consent, a plain `pixcull run` can upload photos for cloud judging. [How to check your settings](#what-a-default-run-actually-does)
 
 ## Who it helps
 
@@ -339,21 +337,16 @@ PixCull is the alternative that flips all three:
     Resolve or render the cut directly. Mandarin ships with an
     88-term shoot lexicon, and `--speakers` labels who is talking.
 
-## Why it's different from a generic AI culling app
+## How to evaluate PixCull on your own shoot
 
-| | PixCull | typical SaaS culling | Lightroom AI Select |
-|---|---|---|---|
-| Photos leave your disk | **No** | Yes (upload required) | No, but vendor-locked |
-| Scoring rationale | **6-axis stars + canon citations** | Single 0..1 score | "Best of this group" |
-| Workflow integration | **XMP sidecars + Lr plugin + iOS + tether** | Web app only | Lightroom only |
-| Per-genre tuning | **10 verticals + extensible** | One model | Hidden |
-| Open source | **MIT** | Closed | Closed, subscription |
-| Active learning | **Built-in** | Closed re-train cycle | None visible |
-| Face library across runs | **Yes (V22.2)** | Per-batch | Per-catalog |
-| Burst peak picker | **Yes** | Yes | Yes (Stack) |
-| Cull-reason taxonomy | **Yes (taxonomy + filter)** | No | No |
-| 1:1 focus check + sync | **Lightbox + compare** | Limited | Yes |
-| Hackable | **Plain Python + plain JS** | No | No |
+| Bring a real decision | Check the result |
+| --- | --- |
+| Two frames from one burst | Inspect the eyes at 1:1 and see whether your choice matches the suggested frame. |
+| A set you already rated | Hide the recommendations, decide again and review the disagreements. |
+| A client change after export | Cancel one filename on your test list. A copy left in the finished folder should be flagged. |
+| A shoot you need to keep local | Use the local scoring option and read the startup message before processing. |
+
+[Product comparison with dated sources](docs/COMPETITIVE-2026Q3.md) · [Permissions and data flow](#security-and-privacy)
 
 ## Disagreement review — how you find out whether the model is right
 
@@ -402,9 +395,7 @@ about a 1–5 rubric has stopped looking at the picture.
 
 Three properties that are not incidental:
 
-- **The photos never leave your machine.** Thumbnails are embedded in a
-  local HTML file. Reviewing your own client work must not require
-  uploading it anywhere, including to us.
+- **Review works offline.** The local HTML file includes thumbnails. Keep it private. Generating cloud scores in the earlier step sends photos to the provider.
 - **Your verdicts are written to disk**, and mirrored to `localStorage`
   on every click. A closed tab does not cost you the pass you already
   did. (The first version only offered "copy to clipboard". That was
@@ -421,6 +412,9 @@ rather than reinventing it.
 ![The review sheet — three frames where MiniMax M3 and the rule stack
 disagreed, each with the model's own reasoning and its six axis scores;
 two already judged, one still open](docs/screenshots/24-review-sheet.png)
+
+<details>
+<summary>What the blind review found · three passes and their limits</summary>
 
 ### What it found
 
@@ -533,6 +527,9 @@ nearly buried it: [docs/EVIDENCE-AB-RESULT.md](docs/EVIDENCE-AB-RESULT.md).
 
 **Original (150 frames):** the headline job is not solved, by the rules
 or by the model.
+
+</details>
+
 ### What a default run actually does
 
 Stated precisely, because two earlier versions of this paragraph were
@@ -623,6 +620,9 @@ Labelling is keyboard-driven: <kbd>K</kbd> keeps, <kbd>X</kbd> culls,
 <kbd>U</kbd> undoes the last one, <kbd>S</kbd> saves. It resumes where
 you left off, because a properly powered pass is ~1250 frames.
 
+<details>
+<summary>How the evaluation set was built and how to reproduce the comparison</summary>
+
 ### The dataset, by provenance
 
 1102 photographs from the owner's own library have entered this
@@ -659,6 +659,8 @@ authority mode that never fired, or an interval that spans zero each
 produce a named refusal instead of a number.
 
 
+</details>
+
 ## Acknowledgements
 
 **[MiniMax M3](https://www.minimaxi.com/)** is the vision judge behind
@@ -680,15 +682,10 @@ MediaPipe, pyiqa, FunASR/Paraformer, and PySceneDetect.
 
 ## Screenshots
 
-> **Real product UI captured against a 200-photo Canon EOS card from
-> 2022(`/100CANON/3J0A8133.JPG`–`3J0A8332.JPG`),mostly coastal /
-> landscape / architecture frames.** Pipeline ran end-to-end:
-> 200 张 → keep 104, maybe 1, cull 95, 178 burst clusters.  Every
-> screenshot below is the live page rendered from that real run
-> (`/tmp/pixcull_demo/realdemo01/`)—not a mockup or template-skeleton.
->
-> **新手指南**: 完整的"从安装到选完 200 张照片"操作流程见
-> [`docs/USER-GUIDE.md`](docs/USER-GUIDE.md)。
+The [Studio walkthrough](#studio-in-action) above uses the included sample set. The classic review gallery below shows a separate 200-frame Canon EOS shoot. Its run produced 104 keeps, 1 maybe, 95 culls and 178 burst clusters. See the [photographer’s guide](docs/USER-GUIDE.md) for the workflow.
+
+<details>
+<summary>Browse the classic review gallery, exports and video tools</summary>
 
 ### The culling surface
 
@@ -863,7 +860,7 @@ it asks the decision now (v3.76).
 
 | Surface | What it does | Shipped |
 |---|---|---|
-| `/` upload page | Drag-drop a folder; live progress as scoring runs. Vertical chooser + active user switcher. Brand-gradient hero. | v0.1 + v0.9-P0-3 |
+| `/?classic=1` upload page | Drag-drop a folder; live progress as scoring runs. Vertical chooser + active user switcher. Brand-gradient hero. | v0.1 + v0.9-P0-3 |
 | `/results/<run>` | The main culling surface. LR Library left sidebar (8 collapsible filter groups) + 3-col grid + LR Develop right Inspector (9 collapsible sections). Hero reveal on open. | v0.6 + v0.9-P0-2 |
 | `/results/<run>` lightbox | Rubric stars + V20 advice + GPS map + face clusters + similar photos + sticky decision toolbar. RGB readout in 1:1 mode. | v0.1 + v0.7-P1-1 |
 | `/results/<run>` Inspector mobile | At ≤640px the Inspector becomes a pull-up bottom sheet (LR Mobile-Library style). | v0.7-P1-2 |
@@ -880,60 +877,22 @@ it asks the decision now (v3.76).
 | `/verticals` | Per-genre policy editor; promote a sample to the team bank. | v0.4 |
 | iOS companion | SwiftUI grid + per-photo swipe annotator + rich lightbox. | v0.5 |
 
-### What sets PixCull apart
-
-If you've seen Aftershoot, FilterPixel, Narrative, or any other "AI photo
-culling" SaaS, the things you'll notice immediately on PixCull:
-
-1. **A judge that reads the measurements as well as the picture.**
-   Sharpness, clipped highlights, blink detection and near-duplicate
-   grouping are computed on your machine — a vision model guesses at
-   all four — and those numbers are handed to MiniMax M3 *as evidence*
-   alongside the photo. So when it keeps a frame flagged `closed_eyes`,
-   it is not ignorant of the closed eyes; it is overruling them, and it
-   tells you it did. Photos are uploaded for that judgement.
-   `--vlm-mode off` keeps every byte on your machine, for shoots under
-   an NDA that forbids third-party cloud processing.
-2. **Style clone learns YOU, not the average photographer.** Give
-   PixCull 5-20 of your past keepers, it learns a personal style
-   centroid (V1 axis-MAD + V2 CLIP embedding). Next event, it
-   re-ranks by "would the user keep this?" — not a hardcoded
-   notion of "good".
-3. **LAN multi-shooter sync.** Main shooter on Mac, second shooter on
-   iPad, editor on a laptop. One token; all three see annotations
-   merge in real-time. No cloud round-trip. v0.8-P0-2.
-4. **Lightroom round-trip both ways.** XMP sidecars Lightroom writes
-   pulled BACK into PixCull annotations — your manual Lr edits
-   feed the next training cycle. Not just "export to XMP", actual
-   bidirectional integration.
-5. **A real keyboard product.** Photo Mechanic-grade hotkeys (1/2/3 +
-   Shift-modified rhythm + `[` / `]` for verdict tweaks + `c` for
-   compare + ⌘K command palette + hold-Space cheat sheet + `?` full
-   shortcut overlay).
-6. **Open source, MIT.** Bring your own training data. Bring your
-   own scene model. The pipeline.py is 600 lines of Python you can
-   actually read.
+</details>
 
 ## Quick start
 
 For darktable use `pixcull export RUN_DIR --naming darktable` to write `photo.CR3.xmp` instead of `photo.xmp`. Back up existing sidecars first.
 
 ```bash
-# 1. Clone
-git clone https://github.com/ChrisChen667788/pixcull.git
+git clone --depth 1 --branch v3.170.0 https://github.com/ChrisChen667788/pixcull.git
 cd pixcull
-
-# 2. Python 3.11, 3.12 or 3.13 (torch 2.7 or newer on all three)
 python3.12 -m venv .venv
 source .venv/bin/activate
-
-# 3. Install (torch CPU + InsightFace ONNX; `,face` adds MediaPipe for the face checks)
-pip install -e ".[dev,face]"
-
-# 4. Run the demo server
-python scripts/serve_demo.py
-# → open http://127.0.0.1:8770
+python -m pip install ".[face]"
+python -m pixcull serve --no-open
 ```
+
+Use the local address printed by the server and open `/studio` for the sample walkthrough. Use `/?classic=1` for the classic upload interface.
 
 On a Linux machine with no desktop (a server, a container), OpenCV also needs
 two system libraries, or the first run stops on `libGL.so.1`:
@@ -941,9 +900,7 @@ two system libraries, or the first run stops on `libGL.so.1`:
 watermark or contact-sheet title also needs a font that has those characters:
 `sudo apt-get install fonts-wqy-microhei`. The Docker image already has all three.
 
-Drop a folder of JPG / RAW / HEIC into the upload page; first run
-warms the models (~30 s on Apple Silicon), subsequent batches score
-at roughly 1 s / photo on M2 Pro.
+On the classic upload page, start with a small folder of JPEG, RAW or HEIC photos. The first run can take longer while models download. [See the Studio measurements and test setup](docs/STUDIO-v3.170.md).
 
 ### Tether mode (Lr / Capture One)
 
@@ -959,9 +916,7 @@ partial results are preserved.
 
 ### Standalone macOS app
 
-A signed + notarized `.app` bundle (PyInstaller + Apple Developer
-ID) lives at `app/`. See `app/RELEASE.md` for the build / notarize /
-Sparkle-update pipeline.
+The [v3.170.0 download](https://github.com/ChrisChen667788/pixcull/releases/tag/v3.170.0) contains a Python wheel and a source distribution. Use the Git checkout above for the 32 sample photos. To build a macOS application yourself, see the [packaging and signing guide](app/RELEASE.md).
 
 ## Configuration
 
@@ -1087,30 +1042,13 @@ pixcull/
 
 ## Roadmap
 
-The full [ROADMAP.md](ROADMAP.md) has the running plan with rough
-sizing. The current focus areas:
-
-- **Photo evaluation intelligence.** Reject-reason taxonomy →
-  rubric model retraining (so your `cull because eyes_closed`
-  becomes a real signal); per-axis confidence intervals; meta-judge
-  inconsistency detection.
-- **Pro-grade workflows.** Tighter Lr / Capture One round-trip;
-  Photo Mechanic-equivalent culling hotkeys; auto-IPTC keywords
-  from face labels + locations + advice.
-- **Mobile companion V0.4+.** Pull-to-refresh, swipe-down dismiss,
-  haptic feedback on quick-label, photo-library import in addition
-  to server-side runs.
+The [development preview](#development-preview) shows the next Studio workflow under test. Current priorities include checking what is in a finished image, reviewing batch edits and recovering from interrupted voice commands. The [original roadmap](ROADMAP.md) records earlier plans.
 
 ## Security and privacy
 
-PixCull is local-first by design. The default `serve_demo.py` binds
-to `127.0.0.1` only; the optional LAN deploy is gated by an
-`X-PixCull-API-Key` header you set via `PIXCULL_API_KEY`.
+`pixcull serve` listens on `127.0.0.1` by default. Keep this setting for private shoots. If you bind to a network address, do not assume authentication is enabled. See [SECURITY.md](SECURITY.md).
 
-See [SECURITY.md](SECURITY.md) for the full threat model and
-disclosure policy. TL;DR: trusted local user, untrusted image input
-(Pillow is pinned ≥ 10.2), no telemetry, optional DeepSeek calls go
-straight to DeepSeek with *your* token (we never proxy).
+**Cloud judging sends photos to MiniMax.** If you have a key and previously consented, subsequent runs can reuse that consent. Set `--vlm-mode off` for a local scoring run or use `pixcull m3 consent --revoke` to withdraw consent. [Keychain behavior and examples](#what-a-default-run-actually-does)
 
 **Working without a network.** The models download once, on first use,
 into the usual caches. After that, `pixcull run` with no MiniMax key (or
@@ -1160,28 +1098,58 @@ from scratch.
 
 <a id="中文"></a>
 
-<div align="center">
-  <img src="docs/assets/github-hero.svg" alt="PixCull — 摄影师本地优先的 AI 选片工具" width="100%" />
-</div>
+**摄影师的 AI 选片与交付核对工作台**
 
-<p align="center">
-  <a href="#pixcull-ai-photo-culling-for-professional-photographers">English</a> ·
-  <b>简体中文</b> ·
-  <a href="https://www.modelscope.cn/profile/haozi667788">ModelScope</a>
-</p>
+客户要的是 9 张照片。你选好了 9 张，交付目录里也正好有 9 张。怎么确认里面没有混进客户刚刚取消的那一张？
 
-<p align="center">
-  <i>专业摄影师的 AI 选片工具。<br/>
-  6 维评分,XMP / IPTC / 相册一键导出,Lightroom &amp; Capture One 直通,MiniMax M3 云端判图(可切纯本地)。</i>
-</p>
+[下载 v3.170.0](https://github.com/ChrisChen667788/pixcull/releases/tag/v3.170.0) · [快速开始](#快速开始) · [工作台操作指南](docs/STUDIO-v3.170.md) · [切换到英文](#pixcull-ai-photo-culling-for-professional-photographers)
 
-> **请升级到 3.94.1:更早的版本装进新环境会少一个评分轴。**
-> 3.94.1 之前,只要环境里的 setuptools 是 82 或更新(setuptools 82 于 2026 年 2 月发布,
-> 删掉了 PixCull 一个依赖要导入的模块),美学评分轴就加载不了,运行只按六个轴里的五个
-> 打分,日志里只有一行警告。torch 从 2.13(2026 年 7 月)起要求较新的 setuptools,
-> 所以那之后的每一次新安装都受影响,从 PyPI 安装的全部在内。
-> `pip install -U pixcull` 之后,重要的拍摄请重新跑一遍:`scores.csv` 里 `laion_aes`
-> 一列为空或者不存在,就说明那次是缺了美学轴打的分。
+![32 张公开样片选出 9 张，比较山路弧线与远山层次，同步放大后预览风景配方](docs/video/studio/shortlist.gif)
+
+### 用 32 张样片跑一遍
+
+动图由 macOS 本机工作台截图串联，已压缩操作间隔。[公开样片](samples/input) 随 Git 仓库提供。
+
+1. **先挑图。** 启动本机服务，进入 [摄影工作台](http://127.0.0.1:8770/studio)，点「打开本机目录」，填入 `samples/input` 的绝对路径。点「开始挑图」，把目标设成 9 张。样片演示无需云端密钥。
+2. **再比片。** 按住 Shift 选中第 008、009 张，点「比片」，按 Z 同步放大。左边的弯道引导视线，右边的客车衬出山体的尺度。两张用途不同，也可以都留。
+3. **试调色。** 在精修预览选择「清晰风景」，核对原图后应用配方，再输出副本。习惯在 Lightroom 或 Capture One 精修，也可以导出 XMP 星级和色标。
+4. **交付前复核。** 从首页进入「独立核对成品」，填入确认清单和取消记录。成品改过名时，补上原片与成品的文件名映射。
+
+### 文件数量对了，也可能交错片
+
+示例客户确认了 `3J0A5516.jpg`，取消了 `3J0A5204.jpg`。第一次核对时，目录里恰好一张，却正是已取消的那一张。
+
+| 首次核对发现漏片和错交风险 | 人工换回正确的副本后，原清单复查通过 |
+| --- | --- |
+| ![取消后仍在，已确认的文件缺失](docs/video/studio/check.png) | ![同版清单重新核对，文件名待处理项为零](docs/video/studio/recheck.png) |
+
+**0 项待处理只代表文件名核对通过。** 同名文件是否放错内容、精修是否符合要求，仍由摄影师确认。核对不会自动移动或发送照片。[复现实例](docs/video/studio/README.md)
+
+### 开发预览 · 4.0.0.dev1
+
+以下是本地开发版实机截图。公开下载仍为 **v3.170.0**。
+
+**如果文件名正确，画面却放错了呢？** 我们把另一张公路照片的副本命名为 `Cover.jpg`。开发版把原片、客户清单和候选成品放到一起。客户选的是远山，封面却是弯道，界面保留「需人工比对」。
+
+![本地开发版三联核对，原片中的远山与右侧封面的弯道不一致](docs/video/studio/proof-preview.png)
+
+| 批量同步先看样片 | 语音助手可切回文字 |
+| --- | --- |
+| ![同步曝光前并排检查已保存与同步后效果](docs/video/studio/sync-preview.png) | ![语音设置中的个人停止口令录入入口](docs/video/studio/voice-preview.png) |
+| 同步前后两侧都显示成功才算已查看。渲染失败时，切换样片也不能绕过重试。 | 支持两遍录入个人停止口令。多人同时讲话仍可能漏听或听错数量，尚未完成真人全双工验收。 |
+
+<details>
+<summary>查看更多开发截图 · 双来源预检与个人模型</summary>
+
+**两边都有同名照片，能直接合并吗？** 演示目录 A、B 都有 `3J0A5516.jpg`，实际内容不同。界面还提示两个目录在同一文件系统上，一旦离线，两个目录都可能无法访问。
+
+![同名异片和同一文件系统提醒，目录已遮盖](docs/video/studio/sources-preview.png)
+
+**可选的个人模型。** 选择服务商、核对协议，先检测指令能力，再决定是否启用。图中没有填写密钥，也没有发起请求。实际检测可能产生服务商费用。
+
+![个人模型的服务商、协议、指令上限与四项待测能力](docs/video/studio/profile-preview.png)
+
+</details>
 
 <p align="center">
   <a href="https://cdn.jsdelivr.net/gh/ChrisChen667788/pixcull@main/docs/video/one-print/CN.mp4"><img src="docs/video/one-print/ZH.jpg" alt="只剩一张相纸。AI 能认出你的眼光吗？" width="100%" /></a><br/>
@@ -1199,27 +1167,11 @@ from scratch.
 
 ## 为什么有这个项目
 
-一场 1,500 张的婚礼,人工选片平均要花一个晚上。市面上的 AI 选片工具
-存在,但主流方案都让职业摄影师作出三个不该接受的妥协:
+同一段山路，弯道里的车身更醒目，远山里的客车更能衬出山的尺度。哪一张更适合留给客户，取决于这组照片要讲什么。
 
-- **它们会把你的照片上传。** 婚礼合同和新闻摄影的 NDA 都明令禁止把
-  客户照片送到第三方云上。绝大多数 "AI 选片" SaaS 不上传就跑不起来。
-- **它们只给一个分数,没有理由。** 0..1 的总分告诉不了你为什么这张
-  入选。给客户解释、或者从自己的选择中学习,都需要审计轨迹。
-- **它们活在你工作流之外。** Lightroom、Capture One、Photo Mechanic、
-  tether 拍摄 —— 真正的工作发生在这些地方。封闭的 Web App 每批都
-  逼你切换上下文。
-
-PixCull 把这三件事全部翻过来:
-
-- **本地优先。** RAW 解码、评分、人脸、GPS —— 全在你电脑上跑。
-  可选的 DeepSeek meta-judge 走的是 *你的* API token;不论哪种情况
-  照片都在你的硬盘上。
-- **6 维评分细则。** 每张照片在 技术 / 主体 / 构图 / 光线 / 瞬间 / 美感
-  六个维度上都打 1-5 星,每个维度都有简短的理由 (V5.2+ 还附带摄影
-  正典引用 —— Adams 的 Zone System、Cartier-Bresson 的决定性瞬间等等)。
-- **Sidecar 原生。** 评分以 XMP 文件输出,Lightroom 和 Capture One
-  直接识别。IPTC 标题、独立 HTML 相册、Lr 插件、iOS 滑动伴侣 App —— 都内置。
+- **看得清取舍。** 先看对焦、曝光和表情提示，再把同组照片同步放大，自己定哪一张留下。
+- **沿用原来的修图流程。** 将星级和色标写入 XMP 侧车，在常用编辑器里继续修图。
+- **控制照片去向。** 用 `pixcull run /path/to/shoot --vlm-mode off` 在本机评分。若已配置 MiniMax 密钥且之前同意过云端判图，直接运行 `pixcull run` 可能上传照片。[查看设置](#安全与隐私)
 
 ## 适合谁
 
@@ -1292,49 +1244,23 @@ PixCull 把这三件事全部翻过来:
 16. **多用户 profile (V28)。** 工作室里两个二摄?各有自己的 vertical +
     人脸库;共享 team vertical 用于工作室主基调。
 
-## 和其他 AI 选片工具的对比
+## 用自己的拍摄任务评估 PixCull
 
-> **这张表只对 PixCull 这一列打包票。** v3.25 之前它对同行写的是「必须上传」
-> 「不支持」「不可定制」这类绝对断言,没有一条带来源。2026-09 的事实核查恰好
-> 推翻了本项目另一处同型断言 —— 说某家竞品必须上传照片,而所有能查到的报道
-> 都与本地处理一致。既然本项目拒绝在没有出处的情况下公布自己的准确率,对别人
-> 也该用同一条标准。
->
-> 逐家的、带出处的对比在 [`docs/COMPETITIVE-2026Q3.md`](docs/COMPETITIVE-2026Q3.md),
-> 每一行都有 Source 列;下面这张只说 PixCull 自己做了什么。
+| 选一组熟悉的照片 | 实际检查 |
+| --- | --- |
+| 一次连拍 | 同步放大眼睛，看推荐帧是否符合你的判断。 |
+| 已经评过星的项目 | 隐藏建议重新选一次，再查看人和模型意见不同的照片。 |
+| 客户临时撤选 | 在演示清单中取消一张，确认留在成品目录的副本会被标出来。 |
+| 有保密要求的拍摄 | 明确关闭云端判图，处理前核对启动提示。 |
 
-| | PixCull(可在本仓库核验) | 同类工具的常见做法 |
-|---|---|---|
-| 照片要不要离开本机 | **可以完全不离开**:`--vlm-mode off` 全程不出网;默认送 MiniMax M3 判图,不进训练池 | 多为云端处理;各家的留存与训练策略以其自身条款为准 |
-| 评分理由 | **6 维评分 + 摄影正典引用 + 逐张文字点评** | 各家不同,对外多为一个总分或一个分级 |
-| 工作流融入度 | **XMP sidecar + Lr 插件 + iOS App + tether 模式** | 多数以自己的 Web App 为主入口;宿主插件请查各家文档 |
-| 按拍摄类型调整 | **10 种 vertical,可扩展** | 是否分垂类、如何分,各家未必公开 |
-| 授权 | **MIT,代码全部可读** | 商业产品为主,授权条款以各家为准 |
-| 从纠正中学习 | **本机档案 + 出处门槛(见 `personalized.py`)** | 多数有个性化功能,训练细节通常不公开 |
-| 跨 run 人脸库 | **支持(V22.2)** | 是否跨批次,请查各家文档 |
-| 连拍峰值选择 | **支持** | 常见能力 |
-| Cull 原因分类 | **支持(分类 + 筛选)** | 各家不同 |
-| 1:1 焦点检查 + 同步 | **大图窗 + 比较窗** | 各家不同 |
-| 可定制 | **纯 Python + 纯 JS,无编译步骤** | 闭源产品通常不提供 |
+[有日期与出处的竞品对照](docs/COMPETITIVE-2026Q3.md) · [安全与隐私](#安全与隐私)
 
 ## 截图
 
-UI 是一个零构建的 HTML 模板 (`pixcull/report/templates/results.html`)
-加一个 SwiftUI App (`mobile/PixCullCompanion/`)。两者都是黑色主题、
-键鼠优先、无 webpack / 无 Xcode workspace。
+经典审片界面使用另一组 200 张佳能样片，涵盖海岸、风光和建筑。该批次保留 104 张，待定 1 张，剔除 95 张，共分为 178 个连拍组。[查看带快捷键的操作指南](docs/USER-GUIDE.md)。
 
-**真机数据来源**:Canon EOS 卡 `100CANON/3J0A8133.JPG`–`3J0A8332.JPG`
-连续 200 张(海岸 / 风光 / 建筑 / 纪实混合)。完整 pipeline 跑完:
-keep 104 · maybe 1 · cull 95 · 178 个连拍组。所有截图都是这一个
-真机 run(`/tmp/pixcull_demo/realdemo01/`)的实时页面,不是 mockup。
-
-**新手 0→1 操作指南**: 见 [`docs/USER-GUIDE.md`](docs/USER-GUIDE.md)
-——20 分钟跟着步骤跑完第一批照片,每个功能都配真机截图。
-
-以下截图全部用 Playwright headless 抓取的真实运行界面(运行
-`bash scripts/brand/capture_real_screenshots.sh realdemo01` 自动
-再生成,前提是先 `pixcull/.venv/bin/python -m pixcull run <photos>
--o /tmp/pixcull_demo/realdemo01/output` 跑出 run 数据):
+<details>
+<summary>展开经典审片界面、导出与视频工具截图</summary>
 
 ### 选片主界面 · v0.9 reveal + brand gradient
 
@@ -1498,6 +1424,8 @@ lightbox inspector 顶部的玻璃箱:默认只显判定徽标 + 一句话理由
 
 ![整理·折叠 组常显 + 透明度首次 coachmark](docs/screenshots/22-transparency-tools.png)
 
+</details>
+
 ## 客户看片页 · v2.87
 
 中国影楼工作流里,摄影师选完之后还有一步:**客户自己选**。PixCull 以前完全
@@ -1545,21 +1473,17 @@ pixcull m3 label --folder <photos> --limit 150
 使用 darktable 时，先备份已有侧车，再用 `pixcull export RUN_DIR --naming darktable` 导出 `photo.CR3.xmp`。默认仍为 `photo.xmp`。
 
 ```bash
-# 1. 克隆
-git clone https://github.com/ChrisChen667788/pixcull.git
+git clone --depth 1 --branch v3.170.0 https://github.com/ChrisChen667788/pixcull.git
 cd pixcull
-
-# 2. Python 3.11、3.12 或 3.13(三者都要 torch 2.7 或更新)
 python3.12 -m venv .venv
 source .venv/bin/activate
-
-# 3. 安装 (torch CPU + InsightFace ONNX;`,face` 加装人脸检查用的 MediaPipe)
-pip install -e ".[dev,face]"
-
-# 4. 跑起来
-python scripts/serve_demo.py
-# → 浏览器开 http://127.0.0.1:8770
+python -m pip install ".[face]"
+python -m pixcull serve --no-open
 ```
+
+支持 Python 3.11–3.13，上例使用 macOS 或 Linux 上的 Python 3.12。首次安装和下载模型需要联网。
+
+在终端显示的本机地址后加 `/studio` 进入工作台。若使用默认端口，可直接[打开摄影工作台](http://127.0.0.1:8770/studio)。经典上传页使用 `/?classic=1`。
 
 在没有桌面环境的 Linux(服务器、容器)上,OpenCV 还需要两个系统库,否则第一次运行
 就会报找不到 `libGL.so.1`:`sudo apt-get install libgl1 libglib2.0-0`。水印或联系表标题用中文、
@@ -1582,9 +1506,7 @@ Ctrl-C 退出,部分结果保留。
 
 ### macOS 独立 App
 
-`app/` 下有签名 + 公证过的 `.app` 打包配置 (PyInstaller + Apple
-Developer ID)。`app/RELEASE.md` 里有完整的构建 / 公证 / Sparkle 更
-新 pipeline。
+[v3.170.0 下载页](https://github.com/ChrisChen667788/pixcull/releases/tag/v3.170.0) 提供 Python 安装包和源码包。32 张公开样片随 Git 仓库提供。自行构建 macOS 应用请参阅[打包与签名说明](app/RELEASE.md)。
 
 ## 配置项
 
@@ -1683,25 +1605,13 @@ pixcull/
 
 ## 路线图
 
-完整 [ROADMAP.md](ROADMAP.md) 在仓库根。当前重点:
-
-- **照片评价智能化。** Cull 原因 → rubric 模型再训练 (让你的
-  "因为闭眼 cull" 变成真实信号);各维度的置信区间;meta-judge 矛
-  盾检测。
-- **专业工作流。** 更紧的 Lr / C1 round-trip;Photo Mechanic 级别
-  的选片快捷键;从 人脸标签 + 地点 + 建议 自动生成 IPTC 关键字。
-- **iOS 伴侣 V0.4+。** 下拉刷新、下滑关闭、快速标注的触感反馈、
-  本地相册导入 (除了从服务器同步)。
+下一阶段优先核对原片和成品的画面内容、加强批量精修复核，并改进嘈杂现场的语音操作。开发预览见上方实机截图。[早期路线图](ROADMAP.md) 保留历史规划。
 
 ## 安全与隐私
 
-PixCull 默认本地优先。`serve_demo.py` 只绑定 `127.0.0.1`;LAN 部
-署由 `PIXCULL_API_KEY` 环境变量设置 `X-PixCull-API-Key` 头进行
-控制。
+`pixcull serve` 默认只监听 `127.0.0.1`。处理私人项目时请保留这个设置。改为局域网地址前请阅读 [SECURITY.md](SECURITY.md)，局域网访问不会自动启用鉴权。
 
-完整威胁模型和漏洞披露政策见 [SECURITY.md](SECURITY.md)。
-TL;DR:可信本地用户,不可信图像输入 (Pillow 钉在 ≥ 10.2);无遥
-测;可选的 DeepSeek 调用走的是 *你的* token,我们绝不代理转发。
+**启用 MiniMax 云端判图会上传照片。** macOS 钥匙串里可能已有密钥，之前的同意记录会继续生效。单次本地评分请加 `--vlm-mode off`，也可以用 `pixcull m3 consent --revoke` 撤回授权。
 
 **断网使用。** 模型在第一次用到时下载一次,放进常规缓存。之后,没有配置
 MiniMax key(或加了 `--vlm-mode off`)的 `pixcull run` 不会打开任何网络连接。从 v3.89

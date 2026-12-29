@@ -54,6 +54,22 @@ jobs:
     if: github.repository == 'ChrisChen667788/pixcull' && github.ref == 'refs/heads/main'
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      # A README refresh must not replace the artifacts for an existing release.
+      # Keep the original build path for code changes, manual dispatch, and
+      # multi-commit pushes where the previous revision isn't in this checkout.
+      - name: Identify documentation-only updates
+        id: scope
+        if: github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if git cat-file -e "$BEFORE^{commit}" 2>/dev/null &&
+             git diff --quiet "$BEFORE" HEAD -- . ':(exclude)README.md' ':(exclude)modelscope/README.md' ':(exclude)docs/**' ':(exclude).github/workflows/sync-modelscope.yml'; then
+            echo "docs_only=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - uses: actions/setup-python@v5
         with:
@@ -69,6 +85,7 @@ jobs:
           pip install modelscope build
 
       - name: Build wheel and sdist from main
+        if: steps.scope.outputs.docs_only != 'true'
         run: python -m build --outdir "$RUNNER_TEMP/pixcull-dist"
 
       - name: Sync README
@@ -79,6 +96,8 @@ jobs:
             echo "::warning::MODELSCOPE_TOKEN secret not configured — skipping ModelScope sync (README mirror will lag until the secret is added; see modelscope/UPLOAD.md § 路径 0)"
             exit 0
           fi
-          python scripts/sync_modelscope_release.py "$RUNNER_TEMP/pixcull-dist" --publish
+          if [ "${{ steps.scope.outputs.docs_only }}" != "true" ]; then
+            python scripts/sync_modelscope_release.py "$RUNNER_TEMP/pixcull-dist" --publish
+          fi
           python scripts/sync_modelscope_readme.py \
             --commit-message "chore(docs): mirror from GitHub ${{ github.sha }}"
