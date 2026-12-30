@@ -13,7 +13,7 @@ what it looked at.
 
 | writer | writes where | if something is already there | verdict |
 |---|---|---|---|
-| darktable naming | `<name.ext>.xmp` | atomic replacement, retain existing rating including rejection and existing label. Third-party RDF packets receive only missing rating/label fields | verify in editor |
+| darktable naming | `<name.ext>.xmp` | atomic replacement, retain existing rating including rejection and existing label. Fill missing fields by default. Explicit rating overrides patch only rating and supplied label, keeping develop history | verify in editor |
 | `io.xmp.write_xmp` | `<original>.xmp`, beside the photograph | **fixed in v3.23** — existing rating and label win, their keywords stay, only `PixCull:*` are replaced | safe |
 | `io.iptc_embed.write_iptc_to_file` | **inside the photograph** | **was destroying it — fixed here.** See below | safe |
 | `_export_xmp` target `collected` | `<run>/xmp/` | PixCull's own directory; a second export replaces the first | allowed |
