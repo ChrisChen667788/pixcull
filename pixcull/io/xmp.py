@@ -19,8 +19,9 @@ via Develop → Metadata → Save Metadata to File, minus the dozens of
 tags Lightroom adds for its own bookkeeping. Tested in LR Classic 13.x
 and Capture One 23.
 
-If a sidecar already exists, ``write_xmp`` overwrites it. We never edit
-in-place — round-tripping arbitrary XMP would require a real parser.
+Existing darktable packets keep their develop history even if callers
+override the star rating. Only simple XMP rating and label fields are
+patched. All changes are committed by atomic replacement.
 """
 
 from __future__ import annotations
@@ -71,6 +72,44 @@ def read_xmp_keywords(image_path: Path, naming: str = "lightroom") -> list[str]:
     return [unescape(x.strip()) for x in
             re.findall(r"<rdf:li[^>]*>(.*?)</rdf:li>", block.group(1), re.S)
             if x.strip()]
+
+
+def _override_darktable_fields(packet: str, root, rating: int, label: str) -> str:
+    """Patch existing scalar fields only. Never reserialize third-party XML.
+
+    Compare the patched tree with the expected edit before allowing a write.
+    Unsupported or ambiguous representations must leave the sidecar intact.
+    """
+    import xml.etree.ElementTree as ET
+
+    rdf = "{http://www.w3.org/1999/02/22-rdf-syntax-ns#}"
+    descriptions = root.findall(f"./{rdf}Description" if root.tag == rdf + "RDF"
+                                else f"./{rdf}RDF/{rdf}Description")
+    for field, value in (("Rating", str(rating)), ("Label", label)):
+        if not value:
+            continue
+        tag = "{http://ns.adobe.com/xap/1.0/}" + field
+        holders = [d for d in descriptions if tag in d.attrib]
+        elements = [e for d in descriptions for e in d.findall(tag)]
+        if not holders and not elements:
+            continue  # Missing fields are added by write_xmp.
+        if len(holders) + len(elements) != 1:
+            raise ValueError(f"Ambiguous darktable {field}")
+        # Both inputs are validated above (integer or fixed colour name).
+        if holders:
+            holders[0].set(tag, value)
+            pattern = rf"""(\sxmp:{field}\s*=\s*(["']))[^<]*?(\2)"""
+        else:
+            if len(elements[0]):
+                raise ValueError(f"Unsupported darktable {field}")
+            elements[0].text = value
+            pattern = rf"(<xmp:{field}\s*>)([^<]*)(</xmp:{field}\s*>)"
+        packet, count = re.subn(pattern, lambda m: m[1] + value + m[3], packet)
+        if count != 1:
+            raise ValueError(f"Unsupported darktable {field}")
+    if ET.tostring(ET.fromstring(packet)) != ET.tostring(root):
+        raise ValueError("Unsupported darktable metadata layout")
+    return packet
 
 
 def write_xmp(image_path: Path, rating: int, color_label: str = "",
@@ -210,7 +249,7 @@ def write_xmp(image_path: Path, rating: int, color_label: str = "",
     import tempfile
 
     sidecar = sidecar_path(image_path, naming)
-    if naming == "darktable" and preserve_existing and sidecar.exists():
+    if naming == "darktable" and sidecar.exists():
         # Never flatten a develop history. Fill only missing fields in
         # third-party packets, leaving all other bytes untouched.
         import xml.etree.ElementTree as ET
@@ -219,6 +258,10 @@ def write_xmp(image_path: Path, rating: int, color_label: str = "",
             root = ET.fromstring(old)
         except ET.ParseError as exc:
             raise ValueError("Invalid existing darktable sidecar") from exc
+        patched = old if preserve_existing else _override_darktable_fields(
+            old, root, rating, color_label,
+        )
+
         def present(field):
             tag = "{http://ns.adobe.com/xap/1.0/}" + field
             return any(tag in e.attrib or e.tag == tag for e in root.iter())
@@ -226,13 +269,16 @@ def write_xmp(image_path: Path, rating: int, color_label: str = "",
         if not present("Label"):
             additions += label_tag
         if not additions:
-            return sidecar
-        head, sep, tail = old.rpartition("</rdf:RDF>")
-        if not sep:
-            raise ValueError("Unsupported darktable packet")
-        body = (head + '<rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/">'
-                + additions + "</rdf:Description>" + sep + tail)
-        ET.fromstring(body)
+            if patched == old:
+                return sidecar
+            body = patched
+        else:
+            head, sep, tail = patched.rpartition("</rdf:RDF>")
+            if not sep:
+                raise ValueError("Unsupported darktable packet")
+            body = (head + '<rdf:Description rdf:about="" xmlns:xmp="http://ns.adobe.com/xap/1.0/">'
+                    + additions + "</rdf:Description>" + sep + tail)
+            ET.fromstring(body)
     with tempfile.NamedTemporaryFile(dir=sidecar.parent, delete=False) as tmp:
         pending = Path(tmp.name)
         try:
