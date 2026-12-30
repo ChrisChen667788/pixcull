@@ -564,6 +564,13 @@ def run_pipeline(
             ``scripts/serve_demo.py`` to drive a browser progress bar. No-op
             when None — CLI users see only the tqdm bar as before.
     """
+    from pixcull.plugins import fire_event
+    fire_event("before_pipeline_start", {"output": str(output)})
+
+    def completed():
+        fire_event("after_pipeline_complete", {"output": str(output)})
+        return output
+
     output.mkdir(parents=True, exist_ok=True)
     config = PixCullConfig.load()
     if rescorer_mode is not None:
@@ -624,8 +631,9 @@ def run_pipeline(
         progress_cb(total, total, "跨照片人脸聚类…")
     # V22.2 — pass output_dir so face_clustering can persist per-cluster
     # centroids; cross-run label inheritance reads them back.
+    quality = {}
     records = cluster_faces_across_rows(records, drop_embeddings=True,
-                                          output_dir=output)
+                                          output_dir=output, quality=quality)
 
     # V23 — GPS clustering for the travel-persona "one per location"
     # picker. haversine DBSCAN with radius=100m. Photos without EXIF
@@ -639,7 +647,7 @@ def run_pipeline(
         console.print("[red]No analyzable images.[/]")
         if progress_cb is not None:
             progress_cb(total, total, no_results_message(failure_summary))
-        return output
+        return completed()
 
     if progress_cb is not None:
         progress_cb(total, total, "聚类与连拍检测…")
@@ -1048,6 +1056,8 @@ def run_pipeline(
     df_export["flags"] = df_export["flags"].apply(lambda x: ",".join(x) if x else "")
     csv_path = output / "scores.csv"
     df_export.to_csv(csv_path, index=False)
+    from pixcull.pipeline import face_quality
+    face_quality.save(csv_path, quality)
 
     # v2.95 — count the file that was just written, not a list built
     # earlier in the run.
@@ -1079,4 +1089,4 @@ def run_pipeline(
     _auto_index_library(output)
     if progress_cb is not None:
         progress_cb(total, total, "完成")
-    return output
+    return completed()

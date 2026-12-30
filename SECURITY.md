@@ -37,6 +37,14 @@ deployment. It assumes:
   which has had CVEs. We pin Pillow ≥ 10.2 and never run unsanitized
   metadata as code, but a malicious image is still potentially a
   resource-exhaustion vector.
+- **A dependency can open a connection PixCull did not.** MediaPipe's
+  PyPI wheel from 0.10.35 on reports usage to `play.googleapis.com` from
+  native code, which no Python-level socket guard sees (v3.105,
+  [`docs/MEDIAPIPE-TELEMETRY.md`](docs/MEDIAPIPE-TELEMETRY.md)). The
+  `[face]` extra is capped at 0.10.33, and
+  `tests/test_face_detector_sends_nothing.py` fails if the installed
+  library carries the reporter, and on macOS if the detector connects
+  anywhere. A report that some other dependency does the same is in scope.
 
 Things that are explicitly **out of scope**:
 

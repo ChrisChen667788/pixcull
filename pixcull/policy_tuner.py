@@ -76,6 +76,10 @@ _TINY_SUBJECT_TOLERANT: frozenset[str] = frozenset({"landscape", "street",
 _BLUR_TOLERANT: frozenset[str] = frozenset({"landscape"})
 
 
+def _flags_policy(config: PixCullConfig) -> str:
+    return str((config.fusion.get("decision") or {}).get("flags_policy", "maybe"))
+
+
 def _apply_thresholds(
     final_score: float,
     flags: list[str],
@@ -84,6 +88,7 @@ def _apply_thresholds(
     keep_min: float,
     cull_max: float,
     tolerated_flags: frozenset[str] = frozenset(),
+    policy: str | None = None,
 ) -> Decision:
     """Threshold-only decision logic — minimal mirror of ``decide()``.
 
@@ -107,9 +112,8 @@ def _apply_thresholds(
     # of the decision, and a second implementation drifts. They caught
     # this one the day the policy changed, which is the only reason it
     # is not still culling on flags while the product no longer does.
-    from pixcull.config import PixCullConfig
-    policy = str((PixCullConfig.load().fusion.get("decision") or {}).get(
-        "flags_policy", "maybe"))
+    if policy is None:
+        policy = _flags_policy(PixCullConfig.load())
     if triggered and policy == "cull":
         return Decision.CULL
     if final_score >= keep_min:
@@ -270,6 +274,7 @@ def grid_search(
     *,
     tolerated_flags: frozenset[str] = frozenset(),
     delta_grid: tuple[float, ...] = _DELTA_GRID,
+    policy: str | None = None,
 ) -> tuple[tuple[float, float], dict, list[dict]]:
     """Find the (keep_delta, cull_delta) that maximises F1 on ``samples``.
 
@@ -278,6 +283,9 @@ def grid_search(
     (prefer not to move thresholds when not needed).
     """
     truths = [s.bucket for s in samples]
+    # Snapshot once so all candidates see the same policy.
+    if policy is None:
+        policy = _flags_policy(PixCullConfig.load())
     best_score = (-1.0, -1.0, float("inf"))
     best = ((0.0, 0.0), None, [])
     grid_out: list[dict] = []
@@ -291,7 +299,7 @@ def grid_search(
             preds = [_apply_thresholds(
                 s.final_score, s.flags, s.scene,
                 keep_min=kmin, cull_max=cmax,
-                tolerated_flags=tolerated_flags,
+                tolerated_flags=tolerated_flags, policy=policy,
             ) for s in samples]
             m = binary_metrics(preds, truths)
             grid_out.append({
@@ -337,13 +345,14 @@ def tune_vertical(key: str, *, progress_cb=None) -> TuneResult:
 
     # Score the baseline (current registry policy) for before/after
     # comparison. Use the vertical's policy from the registry.
+    policy = _flags_policy(config)
     pol = v.policy
     tol = frozenset(pol.tolerated_flags)
     baseline_preds = [_apply_thresholds(
         s.final_score, s.flags, s.scene,
         keep_min=max(0.0, min(1.0, base_keep + pol.keep_min_delta)),
         cull_max=max(0.0, min(1.0, base_cull + pol.cull_max_delta)),
-        tolerated_flags=tol,
+        tolerated_flags=tol, policy=policy,
     ) for s in samples]
     truths = [s.bucket for s in samples]
     baseline_metrics = binary_metrics(baseline_preds, truths)
@@ -351,7 +360,7 @@ def tune_vertical(key: str, *, progress_cb=None) -> TuneResult:
     # Search — keep tolerated_flags fixed at the curated default.
     (best_kd, best_cd), tuned_metrics, grid = grid_search(
         samples, base_keep, base_cull,
-        tolerated_flags=tol,
+        tolerated_flags=tol, policy=policy,
     )
 
     return TuneResult(

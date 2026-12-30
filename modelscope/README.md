@@ -29,113 +29,147 @@ tasks:
 - image-quality-assessment
 ---
 
-<!-- v0.9-MARKETING — brand kit hero from scripts/brand/gen_brand_svg.py.
-     Absolute raw.githubusercontent.com URLs so the image still resolves
-     once this README is copied into the ModelScope-side repo (which
-     doesn't carry docs/brand/). -->
-![PixCull · 本地优先 AI 选片](https://raw.githubusercontent.com/ChrisChen667788/pixcull/main/docs/brand/pixcull-horizontal-lockup.svg)
-
-<!-- 主视觉。一次真实拍摄里的六帧,五帧被压到后面,被标记的那一帧套着裁切
-     框 —— 就是品牌标识本身,放大到能看清它框住的是什么。它右边那张是几秒后
-     的同一把剪刀,而"留哪张"正是这个工具存在的理由。照片和分数都是真的。
-     ModelScope 不渲染 <picture>,所以这里固定用深色版。 -->
-![PixCull —— 一次拍摄里的六帧,被标记的那一帧](https://raw.githubusercontent.com/ChrisChen667788/pixcull/main/docs/brand/pixcull-hero-dark.svg)
+![PixCull · AI 选片与交付核对，三张风景样片中间一张被选中](docs/video/studio/masthead.png)
 
 [![GitHub](https://img.shields.io/badge/GitHub-ChrisChen667788%2Fpixcull-181717.svg?style=flat-square&logo=github)](https://github.com/ChrisChen667788/pixcull)
 [![MIT License](https://img.shields.io/badge/license-MIT-blue.svg?style=flat-square)](https://github.com/ChrisChen667788/pixcull/blob/main/LICENSE)
 ![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-3776AB.svg?style=flat-square&logo=python&logoColor=white)
 ![云端判图](https://img.shields.io/badge/MiniMax%20M3-云端判图%20·%20可切纯本地-dcb87e.svg?style=flat-square)
-[![v0.7](https://img.shields.io/github/v/release/ChrisChen667788/pixcull?style=flat-square&color=dcb87e)](https://github.com/ChrisChen667788/pixcull/releases/latest)
+[![最新发布版](https://img.shields.io/github/v/release/ChrisChen667788/pixcull?style=flat-square&color=dcb87e)](https://github.com/ChrisChen667788/pixcull/releases/latest)
 
-# PixCull · 摄影师专用的本地 AI 选片工具
+# PixCull · 摄影师的 AI 选片与交付核对工作台
 
-> 给需要向客户解释这次选片的摄影师用。
->
-> 它把一场拍摄分成保留 / 待定 / 剔除,每张打六个维度的分,并写清楚为什么 ——
-> 一句你能当着客户念出来的话。跑在你自己的机器上,RAW 不必去任何地方。
+客户要的是 9 张照片。你选好了 9 张，交付目录里也正好有 9 张。怎么确认里面没有混进客户刚刚取消的那一张？
 
-> **请升级到 3.94.1:更早的版本装进新环境会少一个评分轴。**
-> 3.94.1 之前,只要环境里的 setuptools 是 82 或更新(setuptools 82 于 2026 年 2 月发布,
-> 删掉了 PixCull 一个依赖要导入的模块),美学评分轴就加载不了,运行只按六个轴里的五个
-> 打分,日志里只有一行警告。torch 从 2.13(2026 年 7 月)起要求较新的 setuptools,
-> 所以那之后的每一次新安装都受影响,从 PyPI 安装的全部在内。
-> `pip install -U pixcull` 之后,重要的拍摄请重新跑一遍:`scores.csv` 里 `laion_aes`
-> 一列为空或者不存在,就说明那次是缺了美学轴打的分。
+[下载 v3.170.0 Python 安装包与源码](https://www.modelscope.cn/models/haozi667788/pixcull/files/master/releases/3.170.0) · [快速开始](#快速开始) · [工作台操作指南](https://github.com/ChrisChen667788/pixcull/blob/main/docs/STUDIO-v3.170.md) · [English](https://github.com/ChrisChen667788/pixcull#try-the-sample-shoot)
+
+![32 张公开样片选出 9 张，比较山路弧线与远山层次，同步放大后预览风景配方](docs/video/studio/shortlist.gif)
+
+### 用 32 张样片跑一遍
+
+动图由 macOS 本机工作台截图串联，已压缩操作间隔。[公开样片](https://github.com/ChrisChen667788/pixcull/tree/main/samples/input) 随 Git 源码仓库提供。
+
+1. **先挑图。** 启动本机服务，进入 [摄影工作台](http://127.0.0.1:8770/studio)，点「打开本机目录」，填入 `samples/input` 的绝对路径。点「开始挑图」，把目标设成 9 张。样片演示无需云端密钥。
+2. **再比片。** 按住 Shift 选中第 008、009 张，点「比片」，按 Z 同步放大。左边的弯道引导视线，右边的客车衬出山体的尺度。两张用途不同，也可以都留。
+3. **试调色。** 在精修预览选择「清晰风景」，核对原图后应用配方，再输出副本。习惯在 Lightroom 或 Capture One 精修，也可以导出 XMP 星级和色标。
+4. **交付前复核。** 从首页进入「独立核对成品」，填入确认清单和取消记录。成品改过名时，补上原片与成品的文件名映射。
+
+### 文件数量对了，也可能交错片
+
+示例客户确认了 `3J0A5516.jpg`，取消了 `3J0A5204.jpg`。第一次核对时，目录里恰好一张，却正是已取消的那一张。
+
+| 首次核对发现漏片和错交风险 | 人工换回正确的副本后，原清单复查通过 |
+| --- | --- |
+| ![取消后仍在，已确认的文件缺失](docs/video/studio/check.png) | ![同版清单重新核对，文件名待处理项为零](docs/video/studio/recheck.png) |
+
+**0 项待处理只代表文件名核对通过。** 同名文件是否放错内容、精修是否符合要求，仍由摄影师确认。核对不会自动移动或发送照片。[复现实例](https://github.com/ChrisChen667788/pixcull/blob/main/docs/video/studio/README.md)
+
+### 开发预览 · 4.0.0.dev1
+
+以下是本地开发版实机截图。公开下载仍为 **v3.170.0**。
+
+**如果文件名正确，画面却放错了呢？** 我们把另一张公路照片的副本命名为 `Cover.jpg`。开发版把原片、客户清单和候选成品放到一起。客户选的是远山，封面却是弯道，界面保留「需人工比对」。
+
+![本地开发版三联核对，原片中的远山与右侧封面的弯道不一致](docs/video/studio/proof-preview.png)
+
+| 批量同步先看样片 | 语音助手可切回文字 |
+| --- | --- |
+| ![同步曝光前并排检查已保存与同步后效果](docs/video/studio/sync-preview.png) | ![语音设置中的个人停止口令录入入口](docs/video/studio/voice-preview.png) |
+| 同步前后两侧都显示成功才算已查看。渲染失败时，切换样片也不能绕过重试。 | 支持两遍录入个人停止口令。多人同时讲话仍可能漏听或听错数量，尚未完成真人全双工验收。 |
+
+<details>
+<summary>查看更多开发截图 · 双来源预检与个人模型</summary>
+
+**两边都有同名照片，能直接合并吗？** 演示目录 A、B 都有 `3J0A5516.jpg`，实际内容不同。界面还提示两个目录在同一文件系统上，一旦离线，两个目录都可能无法访问。
+
+![同名异片和同一文件系统提醒，目录已遮盖](docs/video/studio/sources-preview.png)
+
+**可选的个人模型。** 选择服务商、核对协议，先检测指令能力，再决定是否启用。图中没有填写密钥，也没有发起请求。实际检测可能产生服务商费用。
+
+![个人模型的服务商、协议、指令上限与四项待测能力](docs/video/studio/profile-preview.png)
+
+</details>
+
+### 《只剩一张相纸》
+
+[![PixCull · 只剩一张相纸](docs/video/one-print/ZH.jpg)](https://www.modelscope.cn/models/haozi667788/pixcull/resolve/master/docs/video/one-print/CN.mp4)
+
+日照金山，等了四小时。家里挂的却是那片湖。给 PixCull 五张舍不得删的照片，让它再选一次。
+
+[播放 60 秒主片](https://www.modelscope.cn/models/haozi667788/pixcull/resolve/master/docs/video/one-print/CN.mp4) · [English subtitles](https://www.modelscope.cn/models/haozi667788/pixcull/resolve/master/docs/video/one-print/EN.mp4) · [中文竖版](https://www.modelscope.cn/models/haozi667788/pixcull/resolve/master/docs/video/one-print/Vertical.mp4) · [中文版 1080p](https://www.modelscope.cn/models/haozi667788/pixcull/resolve/master/docs/video/one-print/CN-1080p.mp4) · [English 1080p](https://www.modelscope.cn/models/haozi667788/pixcull/resolve/master/docs/video/one-print/EN-1080p.mp4) · [海报](https://www.modelscope.cn/models/haozi667788/pixcull/resolve/master/docs/video/one-print/Press/Poster-ZH.jpg) · [宣传物料](https://www.modelscope.cn/models/haozi667788/pixcull/tree/master/docs/video/one-print)
+
+片中用手选参考照演示 PixCull V1 风格匹配。排序由实际算法计算，摄影师的故事为虚构。
+
+<details>
+<summary>旧版介绍片 · 30 秒</summary>
 
 <!-- 介绍片。封面图和视频都托管在本仓库的 docs/video/ 下(同步脚本会把
      mp4 一并上传);每句画面文字的出处见 GitHub 上的 docs/video/README.md。 -->
 [![PixCull 30 秒介绍片的标题帧:落日下的雪峰套在琥珀色裁切框里,旁边是 Make the frame count.](docs/video/pixcull-30s-poster.jpg)](https://www.modelscope.cn/models/haozi667788/pixcull/resolve/master/docs/video/pixcull-30s.mp4)
 
-▶ [30 秒介绍片](https://www.modelscope.cn/models/haozi667788/pixcull/resolve/master/docs/video/pixcull-30s.mp4)(有配乐,画面文字为英文)。用仓库 `samples/input` 里的样例照片演示功能,不是软件录屏;每句话的出处见 [docs/video/README.md](https://github.com/ChrisChen667788/pixcull/blob/main/docs/video/README.md)。
+▶ [旧版 30 秒介绍片](https://www.modelscope.cn/models/haozi667788/pixcull/resolve/master/docs/video/pixcull-30s.mp4)(有配乐,画面文字为英文)。用仓库 `samples/input` 里的样例照片演示功能,不是软件录屏;每句话的出处见 [docs/video/README.md](https://github.com/ChrisChen667788/pixcull/blob/main/docs/video/README.md)。
+
+</details>
 
 完整源码 + iOS 伴侣 App + Lightroom 插件,均在 GitHub:
 **[github.com/ChrisChen667788/pixcull](https://github.com/ChrisChen667788/pixcull)**
 
 ## 最近更新
-- **v3.104**:颜色检查器数进了从不上屏的颜色,又漏数了真在上屏的颜色。51 处
-  `var(--x, #…)` 兜底值挂在每个元素都会继承的变量上,永远不会生效,其中 12 个却被算作
-  「没人设计过的颜色」。它们已删除;审片页每个元素在两种主题下的计算样式,删前删后完全一致。
-  另一边,审片页有一部分 CSS 是 JavaScript 以文本形式写出来的,31 个颜色就这样画在页面上却
-  没被数到;检查器现在会读运行中的脚本。未设计颜色数从 64 变为 63,数的终于是对的那一批。
-  视频审阅页和时间线页重复写死的颜色,改用了页面自己的颜色变量。
-  有一处看得见的改动:金色上的文字。审片页和服务器生成的每个页面上,所有主按钮和选中的标签都是
-  金色底配白字,在默认的深色主题里对比度只有 1.95:1,不到 WCAG 要求的一半;上传页的主按钮
-  只有 1.74:1。现在改成深色字(纯色底上 9.3:1),浅色主题的古铜色底上仍是白字(7.5:1),由新的
-  `--on-accent` 变量控制。浏览器测试会在两种主题下量审片页和全部 11 个页面模板里每一条把文字
-  压在金色上的样式规则,另一个测试会读 JavaScript 和服务器以文本形式写出的样式。
-- **v3.103**:转录截图下的说明写着演示片里的人脸都打了码。v3.87 实测过这层打码,有一帧
-  检测框全落在人物外套上,脸照样看得清。说明现在只写确实成立的部分:这张图里的每一帧都有人
-  按全尺寸看过。原说明还让读者用一个脚本重拍这张图,而那个脚本屏幕上有什么就写什么;现在它
-  和视频截图一样,屏幕上每一帧都必须在人工筛过的清单里,否则拒绝写图。
-- **v3.102**:审片工作区以外的页面现在都有英文,来自 @olitreadwell 的 PR #7,保留作者原提交
-  合入。用 `?lang=en_US`(会记住)或 `PIXCULL_LANG` 选择,否则按浏览器语言。审阅提出的五处
-  都改好了:历史页和分歧页会把摄影师的文件夹名连同页面一起翻译,名叫 `上传` 的 run 链接
-  变成 `/results/Upload`,打不开;脚本里拼出来的提示框、确认框对英文读者仍是中文,原来的
-  检查跳过所有脚本,现在会读脚本里的字符串;一条中文文案混进了英文单词,现在有门禁把每条
-  脚本里的兜底文案和中文语言包逐条比对。
-- **v3.101**:使用指南在教代码里没有的功能。起头是 v3.78 已删除的归因热力图和它的截图,
-  把指南每一句都拿去对代码后发现的多得多:给的四种安装方式都用不了(现在写的是
-  `pip install pixcull`),流水线表里人脸检测和连拍分组的方法写错,`j`/`k` 方向写反,
-  协作写成能跨网络的 WebRTC,实际是同一局域网里每 5 秒轮询一次。指南现在照代码写。
-  它的环境变量表里有四个变量没有任何代码读取,登记表的测试把「提到过」当成「读了」才
-  放过它们;现在按真实读取方式解析,仓库里设了却没人读的值也会报错。
+- **v3.170** 在本机打开 `/studio`，组合筛选、按连拍和相似度分组，放大比较 2 至 4 张照片。保存调色配方后可输出副本。交付前用确认和取消清单独立核对成品目录。[操作与实测记录](https://github.com/ChrisChen667788/pixcull/blob/main/docs/STUDIO-v3.170.md)
 
-- **v3.100**:README 对「视觉判官能改多少」自相矛盾。一段说 `vlm_authority` 默认
-  `primary`,和代码一致;八十行后另一段说是 `off` —— 那是 v2.58 的句子,v2.64 改回
-  `primary` 时没有跟着改。ModelScope 卡片的中文里也有同样一对。现在两处都写
-  `primary`,并有一道测试拿中英文里每一处对这个默认值的说法去和代码比。README 还
-  用三种说法写测试数量 —— 614、1,200+、240+ —— 没有一个接近真实数字;公开文档不再
-  写这个数,也有测试不让它回来。`CONTRIBUTING.md` 把贡献者指向 v2.31 之前服务器所在
-  的位置,说结果页没有构建步骤,还说评分表按几千条人工标注校准过;现在已经更新,
-  测试会核对它给出的每个路径,以及它说「某个名字在某个文件里」的每一处。复核又在
-  别处找到同一种问题:README 列了 9 种细分领域,代码里是 10 种,其中 4 种根本
-  不是细分领域;命令面板写了组数;评分表仍被说成按人工标注校准。都已改正,并对照
-  代码检查。
+  需要核对客户选择和摄影师终选时，也可以用 [v3.154 的离线复核报告](https://github.com/ChrisChen667788/pixcull/blob/main/modelscope/CHANGELOG.md)。
+- **v3.105** 可选的人脸检测依赖已固定到不含用量上报模块的版本。[实测与升级方法](https://github.com/ChrisChen667788/pixcull/blob/main/docs/MEDIAPIPE-TELEMETRY.md)
 
-- **v3.99.1**:口味档案的门槛平移,现在拿「系统在同一批照片上保留了多少」来比,不再和
-  固定的 65% 比。v3.98 发现,65% 会把比系统更严的摄影师推向「多保留」,作者决定改掉它。
-  在作者五场盲标拍摄上,用四场学、整份套用到第五场,档案和作者判断一致的比例是
-  74.3%,不用档案是 67.4%,旧公式是 67.2%;作者删掉的 177 张里它找出 74 张,旧公式只
-  找出 5 张。这些几乎都来自一场 —— 作者删得最多的那场活动(新增的 50 张一致里有
-  47 张);其余四场新平移离 0 不到 0.02,只改变了 6 张的判定。keep-F1 从 0.743 降到
-  0.716。拿不到系统对同一批照片的判定时,
-  档案现在不做平移,而不是退回 65%。之前写下的档案照旧生效:作者自己那份没动,
-  `pixcull run` 和 `pixcull personalize show` 会说明它的平移是按 65% 拟合的,以及怎么
-  重新拟合。
+<details>
+<summary>检查 v3.94.1 之前的评分记录</summary>
+
+旧环境升级 setuptools 后，美学评分轴可能无法加载。若历史 `scores.csv` 中 `laion_aes` 一列为空或缺失，建议安装当前版本后重新评分。
+
+</details>
+
+<details>
+<summary>早期界面与说明修正</summary>
+
+- **v3.104** 改进颜色检测，核查实际显示的样式。
+- **v3.103** 修正转录截图对视频人脸遮挡的说明。
+- **v3.102** 补齐审片工作区周边页面的英文翻译，感谢 [@olitreadwell](https://github.com/ChrisChen667788/pixcull/pull/7)。
+- **v3.101** 清理操作指南中已经失效的功能说明。
+
+</details>
 
 更早的版本记录在 [`CHANGELOG.md`](https://github.com/ChrisChen667788/pixcull/blob/main/modelscope/CHANGELOG.md)。
 
-## 实机截图(2022 Canon EOS 卡 200 张连续帧)
+## 摄影工作台实机演示
 
-> **真机数据**: `/Volumes/<drive>/100CANON/3J0A8133.JPG`–`3J0A8332.JPG`
-> 连续 200 张(海岸 / 风光 / 建筑 / 纪实混合)。完整 pipeline 跑完:
-> keep 104 · maybe 1 · cull 95 · 178 个连拍组。下面所有截图都是
-> 这一个真机 run(`/tmp/pixcull_demo/realdemo01/`)的实时页面,
-> 不是 mockup 或空模板。
->
-> **新手 0→1 操作指南** (20 分钟跟着步骤跑完): 见 GitHub repo 下
-> [`docs/USER-GUIDE.md`](https://github.com/ChrisChen667788/pixcull/blob/main/docs/USER-GUIDE.md)
-> — 每个核心功能都配真机截图 + 键鼠快捷键。
+<details>
+<summary>展开 7 张大图，查看图库、精修、比片和交付核对</summary>
+
+
+下图使用仓库自带的 32 张公开样片。最后一张用示例名单演示漏片和取消后仍在目录的情况，已遮盖本机路径。
+本仓库的 [3.170.0 发布目录](https://www.modelscope.cn/models/haozi667788/pixcull/files/master/releases/3.170.0) 提供 Python 安装包、源码包及 SHA256SUMS。
+
+![选片完成后的图库](docs/screenshots/27-studio-gallery.png)
+
+![挑图参数与风险例外](docs/screenshots/28-studio-settings.png)
+
+![组合筛选精选或风险照片](docs/screenshots/29-studio-filters.png)
+
+![两张相邻画面的同步比片](docs/screenshots/30-studio-compare.png)
+
+![风景预设与非破坏调节](docs/screenshots/31-studio-develop.png)
+
+![检查本机助手的曝光调整范围](docs/screenshots/32-studio-assistant.png)
+
+![独立核对中发现缺片与取消后仍在的照片](docs/screenshots/33-studio-delivery.png)
+
+</details>
+
+## 经典审片界面
+
+这组截图来自另一批 200 张佳能样片，涵盖海岸、风光和建筑。该批次保留 104 张，待定 1 张，剔除 95 张，共分为 178 个连拍组。[查看带快捷键的操作指南](https://github.com/ChrisChen667788/pixcull/blob/main/docs/USER-GUIDE.md)。
+
+<details>
+<summary>查看经典图库、导出与视频工具</summary>
 
 ### 主界面 · 选片网格
 
@@ -178,7 +212,7 @@ sticky 决策工具栏(keep / maybe / cull / 撤销)、cull 原因分类选择�
 专为 "近似帧二选一" 设计 —— 婚礼连拍、野生动物相邻帧、
 风光素材的稳定 vs 动感选择,都是这个场景的高频需求。
 
-### 批量上传 · 30 秒得到全 batch verdict
+### 批量导入与进度
 
 ![上传页](docs/screenshots/05-upload-page.png)
 
@@ -323,21 +357,22 @@ Vision3 / Arri 709A / Teal-Orange / B&W),主画面 + 每个候选缩略图实时
 
 ---
 
+</details>
+
 ## 为什么是 PixCull
 
-主流的 AI 选片产品对职业摄影师有三处取舍。下表只陈述 PixCull 这一侧的可核验事实;
-对同行的描述保持在其公开材料能支持的范围内 —— 三行都不再写死"他们只能怎样"
-(2026-09-02 首轮、v3.25 收尾,见
-`docs/ROADMAP-v3.1-v3.27-charter.md` §v3.25 —— 一轮事实核查推翻了本项目此前
-对某家竞品「必须上传」的断言,该断言无来源支持):
+<!-- 主视觉。一次真实拍摄里的六帧,五帧被压到后面,被标记的那一帧套着裁切
+     框 —— 就是品牌标识本身,放大到能看清它框住的是什么。它右边那张是几秒后
+     的同一把剪刀,而"留哪张"正是这个工具存在的理由。照片和分数都是真的。
+     ModelScope 不渲染 <picture>,所以这里固定用深色版。 -->
+![PixCull —— 一次拍摄里的六帧,被标记的那一帧](https://raw.githubusercontent.com/ChrisChen667788/pixcull/main/docs/brand/pixcull-hero-dark.svg)
 
-| 取舍 | 主流 SaaS | PixCull |
-|---|---|---|
-| 照片去向 | 多为云端处理;各家的留存与训练策略以其自身条款为准,本项目不代为断言 | **默认送 MiniMax M3 判图,不进训练池;`--vlm-mode off` 全程不出网** |
-| 评分的可解释性 | 各家做法不同,多数只对外给一个总分或一个分级 | **6 维评分 + 摄影正典引用** |
-| 工作流位置 | 多数以自己的 Web App 为主入口;是否有宿主插件请查各家文档 | **XMP sidecar + Lr 插件 + iOS App + Tether 模式** |
 
-PixCull 在这三处都走了另一条路:本机实测指标作为证据送进云端判官、可解释评分、原生融入 Lr / C1 工作流。
+同一段山路，弯道里的车身更醒目，远山里的客车更能衬出山的尺度。哪一张更适合留给客户，取决于这组照片要讲什么。
+
+- **看得清取舍。** 先看对焦、曝光和表情提示，再把同组照片同步放大，自己定哪一张留下。
+- **沿用原来的修图流程。** 将星级和色标写入 XMP 侧车，在常用编辑器里继续修图。
+- **控制照片去向。** 用 `pixcull run /path/to/shoot --vlm-mode off` 在本机评分。若已配置 MiniMax 密钥且之前同意过云端判图，直接运行 `pixcull run` 可能上传照片。[查看判图设置](#默认跑一次到底发生什么)
 
 ## 适合谁
 
@@ -470,44 +505,46 @@ pixcull m3 label --folder <photos> --limit 150
 
 ## 快速开始
 
+**只用自己的照片**，可以从本站下载 [Python 安装包](https://www.modelscope.cn/models/haozi667788/pixcull/resolve/master/releases/3.170.0/pixcull-3.170.0-py3-none-any.whl) 和 [校验清单](https://www.modelscope.cn/models/haozi667788/pixcull/resolve/master/releases/3.170.0/SHA256SUMS)。在下载目录打开终端，激活 Python 3.11–3.13 虚拟环境，运行 `python -m pip install "./pixcull-3.170.0-py3-none-any.whl[face]"`，再运行 `python -m pixcull serve --no-open`。
+
+**要跟着动图试选 32 张样片**，请改用下面的 Git 仓库。安装包和源码压缩包均不含样片。示例使用 macOS 或 Linux 上的 Python 3.12。
+
 ```bash
-git clone https://github.com/ChrisChen667788/pixcull.git
+git clone --depth 1 --branch v3.170.0 https://github.com/ChrisChen667788/pixcull.git
 cd pixcull
 python3.12 -m venv .venv
 source .venv/bin/activate
-pip install -e ".[dev]"
-python scripts/serve_demo.py
-# 浏览器开 http://127.0.0.1:8770
+python -m pip install ".[face]"
+python -m pixcull serve --no-open
 ```
+
+在终端显示的地址后加 `/studio`，或在默认端口下[打开摄影工作台](http://127.0.0.1:8770/studio)。经典上传页使用 `/?classic=1`。
 
 在没有桌面环境的 Linux(服务器、容器)上,OpenCV 还需要两个系统库,否则第一次运行
 就会报找不到 `libGL.so.1`:`sudo apt-get install libgl1 libglib2.0-0`。水印或联系表标题用中文、
 日文、韩文的话,还要装一个有这些字的字体:`sudo apt-get install fonts-wqy-microhei`。
 这三个包 Docker 镜像里都已经装好了。
 
-把一个 JPG / RAW / HEIC 的文件夹拖到上传页;
-首次约 30 秒预热模型 (Apple Silicon),之后每张 ~1 秒 (M2 Pro 实测)。
+使用经典上传页时，可先拖入一个只含几张 JPEG、RAW 或 HEIC 的文件夹。首次运行可能需要下载模型。
 
 **断网使用。** 模型在第一次用到时下载一次。之后,没有配置 MiniMax key(或加了
 `--vlm-mode off`)的 `pixcull run` 不会打开任何网络连接:从 v3.89 起,已缓存的
-模型先从本地读取,不再先去问 Hub。把 socket 层连同本机回环一起堵上跑 32 张
-照片,联网尝试从 48 次降到 0 次。唯一的例外是付费 license,每天最多联网核对
+模型先从本地读取,不再先去问 Hub。把 Python 的 socket 连同本机回环一起堵上跑
+32 张照片,联网尝试从 48 次降到 0 次。这种堵法看不见原生代码发出的请求:人脸检测
+用的 MediaPipe 从 0.10.35 起,启动一分钟后会向 Google 上报任务名、调用次数和耗时
+(不带图片)。`[face]` 现在限制在没有这个上报模块的 0.10.33,另有一道测试在一联网
+就杀进程的沙箱里把检测器跑过这一分钟;v3.105 之前装的环境用
+`pip install "mediapipe<0.10.34"` 换掉它。细节见
+[`docs/MEDIAPIPE-TELEMETRY.md`](https://github.com/ChrisChen667788/pixcull/blob/main/docs/MEDIAPIPE-TELEMETRY.md)。
+唯一的例外是付费 license,每天最多联网核对
 一次,只带 token。要给一台从一开始就离线的机器做准备,先在有网的地方跑一次,
 或者把 `~/.cache/huggingface/hub` 拷过去。
 
-## 在线体验
+## 先看效果
 
-ModelScope Studio 在线 demo(v2.8 · 编辑暖 OKLCH 配色),不必先安装即可:
+[打开选片动图](docs/video/studio/shortlist.gif) · [查看第一次核对](docs/video/studio/check.png) · [用相同清单复查](docs/video/studio/recheck.png)
 
-- **单张评分** — 上传 1 张照片,得到 6 维评分 + 建议
-- **双语镜头字幕 (VLM)** — BLIP 描述这一帧,中英双语输出
-  - EN = BLIP(自托管 ONNX 优先,否则 transformers)
-  - ZH = 本地 GGUF LLM 改写 → opus-mt-en-zh 机器翻译 → 英文原文(三级兜底,
-    页面如实标注当前后端;免费 CPU Studio 通常落在 opus-mt 这一级)
-- 整页采用 v2.8 **OKLCH 三变量配色**(base/accent/contrast 派生全部表面),
-  旧浏览器自动 hex 兜底
-
-完整版本(批量 + 视频选片 / reel 剪辑 + Lr 同步 + iOS 伴侣)请到 GitHub 部署。
+上面的演示在本机运行。只想看界面时，直接打开动图和截图即可，无需上传自己的照片。
 
 ## 协议
 
@@ -519,7 +556,7 @@ PixCull 始于一个简单想法:不要再花一个晚上在 Lightroom catalog �
 MIT 开源,让下一个摄影师不用再从头造一遍。
 
 - GitHub: [@ChrisChen667788](https://github.com/ChrisChen667788)
-- ModelScope: [@haozi667788](https://www.modelscope.cn/profile/haozi667788)
+- ModelScope: [@haozi667788](https://www.modelscope.cn/models/haozi667788/pixcull)
 - 联系: hello@pixcull.dev
 
 ---

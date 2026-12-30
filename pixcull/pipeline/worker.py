@@ -143,7 +143,8 @@ def analyze_one(path: Path) -> Optional[dict]:
     # tight crop), plus pre-made crops as the CLIP fallback input.
     face_bboxes = face.extras.get("face_bboxes") or []
     face_embeddings: list[list[float]] = []
-    if face_bboxes:
+    from pixcull.pipeline.face_quality import enabled
+    if face_bboxes and enabled():
         from pixcull.pipeline.face_clustering import (
             _crop_face_with_margin, embed_face_crops_for_image,
         )
@@ -256,6 +257,7 @@ def analyze_one(path: Path) -> Optional[dict]:
         # ``face_clusters`` gets populated by the post-pass.
         "face_bboxes": face_bboxes,
         "face_embeddings": face_embeddings,
+        "_face_measured": "face_count" in face.metrics and len(face_embeddings) == len(face_bboxes),
         # V23 — raw GPS in decimal degrees (positive N/E, negative S/W).
         # ``gps_cluster_id`` gets filled by ``cluster_locations_across_rows``
         # in the main process post-pass; None means "no GPS / unknown".

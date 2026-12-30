@@ -1,0 +1,32 @@
+{
+  "scope": "keep",
+  "minimum": 6,
+  "required": [],
+  "forbidden": [],
+  "requirements": [
+    {
+      "moment": "hair_combing",
+      "minimum": 1
+    },
+    {
+      "moment": "door_block",
+      "minimum": 1
+    },
+    {
+      "moment": "tea_ceremony",
+      "minimum": 1
+    },
+    {
+      "moment": "kneeling_bow",
+      "minimum": 1
+    },
+    {
+      "moment": "ring_exchange",
+      "minimum": 1
+    },
+    {
+      "moment": "first_kiss",
+      "minimum": 1
+    }
+  ]
+}

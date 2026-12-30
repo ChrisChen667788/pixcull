@@ -52,6 +52,13 @@
   --color-semantic-warn: #d6a443;
   --color-semantic-warn-border: rgba(214,164,67,0.42);
   --color-semantic-warn-tint: rgba(214,164,67,0.15);
+  --color-studio-bar: #22252d;
+  --color-studio-canvas: #090909;
+  --color-studio-dialog: #2b2f35;
+  --color-studio-field: #3d3f43;
+  --color-studio-group: #27292d;
+  --color-studio-header: #101213;
+  --color-studio-panel: #24252b;
   --color-surface-bg: #161616;
   --color-surface-bg-card: #1d1d1d;
   --color-surface-bg-card-hi: #242424;

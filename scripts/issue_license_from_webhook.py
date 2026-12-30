@@ -281,11 +281,15 @@ def main(argv: list[str] | None = None) -> int:
         return 4
 
     tier, days = PLAN_MAP[plan_id]
-    token = _issue(
-        email=email, tier=tier,
-        days=days, lifetime=days is None,
-        seats=None,
-    )
+    try:
+        token = _issue(
+            email=email, tier=tier,
+            days=days, lifetime=days is None,
+            seats=None,
+        )
+    except (ValueError, TypeError, OSError):
+        print("Issuer key unavailable or invalid", file=sys.stderr)
+        return 5
     file_body = json.dumps({"token": token}, ensure_ascii=False, indent=2)
 
     if args.dry_run:

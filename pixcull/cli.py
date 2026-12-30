@@ -198,6 +198,7 @@ def export(
     run_dir: Path = typer.Argument(
         ..., exists=True, file_okay=False,
         help="Run output dir (the one containing scores.csv)"),
+    naming: str = typer.Option("lightroom", "--naming", help="lightroom | darktable"),
     fmt: str = typer.Option("xmp", "--format", "-f", help="xmp | csv"),
     target: str = typer.Option(
         "alongside", "--target", "-t",
@@ -234,6 +235,8 @@ def export(
     if fmt == "csv":
         dest = out or (run_dir / "ratings.csv")
         n = _export_ratings_csv(scores, dest)
+        from pixcull.plugins import fire_event
+        fire_event("after_export", {"output": str(run_dir), "target": "csv", "written": n})
         console.print(f"[green]✓[/] {n} rows → {dest}")
         prov = _write_session_provenance(run_dir, dest.parent)
         if prov is not None:
@@ -246,12 +249,22 @@ def export(
                       f"(alongside | collected | embedded)")
         raise typer.Exit(code=2)
 
-    written, skipped, per_decision = _export_xmp(run_dir, target)
+    if naming not in ("lightroom", "darktable"):
+        raise typer.BadParameter("Expected lightroom or darktable", param_hint="--naming")
+    try:
+        written, skipped, per_decision = _export_xmp(run_dir, target, naming)
+    except (OSError, ValueError) as exc:
+        typer.echo(f"Export interrupted. Check previously written files. {exc}", err=True)
+        raise typer.Exit(1) from exc
     if not written:
         console.print("[yellow]nothing written[/] — no source images were "
                       "resolvable (moved originals, or an external drive is "
                       "offline)")
         raise typer.Exit(code=1)
+    from pixcull.plugins import fire_event
+    fire_event("after_export", {"output": str(run_dir), "target": target,
+                                "written": written, "skipped": skipped,
+                                "per_decision": dict(per_decision)})
     breakdown = " · ".join(f"{k} {v}" for k, v in sorted(per_decision.items()))
     where = {"alongside": "next to each original",
              "collected": f"{run_dir / 'xmp'}",
@@ -400,7 +413,7 @@ def _export_ratings_csv(scores_csv: Path, dest: Path) -> int:
     return len(rows)
 
 
-def _export_xmp(run_dir: Path, target: str) -> tuple[int, int, dict]:
+def _export_xmp(run_dir: Path, target: str, naming: str = "lightroom") -> tuple[int, int, dict]:
     """Write XMP/IPTC for every row, mirroring the server's exporter."""
     import csv as _csv
     from collections import Counter
@@ -433,7 +446,7 @@ def _export_xmp(run_dir: Path, target: str) -> tuple[int, int, dict]:
             iptc = build_iptc_fields_from_row(row, run_id=run_dir.parent.name)
 
             if target == "collected":
-                write_xmp(xmp_dir / Path(fn).name, stars, label,
+                write_xmp(xmp_dir / Path(fn).name, stars, label, naming=naming,
                           keywords=iptc["keywords"],
                           description=iptc["description"],
                           headline=iptc["headline"])
@@ -452,7 +465,7 @@ def _export_xmp(run_dir: Path, target: str) -> tuple[int, int, dict]:
                         skipped += 1
                         continue
                 else:
-                    write_xmp(src, stars, label,
+                    write_xmp(src, stars, label, naming=naming,
                               keywords=iptc["keywords"],
                               description=iptc["description"],
                               headline=iptc["headline"])
@@ -3427,5 +3440,112 @@ def cut(
 # Found by a gate written for something else: the check that every
 # command on the PyPI quickstart page exists asked `python -m` and was
 # told `serve` did not.
+@app.command(name="review")
+def review_command(
+    run_dir: Path = typer.Argument(..., exists=True, file_okay=False),
+    out: Optional[Path] = typer.Option(None, "--out", help="New .json, .csv or .html report"),
+    scope: Optional[str] = typer.Option(None, help="keep | client | union"),
+    naming: str = typer.Option("lightroom", help="lightroom | darktable"),
+    issue: Optional[str] = typer.Option(None, help="Queue reason, e.g. client_conflict"),
+    scene: Optional[str] = typer.Option(None),
+    flag: Optional[str] = typer.Option(None),
+    threshold: Optional[float] = typer.Option(None),
+    margin: float = typer.Option(0.05),
+    deep: bool = typer.Option(False, "--deep", help="Decode supported raster formats"),
+    hashes: bool = typer.Option(False, "--hashes", help="Read entire files for duplicate detection"),
+    max_bytes: Optional[int] = typer.Option(None, min=0),
+    previous: Optional[Path] = typer.Option(None, exists=True, dir_okay=False),
+    strict: bool = typer.Option(False, "--strict"),
+    init_project: bool = typer.Option(False, "--init-project", help="Register and verify source identities"),
+    source_root: Optional[Path] = typer.Option(None, exists=True, file_okay=False),
+    commission_template: bool = typer.Option(False, "--commission-template", help="Print an empty personal checklist"),
+    plan_commission: Optional[Path] = typer.Option(None, exists=True, dir_okay=False),
+    destination: Optional[Path] = typer.Option(None, help="Bind a planned original-copy destination"),
+    approve: Optional[str] = typer.Option(None, help="Apply this preview ID with --actor"),
+    actor: Optional[str] = typer.Option(None),
+    undo: Optional[str] = typer.Option(None, help="Preview reversal of the current revision"),
+    history: bool = typer.Option(False, "--history"),
+    commission: bool = typer.Option(False, "--commission", help="Require the approved project checklist"),
+    deliver: Optional[Path] = typer.Option(None, help="New folder for verified copies of selected originals"),
+):
+    """Check a run locally. Filters affect reports only, never delivery selection."""
+    import csv
+    import json
+    import sqlite3
+
+    from pixcull import assets, operations, review
+    from pixcull.commission import EMPTY
+
+    try:
+        actions = sum(bool(x) for x in (init_project, commission_template, plan_commission, approve, undo, history))
+        if destination and not plan_commission or actor and not approve:
+            raise ValueError("--destination requires --plan-commission and --actor requires --approve")
+        if actions:
+            if actions != 1 or any((out, commission, deliver, scope, issue, scene, flag,
+                                    previous, strict, deep, hashes, threshold is not None,
+                                    max_bytes is not None, naming != "lightroom", margin != 0.05)):
+                raise ValueError("Use one project operation per invocation, without report options")
+            if commission_template:
+                result = EMPTY
+            elif init_project:
+                result = assets.initialize(run_dir, source_root)
+            elif history:
+                result = operations.history(run_dir)
+            elif approve:
+                result = operations.approve(run_dir, approve, actor, source_root=source_root)
+            else:
+                doc = json.loads(plan_commission.read_text(encoding="utf-8"),
+                                 object_pairs_hook=assets.unique_dict) if plan_commission else None
+                result = operations.preview(run_dir, doc, undo=undo, destination=destination,
+                                            source_root=source_root)
+            typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
+            return
+        if source_root and not commission:
+            raise ValueError("--source-root requires a project operation or --commission")
+        if deliver and not commission and (run_dir / assets.DB).exists():
+            raise ValueError("Registered projects require --commission for delivery")
+        if deliver and any((issue, scene, flag)):
+            raise ValueError("Use --scope for delivery. Queue filters are report-only.")
+        options = dict(naming=naming, threshold=threshold, margin=margin, deep=deep, limit=max_bytes)
+        if commission:
+            report = operations.check(run_dir, scope=scope, source_root=source_root, **options)
+        else:
+            paths = _run_path_map(run_dir)
+            report = review.review(run_dir, paths, scope=scope or "keep",
+                                   hashes=hashes or bool(deliver), **options)
+        if previous:
+            report["changes"] = review.compare(report, json.loads(previous.read_text(encoding="utf-8")))
+        if any((issue, scene, flag)):
+            report["rows"] = [r for r in report["rows"] if
+                              (not issue or issue in r["issues"]) and
+                              (not flag or flag in r["flags"]) and
+                              (not scene or scene == r["scene"])]
+            report["filtered"] = True
+        if out is None or out.suffix.lower() == ".json":
+            content = json.dumps(report, ensure_ascii=False, allow_nan=False, indent=2)
+        elif out.suffix.lower() == ".csv":
+            content = review.as_csv(report["rows"])
+        elif out.suffix.lower() == ".html":
+            content = review.as_html(report)
+        else:
+            raise ValueError("Report extension must be .json, .csv or .html")
+        if out:
+            review.publish(out, content)
+            typer.echo(f"{len(report['rows'])} rows, {report['selected']} selected, "
+                       f"blockers: {', '.join(report['blockers']) or 'none'}")
+        else:
+            typer.echo(content)
+        if report["blockers"] and (commission or strict or deliver):
+            raise typer.Exit(3)
+        if deliver:
+            if commission:
+                operations.deliver(run_dir, report, deliver, source_root=source_root)
+            else:
+                review.deliver(report, paths, deliver)
+    except (OSError, ValueError, csv.Error, sqlite3.Error) as error:
+        typer.echo(f"review: {error}", err=True)
+        raise typer.Exit(1) from error
+
+
 if __name__ == "__main__":
     app()

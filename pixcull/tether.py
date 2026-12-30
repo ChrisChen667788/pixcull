@@ -56,16 +56,12 @@ from typing import Callable
 # end-to-end ~5 sec) and CPU (idle poll = effectively free).
 _POLL_INTERVAL_S = 1.0
 
-#: v3.30 — metrics carried from `analyze_one` into the live row.
-#:
-#: Five of the seventeen gaps v3.24 named, chosen for what changes the
-#: NEXT frame: blown highlights and a tilted horizon are correctable
-#: immediately, a blink means reshoot before the subject moves. The other
-#: twelve stay decided-and-not-done in TETHER-DIVERGENCE.md, because a
-#: table is not something anyone reads between shutter releases.
+# Conditional measurements remain absent when a detector has no result.
 _LIVE_METRICS = (
     "highlight_clip_pct", "shadow_clip_pct", "horizon_tilt_deg",
     "face_count", "face_max_blink",
+    "mean_luma", "face_min_ear", "face_max_smile", "face_max_brow_down",
+    "face_region_lap_var", "wedding_moment", "wedding_moment_confidence",
 )
 
 # Track active tether sessions globally so the HTTP API can list /
@@ -85,12 +81,23 @@ class TetherSession:
     """
 
     def __init__(self, folder: Path, session_id: str | None = None,
-                   vertical: str | None = None):
+                   vertical: str | None = None, personalized: bool = False):
         self.folder = Path(folder).expanduser().resolve()
         if not self.folder.is_dir():
             raise ValueError(f"not a folder: {self.folder}")
         self.session_id = session_id or f"tether_{uuid.uuid4().hex[:10]}"
         self.vertical = vertical
+        self.preferences = {}
+        self.axis_pref = None
+        if personalized:
+            from pixcull.scoring.personalized import load_profile
+            from pixcull.scoring.personal_learn import axis_weights
+            profile = load_profile(Path.home() / ".pixcull" / "personal_profile.json")
+            if profile is None or not profile.is_active():
+                raise ValueError("No active personal profile")
+            self.axis_pref = axis_weights(profile)
+            self.preferences = dict(personal_shift=float(profile.keep_threshold_shift),
+                                    personal_exemptions=dict(profile.scene_exemptions or {}))
         self.run_id = self.session_id
 
         self._stop = threading.Event()
@@ -113,6 +120,10 @@ class TetherSession:
         self.last_filename: str | None = None
         self.last_decision: str | None = None
         self.last_at: float | None = None
+        self.last_metrics = {}
+        self._pending = {}
+        self._retries = {}
+        self.n_retries = 0
 
     def _iter_images(self):
         from pixcull.io.formats import ALL_EXTS
@@ -151,10 +162,10 @@ class TetherSession:
             config = PixCullConfig.load()
             scene = str(row.get("scene") or "")
             flags = list(row.get("flags") or [])
-            dims = fuse_score(row, flags, scene, config)
+            dims = fuse_score(row, flags, scene, config, axis_pref=self.axis_pref)
             dec, reasons = decide(
                 dims["final"], flags, config,
-                scene=scene, vertical=self.vertical,
+                scene=scene, vertical=self.vertical, **self.preferences,
             )
             out = {
                 "filename":    path.name,
@@ -165,21 +176,13 @@ class TetherSession:
                 "score_final": float(dims["final"]),
                 "reason":      "; ".join(reasons),
             }
-            # v3.30 — carry the five live-relevant metrics.
-            #
-            # `analyze_one` already computed every one of these. This
-            # function returned a hand-written seven-key subset written
-            # in P2.2, and every metric added to the pipeline since has
-            # been discarded on this line. That is why the live path is
-            # thin: not because the numbers are expensive, but because
-            # nobody widened a dict literal.
-            #
-            # Copied rather than splatted: a live row is read by a
-            # photographer glancing at a screen, and `**row` would put
-            # 70 columns behind that glance.
             for key in _LIVE_METRICS:
                 if key in row:
                     out[key] = row[key]
+            out["mtime"] = path.stat().st_mtime
+            out["sharpness"] = dims["sharpness"]
+            for dimension in ("sharpness", "exposure", "composition", "aesthetic", "moment"):
+                out["score_" + dimension] = dims[dimension]
             return out
         except Exception as exc:  # noqa: BLE001
             print(f"[tether] analyze failed {path.name}: "
@@ -248,21 +251,21 @@ class TetherSession:
         """
         import csv
         scores_path = self._output_dir() / "scores.csv"
-        is_new = not scores_path.exists()
-        # v0.10-P1-2 — header now carries the streaming-burst fields.
-        # v3.30 — five more, chosen from the seventeen v3.24 named.
-        #
-        # Not the whole list. The disposition file says a table is not
-        # glanceable during a shoot, and it is right. These five are the
-        # ones that change what the photographer does in the next thirty
-        # seconds: blown highlights and a tilted horizon are fixable on
-        # the very next frame, and a blink means reshoot the setup before
-        # the subject moves. The other twelve stay decided-and-not-done.
+        is_new = not scores_path.exists() or not scores_path.stat().st_size
         cols = ["filename", "path", "scene", "decision",
                 "score_final", "flags", "reason",
                 "mtime", "sharpness", "is_burst_peak",
                 "highlight_clip_pct", "shadow_clip_pct",
-                "horizon_tilt_deg", "face_count", "face_max_blink"]
+                "horizon_tilt_deg", "face_count", "face_max_blink",
+                "mean_luma", "face_min_ear", "face_max_smile", "face_max_brow_down",
+                "face_region_lap_var", "wedding_moment", "wedding_moment_confidence",
+                "score_sharpness", "score_exposure", "score_composition",
+                "score_aesthetic", "score_moment"]
+        if not is_new:
+            with scores_path.open(encoding="utf-8", newline="") as saved:
+                cols = next(csv.reader(saved))
+            if not {"filename", "decision", "mtime", "is_burst_peak"}.issubset(cols):
+                raise ValueError("Unrecognized tether CSV header")
         # Persist as a single-line CSV row (flags joined w/ "|")
         flat = dict(result)
         flat["flags"] = "|".join(result.get("flags") or [])
@@ -290,11 +293,8 @@ class TetherSession:
         """v0.10-P1-2 — re-rank burst peaks across the trailing
         window of scores.csv after a new row was appended.
 
-        Only the last WINDOW_SIZE rows are touched; older bursts
-        are frozen (their peak doesn't change retroactively).  We
-        rewrite the trailing window slice in place — the file is
-        small enough (a few MB even for a 5k-photo wedding) that
-        an O(window) rewrite per arrival is fine.
+        Widen the window to include the whole boundary burst. Older
+        complete bursts keep their flags. Replace the entire CSV atomically.
         """
         import csv
         from pixcull.tether_stream import update_burst_peaks, WINDOW_SIZE
@@ -308,8 +308,11 @@ class TetherSession:
         if not all_rows:
             return
         # Slice the trailing window, re-rank, splice back.
-        head = all_rows[:-WINDOW_SIZE]
-        tail = all_rows[-WINDOW_SIZE:]
+        from pixcull.tether_stream import cluster_recent
+        boundary = max(0, len(all_rows) - WINDOW_SIZE)
+        while boundary and len(cluster_recent(all_rows[boundary - 1:boundary + 1])) == 1:
+            boundary -= 1
+        head, tail = all_rows[:boundary], all_rows[boundary:]
         # Coerce mtime to float so the streamer's comparisons work
         # — DictReader returns everything as strings.
         for r in tail:
@@ -318,7 +321,7 @@ class TetherSession:
             except (TypeError, ValueError):
                 r["_mtime_float"] = 0.0
             r["mtime"] = r["_mtime_float"]   # update_burst_peaks reads this
-        retoured = update_burst_peaks(tail)
+        retoured = update_burst_peaks(tail, window=len(tail))
         # Stitch + write back.  Drop the _mtime_float helper.
         for r in retoured:
             r.pop("_mtime_float", None)
@@ -326,13 +329,21 @@ class TetherSession:
             r["is_burst_peak"] = "True" if r.get("is_burst_peak") else "False"
         for r in head:
             r.pop("_mtime_float", None)
-        with scores_path.open("w", encoding="utf-8", newline="") as f:
-            writer = csv.DictWriter(f, fieldnames=fieldnames)
-            writer.writeheader()
-            for r in head:
-                writer.writerow({c: r.get(c, "") for c in fieldnames})
-            for r in retoured:
-                writer.writerow({c: r.get(c, "") for c in fieldnames})
+        from tempfile import NamedTemporaryFile
+        with NamedTemporaryFile(mode="w", encoding="utf-8", newline="",
+                                dir=scores_path.parent, delete=False) as f:
+            pending = Path(f.name)
+            try:
+                writer = csv.DictWriter(f, fieldnames=fieldnames)
+                writer.writeheader()
+                for r in head:
+                    writer.writerow({c: r.get(c, "") for c in fieldnames})
+                for r in retoured:
+                    writer.writerow({c: r.get(c, "") for c in fieldnames})
+                f.close()
+                pending.replace(scores_path)
+            finally:
+                pending.unlink(missing_ok=True)
 
     def _write_manifest(self) -> None:
         """Marker file so ``_reload_run_from_disk`` recognizes the
@@ -344,10 +355,33 @@ class TetherSession:
             "schema":     "pixcull.tether.session.v1",
             "run_id":     self.run_id,
             "mode":       "tether",
+            "personalized": bool(self.preferences),
             "folder":     str(self.folder),
             "vertical":   self.vertical,
             "started_at": self.started_at,
         }, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    def _ready(self, path: Path) -> bool:
+        stat = path.stat()
+        stamp = stat.st_size, stat.st_mtime_ns
+        previous = self._pending.get(path)
+        self._pending[path] = stamp
+        if previous != stamp:
+            self._retries.pop(path, None)
+            return False
+        return time.time() - stat.st_mtime >= 0.2
+
+    def _finished(self, path: Path, failed: bool = False) -> None:
+        if failed:
+            attempts = self._retries.get(path, 0) + 1
+            if attempts < 3:
+                self._retries[path] = attempts
+                self.n_retries += 1
+                return
+            self.n_failed += 1
+        self._seen.add(path)
+        self._pending.pop(path, None)
+        self._retries.pop(path, None)
 
     def _run(self) -> None:
         self._write_manifest()
@@ -355,29 +389,37 @@ class TetherSession:
             try:
                 current = set(self._iter_images())
                 new_files = current - self._seen
+                for vanished in self._pending.keys() - current:
+                    self._pending.pop(vanished)
+                    self._retries.pop(vanished, None)
                 # Sort by mtime so we analyze in capture order
                 # (matters for burst reviews where the first frame
                 # of a burst should land first).
                 new_files = sorted(new_files,
-                                     key=lambda p: p.stat().st_mtime)
+                                     key=lambda p: (p.stat().st_mtime_ns, p.name))
                 for p in new_files:
                     if self._stop.is_set():
                         break
                     # Skip files still being written (mtime within
                     # the last 200 ms — likely mid-copy). Re-poll
                     # on the next interval.
-                    if time.time() - p.stat().st_mtime < 0.2:
+                    if not self._ready(p):
                         continue
                     result = self._analyze_one_file(p)
-                    self._seen.add(p)
                     if result is None:
-                        self.n_failed += 1
+                        self._finished(p, failed=True)
                         continue
                     self._append_row(result)
+                    self._finished(p)
                     self._write_sidecar(p, result)
                     self.n_analyzed += 1
                     self.last_filename = result["filename"]
                     self.last_decision = result["decision"]
+                    self.last_metrics = {
+                        key: value for key, value in result.items()
+                        if (key in _LIVE_METRICS or key.startswith("score_"))
+                        and key != "score_final" and value is not None
+                    }
                     self.last_at = time.time()
                     print(f"[tether] {self.session_id} {p.name}: "
                           f"{result['decision']} "
@@ -411,6 +453,7 @@ class TetherSession:
             "run_id":       self.run_id,
             "folder":       str(self.folder),
             "vertical":     self.vertical,
+            "personalized": bool(self.preferences),
             "running":      self._thread is not None and self._thread.is_alive(),
             "started_at":   self.started_at,
             "elapsed_s":    time.time() - self.started_at,
@@ -421,22 +464,25 @@ class TetherSession:
             "n_sidecar_failed":  self.n_sidecar_failed,
             "sidecars_enabled":  self._sidecar_enabled(),
             "n_failed":     self.n_failed,
+            "pending": len(self._pending),
+            "retries": self.n_retries,
             "last":         {
                 "filename": self.last_filename,
                 "decision": self.last_decision,
                 "at":       self.last_at,
+                "metrics": dict(self.last_metrics),
             },
         }
 
 
 def start_session(folder: Path,
                      vertical: str | None = None,
-                     session_id: str | None = None) -> TetherSession:
+                     session_id: str | None = None, personalized: bool = False) -> TetherSession:
     """Start a new tether-watch session. Returns the session object;
     caller can read ``.status()`` and call ``.stop()`` to end it.
     """
     session = TetherSession(folder, session_id=session_id,
-                              vertical=vertical)
+                              vertical=vertical, personalized=personalized)
     session.start()
     return session
 

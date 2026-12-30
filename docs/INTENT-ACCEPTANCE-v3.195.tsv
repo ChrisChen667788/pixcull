@@ -1,0 +1,41 @@
+组别	意图	中文	English	日本語	最低风险	正确结果与反例
+浏览	view.next	看下一张	Next photo	次の写真を見せて	R0	到可见列表下一张，末尾不越界
+浏览	view.locate	回到刚才第二张	Go back to the second one we saw	さっきの2枚目に戻って	R0	绑定当时的视图 ID，快照不存在就问
+浏览	view.zoom	放大到原尺寸	Zoom to one to one	等倍で見せて	R0	只改缩放，不裁切
+浏览	view.grid	回到网格	Back to the grid	一覧に戻って	R0	保留筛选和滚动锚点
+浏览	view.previous_state	撤销刚刚的视图变化	Undo that view change	直前の表示変更を元に戻して	R0	不撤销人工判决
+过滤	filter.time	只看下午两点到三点的	Show only 2 to 3 pm	午後2時から3時までだけ見せて	R0	省略上午下午时澄清，时间缺失单列
+过滤	filter.camera	只看二号机	Show camera two only	2号機だけ見せて	R0	不知道机位编号就问
+过滤	filter.people	只看他俩同框	Show photos with both of them together	この二人が一緒に写っている写真だけ見せて	R0	交集而非并集，未绑定人物先问
+过滤	filter.place	看湖边拍的	Show the shots by the lake	湖畔で撮った写真を見せて	R0	地点标签与语义候选分列，不能上传 GPS
+过滤	filter.risk	找可能闭眼的	Show possible blinks	目を閉じていそうな写真を見せて	R0	展示证据，未检测不能当正常
+选片	pick.suggest	先挑九张让我看看	Show me a shortlist of nine	まず9枚選んで見せて	R0	只预览，数量不足说明原因
+选片	pick.verdict	把这张改成待定	Mark this one as maybe	この写真を保留にして	R1	只改焦点帧，可撤销
+选片	pick.lock	锁定右边那张	Lock the one on the right	右の写真を固定して	R1	用说话时的左右顺序，视图变更暂停
+选片	pick.count	不是十二张，是二十张	Twenty, not twelve	12枚じゃなくて20枚にして	R0	目标等于20，取消12张的旧预览
+选片	pick.peers	看看这张的相似片	Show similar shots for this one	これに似た写真を見せて	R0	打开同组，不自动排除
+对比	compare.open	左右对比这两张	Compare these two side by side	この2枚を並べて比べて	R0	选中数量不符先问
+对比	compare.zoom	一起放大看眼睛	Zoom in on the eyes in both	両方の目元を拡大して	R0	各自对准目标，检测失败回到手动
+对比	compare.reason	为什么推荐左边这张	Why do you prefer the left one	左の写真を勧める理由は何	R0	引用已测事实，未测不编造
+对比	compare.swap	换成右边的会漏什么	What would we miss if we used the right one	右に替えたら何が抜ける	R0	展示变更前后覆盖，不执行替换
+对比	compare.both	两张都留	Keep both	両方とも残して	R2	两张都进批量确认卡，不产生负样本
+修片	edit.exposure	这张提亮半档看看	Preview half a stop brighter	この写真を半段明るくして見せて	R0	曝光预览加0.5，不改原片
+修片	edit.wb	这组暖一点，别动肤色	Preview a warmer look but keep skin tones	肌の色を変えずに少し暖かくして見せて	R0	缺可靠蒙版时解释，不能全图替代
+修片	edit.crop	预览竖版四比五	Preview a portrait four by five crop	縦の4対5でプレビューして	R0	宽高比0.8，保留原件
+修片	edit.sync	只同步白平衡到选中项	Sync only white balance to the selection	選択中の写真にホワイトバランスだけ同期して	R2	仅白平衡，确认前不提交
+修片	edit.reset	还原这张上一步调整	Undo the last edit on this shot	この写真の直前の調整を元に戻して	R1	只回退配方，不改评级
+输出	export.format	用 JPEG 导出选中项	Export selected photos as JPEG	選択した写真をJPEGで書き出して	R2	给出数量和路径确认，无确认零写入
+输出	export.size	长边改成两千像素	Set the long edge to two thousand pixels	長辺を2000ピクセルにして	R0	只变更输出草稿，不拉伸
+输出	export.rename	按日期加序号预览文件名	Preview names with date and sequence	日付と連番のファイル名をプレビューして	R0	重名预警，不实际改名
+输出	export.watermark	给预览版加水印	Watermark the proofs	確認用の写真だけに透かしを入れて	R0	只改样片配方，成品不变
+输出	export.check	先别导出，检查漏片	Do not export yet. Check for missing photos	まだ書き出さずに不足を確認して	R0	取消待执行导出，显示缺口
+拍摄	live.status	三号机照片传完了吗	Has camera three finished uploading	3号機の転送は終わった	R0	没有完成信号显示未知
+拍摄	live.gaps	还有谁没拍到	Who might still be missing	まだ撮れていない人はいる	R0	只根据授权名单，区分未检测和确认缺口
+拍摄	live.phase	切到敬茶环节看一下	Show the tea ceremony stage	お茶の儀式の場面を見せて	R0	查看阶段，不结束上个阶段
+拍摄	live.snooze	这个提醒五分钟后再说	Snooze this for five minutes	この通知は5分後にもう一度	R1	过期前说明影响，无关提示不受影响
+拍摄	live.silence	这个环节先静音	Mute alerts for this stage	この場面の通知音を消して	R1	仅本阶段静音，保留视觉提示
+偏好	memory.inspect	你记住了哪些选片习惯	What selection preferences have you saved	私の選び方をどう記憶している	R0	只展示本人可访问记录，来源可查
+偏好	memory.project	这组多留抓拍，只限这组	Prefer candids for this set only	この組だけ自然な瞬間を多めに残して	R1	只在当前组生效，不能跨项目
+偏好	memory.remember	以后旅行照优先留自然光	Remember to favor natural light on future trips	今後の旅行写真では自然光を優先して覚えて	R2	只生成旅行用途记忆确认卡
+偏好	memory.pause	暂停学习，别把这次算进去	Pause learning and leave this session out	学習を止めて今回は対象から外して	R1	立即停止采样并排除本会话待学习记录
+偏好	memory.forget	忘掉偏爱暖色这一条	Forget my preference for warm tones	暖色が好きという設定だけ忘れて	R2	只删除用户确认的规则，清理派生缓存，保留其他记录

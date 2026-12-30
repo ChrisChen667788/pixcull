@@ -267,3 +267,6 @@ def test_main_unknown_plan_exits_4(monkeypatch):
         "--provider", "stripe", "--signature", sig,
     ])
     assert rc == 4
+
+
+pytestmark = pytest.mark.usefixtures("temporary_issuer")

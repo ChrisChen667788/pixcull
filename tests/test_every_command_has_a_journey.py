@@ -57,6 +57,7 @@ NEEDS = {
 
 #: command -> (argv after `pixcull`, path that must exist afterwards)
 DRIVEN = {
+    "review": (["review", "{run}", "--out", "{tmp}/review.json"], "{tmp}/review.json"),
     "export":        (["export", "{run}"], None),
     "contact-sheet": (["contact-sheet", "{run}", "--out", "{tmp}/cs"], "{tmp}/cs"),
     "proof-sheet":   (["proof-sheet", "{run}", "--out", "{tmp}/ps"], "{tmp}/ps"),

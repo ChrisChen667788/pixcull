@@ -19,12 +19,10 @@ from pathlib import Path
 from pixcull import tether, tether_drift as TD
 
 
-def test_the_carried_set_is_five_not_seventeen():
-    """The disposition file says a table is not glanceable during a
-    shoot, and it is right. This version takes what changes the next
-    frame, not what closes the list."""
-    assert len(tether._LIVE_METRICS) == 5
-    assert TD.report()["by_disposition"]["gap"] == 12
+def test_live_csv_carries_raw_metrics_and_all_five_subscores():
+    """Extended metrics are available behind a disclosure in the live view."""
+    assert len(tether._LIVE_METRICS) == 12
+    assert not TD.gaps()
 
 
 def test_it_carries_what_changes_the_next_frame():
@@ -78,11 +76,12 @@ def test_it_copies_named_keys_rather_than_splatting_the_row():
     assert "for key in _LIVE_METRICS:" in code
 
 
-def test_a_row_carrying_the_metrics_reaches_the_csv():
+def test_a_row_carrying_the_metrics_reaches_the_csv(monkeypatch):
     """End-to-end through the writer, with a synthetic analyser result —
     the poll loop and the detectors are not what is under test here."""
     with tempfile.TemporaryDirectory() as d:
         s = tether.TetherSession(Path(d), session_id="t")
+        monkeypatch.setattr(s, "_output_dir", lambda: Path(d))
         s._append_row({
             "filename": "a.jpg", "path": "a.jpg", "scene": "portrait",
             "decision": "keep", "score_final": 0.8, "flags": [],

@@ -958,7 +958,24 @@ On a fill that is champagne in both themes (a literal, or the server
 pages' brand gradient) text is a fixed `#161616`. A browser test measures
 the results page and every `templates/pages/` page in both themes; a
 static test reads JS-built styles and the server's pages.
-v3.105 is next.
+**v3.105 (inserted, owner 2026-11-26): the face detector was reporting to
+Google.**  mediapipe ≥0.10.35 (and every 1.x) carries a Clearcut uploader:
+60 s after a task is created each worker POSTs task names, call counts and
+latencies to `play.googleapis.com/log`, no pixels; upstream will add no
+switch (google-ai-edge/mediapipe#6291).  `[face]` is capped `<0.10.34`;
+**do not raise it** without re-running
+`tests/test_face_detector_sends_nothing.py` on the new wheel.  Three things
+that will recur: **a Python socket guard cannot see native code** (the v3.89
+"socket layer blocked" probe and `test_runs_without_network.py` refuse
+Python's `socket`; libmediapipe uses NSURLSession) — the tripwire is a
+macOS `sandbox-exec` profile `(deny network-outbound (remote ip) (with
+send-signal SIGKILL))`, which kills on the first IP connect, loopback
+included.  `Failed to send to clearcut: … Not valid for uploading until` is
+printed **after a successful send**, not instead of one.  And **an
+end-to-end run with a warm detector cache tests nothing**: 240 frames in
+1.5 s, no detector ran — use `PIXCULL_DETECTOR_CACHE=0`.
+`docs/MEDIAPIPE-TELEMETRY.md` has the decoded payload.  The old v3.105
+(ledger + competitive refresh) is v3.106. See docs/ROADMAP-v3.105-v3.154.md for subsequent local work and validation boundaries.
 
 **Earlier block: `docs/ROADMAP-v3.1-v3.27-charter.md`** — twenty-seven versions read
 out of the same 46-entry competitive research at the level of PixCull's own core

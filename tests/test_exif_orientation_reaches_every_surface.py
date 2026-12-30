@@ -31,6 +31,7 @@ _SKIP_PARTS = {"dist", ".venv", "venv", "node_modules", "__pycache__"}
 # already calls it explicitly. Anything else opening PIL directly is
 # either a bug or an exception someone has to write down here.
 _ALLOWED_WITHOUT: dict[str, str] = {
+    "pixcull/review.py": "decode integrity check only, never renders or measures pixels",
     "pixcull/io/loader.py": "this is the module that applies it",
     # v3.14 — `aspect_of` wants a RATIO, not an image. It reads the
     # orientation tag (0x0112) and swaps width and height itself;

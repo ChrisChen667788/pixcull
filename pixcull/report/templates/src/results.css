@@ -302,7 +302,7 @@
        profile is active (decisions are calibrated to the user). */
     .tuned-badge {
       font-size: 11px; padding: 3px 10px; border-radius: 999px;
-      color: var(--accent-hi); background: var(--accent-soft);
+      color: var(--accent-on-tint); background: var(--accent-soft);
       border: 1px solid var(--accent); white-space: nowrap;
       font-variant-numeric: tabular-nums;
     }
@@ -789,7 +789,7 @@
       display: inline-flex; align-items: center; gap: 8px;
       padding: 4px 10px 4px 8px;
       background: rgba(213,181,132, 0.16);     /* brand indigo wash */
-      color: var(--accent-hi);
+      color: var(--accent-on-tint);
       border: 1px solid rgba(213,181,132, 0.34);
       border-radius: 999px;
       font-size: 11px;
@@ -944,7 +944,7 @@
       background: rgba(213,181,132,0.12);
       border: 1px solid rgba(213,181,132,0.35);
       border-radius: 999px;
-      color: var(--accent-hi);
+      color: var(--accent-on-tint);
       font-size: 11.5px;
       cursor: help;
     }
@@ -1225,7 +1225,7 @@
     }
     .cluster-divider .compare-btn {
       cursor: pointer; padding: 2px 8px; border-radius: 4px;
-      background: rgba(213,181,132,0.15); color: var(--accent-hi);
+      background: rgba(213,181,132,0.15); color: var(--accent-on-tint);
       border: 1px solid rgba(213,181,132,0.3);
       font-size: 10px; text-transform: none; letter-spacing: 0;
       user-select: none;
@@ -1751,7 +1751,7 @@
     /* V9.0 style chip in card */
     .row1 .style-chip {
       font-size: 9px; padding: 1px 5px; border-radius: 2px;
-      background: rgba(213,181,132, 0.18); color: var(--accent-hi);
+      background: rgba(213,181,132, 0.18); color: var(--accent-on-tint);
       letter-spacing: 0.02em;
     }
     /* v0.4 — toolbar button used throughout the header.  Same
@@ -1776,7 +1776,7 @@
     .filters button.export-btn:hover {
       border-color: var(--accent-hi);
       background: var(--accent-soft);
-      color: var(--accent-hi);
+      color: var(--accent-on-tint);
       transform: translateY(-1px);
     }
     .filters button.export-btn:active {

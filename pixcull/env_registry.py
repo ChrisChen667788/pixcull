@@ -49,6 +49,7 @@ KNOWN: dict[str, str] = {
     "PIXCULL_DETECTOR_CACHE_DIR":   "detector cache location",
     "PIXCULL_DISABLE_QUOTA":        "bypass the licence quota (development)",
     "PIXCULL_ENV":                  "environment name reported in telemetry",
+    "PIXCULL_FACE_IDENTITY":        "enable face identity embeddings and matching (off to disable)",
     "PIXCULL_INLINE_ROWS":          "how many rows the first paint inlines",
     "PIXCULL_LIBRARY_DIR":          "cross-run library index location",
     "PIXCULL_LANG":                 "page language for the server-rendered pages (en_US / zh_CN / a supported locale)",

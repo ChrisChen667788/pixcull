@@ -97,6 +97,8 @@ DEFAULT_TARGETS = (
     # holding the warm gold.
     Path("pixcull/report/templates/video_review.html"),
     Path("pixcull/report/templates/timeline.html"),
+    Path("pixcull/report/templates/studio.html"),
+    Path("pixcull/report/templates/studio.css"),
 )
 
 BASELINE_PATH = Path("design-system/.lint_baseline.json")

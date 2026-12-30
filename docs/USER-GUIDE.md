@@ -6,6 +6,8 @@
 
 ---
 
+使用 v3.170.0 源码或安装包时，可在本机服务打开 [专业摄影工作台](STUDIO-v3.170.md)。本机中文首页进入工作台，原有上传页保留在 `/?classic=1`。以下安装命令针对已发布版本。
+
 ## 1. 安装(一次性)
 
 PixCull 从 PyPI 安装,Python 3.11–3.13,macOS(Apple 芯片)、Windows、Linux 都可以。
@@ -114,7 +116,7 @@ burst / cull reason / Active Learning 过滤
 | `H` | 切换 EXIF + 直方图 overlay(v0.12-P1-3) |
 | `Esc` | 关闭 |
 
-注意:连拍对比视图(按 `\` 打开)里 `j`/`k` 方向相反,`j` 是上一张、`k` 是下一张;
+注意:连拍对比视图(按 `\` 打开)里 `j`/`k` 与网格一致,`j` 是下一张、`k` 是上一张;
 方向键在两处一致。
 
 **底部时间线(4px,鼠标移上去变粗):** 按住拖动可以在所有可见照片间无缝 scrub —— 婚礼连拍 200 张的快速预览利器(v0.11-P1-1)。
@@ -348,6 +350,7 @@ PixCull 读取下面这些环境变量,**只有这些**。设了别的名字,程
 | `PIXCULL_DETECTOR_CACHE_DIR` | detector cache location |
 | `PIXCULL_DISABLE_QUOTA` | bypass the licence quota (development) |
 | `PIXCULL_ENV` | environment name reported in telemetry |
+| `PIXCULL_FACE_IDENTITY` | Set to `off` before starting the pipeline or server to disable face identity embeddings, clustering and centroid matching. Existing files are retained. |
 | `PIXCULL_INLINE_ROWS` | how many rows the first paint inlines |
 | `PIXCULL_LIBRARY_DIR` | cross-run library index location |
 | `PIXCULL_LANG` | page language for the server-rendered pages (`en_US`, `zh_CN`, or another supported locale) |

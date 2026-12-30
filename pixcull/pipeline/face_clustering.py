@@ -221,7 +221,8 @@ def embed_face_crops_for_image(
     bbox, in the SAME ORDER as ``bboxes``. Zero rows mean "embedding
     failed for that bbox" and naturally become noise downstream.
     """
-    if not bboxes:
+    from pixcull.pipeline.face_quality import enabled
+    if not bboxes or not enabled():
         return np.zeros((0, 512), dtype=np.float32)
     app = _get_insightface()
     if app is not None:
@@ -304,6 +305,7 @@ def cluster_faces_across_rows(
     min_samples: int = _DBSCAN_MIN_SAMPLES,
     drop_embeddings: bool = True,
     output_dir=None,
+    quality=None,
 ) -> list[dict[str, Any]]:
     """Run DBSCAN over the per-row face embeddings, write cluster IDs
     back into each row's ``face_clusters`` field.
@@ -328,6 +330,22 @@ def cluster_faces_across_rows(
     V22.0 stops here — cross-run persistence (so cluster 0 = "bride"
     across multiple weddings) is V22.1+.
     """
+    from pixcull.pipeline import face_quality
+
+    available = bool(rows)
+    for r in rows:
+        if not r.pop("_face_measured", "face_embeddings" in r and r["face_embeddings"] is not None):
+            available = False
+    if quality is not None:
+        quality.update(face_quality.summary("unavailable"))
+    if not face_quality.enabled():
+        for r in rows:
+            r["face_clusters"] = []
+            r.pop("face_embeddings", None)
+            r.pop("face_bboxes", None)
+        if quality is not None:
+            quality.update(face_quality.summary("disabled"))
+        return rows
     flat_emb: list[list[float]] = []
     flat_index: list[tuple[int, int]] = []
     for ri, row in enumerate(rows):
@@ -339,19 +357,22 @@ def cluster_faces_across_rows(
             flat_index.append((ri, fi))
 
     if not flat_emb:
+        if quality is not None and available:
+            quality.update(face_quality.summary("empty"))
         if drop_embeddings:
             for r in rows:
                 r.pop("face_embeddings", None)
                 r.pop("face_bboxes", None)
         return rows
 
-    X = np.array(flat_emb, dtype=np.float32)
     try:
         from sklearn.cluster import DBSCAN
-    except ImportError:
-        # sklearn missing somehow — degrade gracefully (every face is
-        # its own noise point); don't kill the whole pipeline.
-        print("[face_cluster] sklearn unavailable, "
+        X = np.array(flat_emb, dtype=np.float32)
+        if X.ndim != 2 or not X.shape[1] or not np.isfinite(X).all():
+            raise ValueError("invalid face features")
+    except (ImportError, TypeError, ValueError, OverflowError):
+        # Missing backend or an inconsistent batch must never be reported as healthy.
+        print("[face_cluster] identity measurement unavailable, "
               "skipping cluster assignment", file=sys.stderr)
         if drop_embeddings:
             for r in rows:
@@ -362,6 +383,8 @@ def cluster_faces_across_rows(
     labels = DBSCAN(eps=eps, min_samples=min_samples,
                     metric="cosine", n_jobs=-1).fit_predict(X)
 
+    if quality is not None and available and np.all(np.linalg.norm(X, axis=1) > 1e-9):
+        quality.update(face_quality.measure(X, labels))
     for (ri, fi), lab in zip(flat_index, labels):
         rows[ri]["face_clusters"][fi] = int(lab)
 

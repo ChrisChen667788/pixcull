@@ -308,7 +308,7 @@
     .lightbox .info-pane .style-tag {
       display: inline-block; margin-right: 4px;
       font-size: 10px; padding: 1px 6px; border-radius: 2px;
-      background: rgba(213,181,132,0.18); color: var(--accent-hi);
+      background: rgba(213,181,132,0.18); color: var(--accent-on-tint);
     }
     .lightbox .close-btn {
       position: absolute; top: 18px;

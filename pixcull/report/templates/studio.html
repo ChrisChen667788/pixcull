@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PixCull Studio · 选片工作台</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'">
+<style>/*__DESIGN_TOKENS_CSS__*/
+/*__studio.css__*/</style>
+<script>try{document.documentElement.dataset.theme=localStorage.getItem('pixcull_theme')||'dark'}catch{}</script>
+</head><body>
+<header id="top">
+<button id="back" class="brand" aria-label="PixCull 主页"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14"/><path d="M3 11H19L26 26M7 5L14 19H30M18 2L9 15L16 30M29 10L22 21H4"/></svg>PixCull</button>
+<span id="project">STUDIO</span>
+<nav id="views" hidden><button id="gridView">图库</button><button id="detailView">精修预览</button></nav>
+<div class="grow"></div>
+<button id="askPhoto" title="本机自然语言助手">✦ 助手</button><button id="cmd" title="工作台命令 ⌘ / Ctrl K">命令 <kbd>⌘ K</kbd></button>
+<button id="theme" aria-label="切换明暗主题" title="切换明暗主题">◐</button>
+<a id="classic" href="/?classic=1">经典版</a>
+</header>
+<main id="home">
+<aside id="homeRail"><b>工作空间</b><button id="startWork">我的项目</button><button id="openCopilot">✦ 选片助手</button><button id="openDelivery">成品核对</button><a href="/tether">联机拍摄</a></aside><section id="intro"><div class="eyebrow">PHOTOGRAPHY WORKSPACE</div>
+<h1>帮你看完这一组，<br>留住自己的眼光。</h1>
+<p>在本机选片，原片始终保留。</p><button id="verifyDelivery">独立核对成品 ↗</button>
+<nav id="modes" aria-label="工作流">
+<button data-mode="personal" aria-pressed="true">个人选片</button>
+<button data-mode="commission">委托选片</button>
+<button data-mode="audit">交付核对</button></nav></section>
+<section id="drop">
+<svg viewBox="0 0 94 80" aria-hidden="true"><rect x="10" y="15" width="66" height="47" rx="4" transform="rotate(-12 43 38)"/><rect x="18" y="22" width="66" height="47" rx="4"/><path d="M19 60L40 40L54 54L65 45L84 63"/><circle cx="62" cy="35" r="4"/></svg>
+<h2 id="dropTitle">拖入照片或文件夹</h2>
+<p id="dropNote">JPEG · PNG · HEIC · TIFF · RAW</p>
+<div class="stack"><button class="primary" id="choose">选择照片</button><button id="openFolder">打开本机目录</button></div>
+<input id="files" type="file" accept=".jpg,.jpeg,.heic,.tif,.tiff,.png,.cr2,.cr3,.nef,.arw,.raf,.orf,.dng,.rw2" multiple hidden>
+<small id="privacy">拖入会保存本机副本，打开目录只读取原片。不会上传云端或进行身份匹配。</small></section>
+<div class="full row"><h2>最近项目</h2><span class="grow"></span><button id="resume" hidden>继续上次</button><a href="/tether">联机拍摄 ↗</a><a href="/runs">历史分析 ↗</a></div>
+<section id="recent" class="full"></section>
+</main>
+<main id="work" hidden>
+<div id="toolbar" class="row"><button class="primary pick">挑图设置</button><button id="undo">撤销</button><button id="rescan">续扫目录</button>
+<select id="filter" aria-label="筛选"><option value="all">全部照片</option><option value="selected">精选</option><option value="issues">有风险</option><option value="manual">人工判决</option><option value="unknown">有未测项</option></select>
+<button id="multi">组合筛选</button><button id="sets">分组</button><button id="pickPair">比片</button><button id="applyTag">标记</button><span id="counts" aria-live="polite"></span><span class="grow"></span>
+<button id="panelToggle">检查器</button><button id="download">保存报告</button></div>
+<section id="canvas">
+<div id="viewport" tabindex="0" role="listbox" aria-multiselectable="true" aria-label="照片图库"><div id="space"></div></div>
+<div id="detail" hidden><div id="stage"><img id="big" alt="所选照片"><div id="boxes"></div></div><aside id="presets"><h3>预设</h3><div id="styles"></div><p>显示预览后可继续微调。应用配方保存到本项目，输出会创建新副本。</p></aside><div id="strip"></div></div>
+<div id="exif" hidden><strong id="meta"></strong><canvas width="206" height="64" aria-label="明度直方图"></canvas></div>
+<div id="empty" hidden>当前条件下没有照片 <button id="clear">显示全部</button></div>
+</section>
+<aside id="inspector">
+<section class="block" id="develop" hidden><div class="row split"><h3>精修 · 本机配方</h3><button id="restoreEdit">复原</button></div>
+<div id="sliders"></div>
+<div class="row split"><label>裁切 <select id="aspect"></select></label><button id="turn">旋转</button><button id="flip">镜像</button></div>
+<div class="bundle"><button id="before">查看原图</button><button id="saveEdit" class="primary">应用配方</button><button id="syncEdit">同步到选中</button><button id="exportEdit">输出副本</button></div>
+<p id="editStatus" role="status"></p></section>
+<div class="block"><div class="row"><b>AI 挑图</b><span class="grow"></span><span id="phase"></span><button id="closePanel" aria-label="收起检查器">×</button></div>
+<progress id="progress" hidden></progress><p id="status" role="status"></p>
+<button class="primary pick wide" id="mainPick">开始挑图</button></div>
+<div class="block"><h3>挑图分组</h3><div id="groups"></div></div>
+<div class="block"><h3>当前照片</h3><strong id="name"></strong><p id="evidence"></p><div id="faces"></div>
+<div class="row" id="verdict"><button data-v="keep">保留 1</button><button data-v="maybe">待定 2</button><button data-v="cull">淘汰 3</button></div>
+<button id="teach" class="wide">校准检测 · 人工标注</button><button id="unlock" class="wide">取消人工判决</button><button id="metadata" class="wide">照片信息 · H</button></div>
+<div class="block" id="handoff" hidden><h3>交付复核</h3><details><summary>查看本机复核目录</summary><p id="location"></p></details><button id="auditNow">检查本次选片</button></div>
+</aside>
+<nav id="tools"><button class="pick">挑图</button><button id="focus">单张</button><button id="info">信息</button><button id="pair">并排</button><button id="actions">命令</button></nav>
+<footer id="foot"><div id="position"></div><span class="grow"></span><span id="hint">J / K 切换　1 / 2 / 3 判决　Z 放大</span><label>密度 <input type="range" min="1" max="5" value="3" id="density"></label></footer>
+</main>
+<dialog id="folder"><form id="local"><h2 id="folderTitle">本机目录</h2>
+<p id="folderHelp"></p><input id="path" required class="wide" placeholder="/Volumes/… 或 ~/Pictures" aria-label="绝对路径">
+<label id="newProject" class="row"><input id="fresh" type="checkbox">另建项目，保留原项目记录</label>
+<div class="row end"><button id="browse" type="button">浏览目录</button><span class="grow"></span><button type="button" data-close>取消</button><button class="primary">打开</button></div><div id="paths"></div></form></dialog>
+<dialog id="ask"><h2>要帮你挑一组吗？</h2><p id="batch"></p><div class="row end"><button id="later">稍后</button><button id="now" class="primary">去挑图</button></div></dialog>
+<dialog id="settings"><form id="prefs">
+<div id="settingsHead" class="row"><h2>AI 挑图设置</h2><span class="grow"></span><button type="button" data-close aria-label="取消设置">×</button></div>
+<div id="settingsBody">
+<label class="row field">照片场景<select id="scene"></select></label>
+<small id="sceneHelp"></small>
+<section><label class="row split"><b>AI 精选</b><input id="select" type="checkbox" role="switch"></label>
+<fieldset id="pickFields"><label class="row split">精选数量上限 <input id="count" type="number" min="1" placeholder="自动 30%"></label>
+<label><input id="front" type="checkbox"> 优先挑选正脸照片</label>
+<label><input id="ties" type="checkbox"> 保留末位同分照片，允许超出上限</label>
+<label class="row split">精选标记<select id="mark"><option value="star">★★★★★</option><option value="color">红色色标</option><option value="flag">旗标</option><option value="none">不加标记</option></select></label>
+<label><input id="protect" type="checkbox"> 保留已有星级、色标和旗标</label></fieldset></section>
+<section id="rules"><h3>检测设置</h3></section>
+<small>标记仅保存到本项目。闭眼和模糊按人检查，曝光按预览图检查。未测不计达标。</small></div>
+<footer id="settingsFoot"><button type="button" id="reset">重置</button><span id="estimate" role="status"></span><span class="grow"></span><button type="button" data-close>取消</button><button id="apply" class="primary">开始挑图</button></footer>
+</form></dialog>
+<dialog id="compare"><div class="row split"><h2>同步比片</h2><button id="pairZoom">同步 1:1</button><button id="prevSet">上一组 K</button><button id="nextSet">下一组 J</button><button data-close>关闭</button></div><div id="peers"></div><div class="bundle"><button data-choice="both">都留</button><button data-choice="neither">都不留</button><button data-choice="different">用途不同</button><small>选优只保留优先项的正向记录，其他照片不改判。</small></div></dialog>
+<dialog id="confirmRun"><h2>重新挑图的变化</h2><div id="runChanges"></div><div class="row end"><button data-close>返回修改</button><button class="primary" id="acceptRun">确认重跑</button></div></dialog>
+<dialog id="filters"><h2>组合筛选</h2><div id="criteria" class="bundle"></div><div class="row end"><select id="logic"><option value="or">满足任一项</option><option value="and">同时满足</option></select><button id="filterReset">清除</button><button data-close>取消</button><button id="filterRun" class="primary">筛选</button></div></dialog>
+<dialog id="tagDialog"><h2>项目标记</h2><div id="tags" class="bundle"></div><small>只更新选中照片的项目标记，原始标签不变。</small><button data-close>关闭</button></dialog>
+<dialog id="cluster"><h2>连拍与相似组</h2><p>按文件内容、相机序列与拍摄时间、画面结构分别查找。候选不会自动淘汰。</p><div class="bundle"><select id="sensitivity"><option value="1">严格</option><option value="2" selected>标准</option><option value="3">宽松</option></select><button id="scanSet" class="primary">查找分组</button><button id="splitSet">移出选中照片</button><button data-close>关闭</button></div><div id="setList"></div></dialog>
+<dialog id="calibration"><h2>质量标注</h2><p>每场拍摄使用同一个编号。闭眼和模糊请先在检查器点选一张脸。需要正例和反例各 10 条以上、至少 3 场可独立验证的拍摄。</p><div class="bundle"><input id="shoot" placeholder="拍摄场次编号"><select id="signal"></select></div><div class="bundle"><button data-truth="yes">确认风险</button><button data-truth="no">确认正常</button><button data-truth="clear">删除本项标注</button></div><div id="evidenceTable"></div><div class="bundle"><button id="fitRules">应用通过验证的阈值</button><button id="resetRules">恢复默认</button><button data-close>关闭</button></div></dialog>
+<dialog id="copilot"><div class="row split"><b>✦ 本机选片助手</b><button data-close>关闭</button></div><div id="promptArea"><h2>今天想怎样选片？</h2><textarea id="promptText" aria-label="自然语言指令" placeholder="例如，找出闭眼或过曝的照片"></textarea><div class="bundle" id="examples"></div><small>离线指令 · 支持中英日常用表达。修改须确认，原片不外传。</small><p id="answer" role="status"></p><div class="row end"><button id="interpret">预览操作</button><button class="primary" id="execute" disabled>确认执行</button></div></div></dialog>
+<dialog id="renderOut"><h2>输出已保存配方</h2><p>按选区在本机新建目录，8 位 sRGB，不携带原片的 EXIF 信息。请先应用要输出的调整。</p><select id="format"><option>JPEG</option><option>PNG</option><option>TIFF</option></select><select id="side"><option value="2048">最长边 2048</option><option value="4096">最长边 4096</option><option value="65535">原始尺寸</option></select><p id="destination"></p><div class="row end"><button data-close>关闭</button><button class="primary" id="writeOut">输出副本</button></div></dialog>
+<dialog id="finished"><form id="deliveryForm"><div class="row split"><h2>独立成品核对</h2><button data-close type="button">关闭</button></div><p>按相对文件名逐行核对。新版本请提交完整名单，同名项目的旧版本不可覆盖新版。</p>
+<div class="row"><input required id="deliveryName" placeholder="项目名称"><input type="number" min="1" value="1" id="releaseNumber" required aria-label="清单版号"></div><input required class="wide" id="deliveryPath" placeholder="精修成品目录的绝对路径">
+<div id="lists"></div><div class="row end"><button type="button" disabled id="saveCheck">保存报告</button><button type="submit" class="primary">核对文件</button></div></form><p id="checkSummary" role="status"></p><div id="matches"></div></dialog>
+<dialog id="commands"><h2>工作台命令</h2><input id="command" class="wide" aria-label="搜索工作台命令" placeholder="查找命令或快捷键"><div id="cmdList"></div><button data-close>关闭</button></dialog>
+<dialog id="audit"><h2>交付核对</h2><p id="auditStatus"></p><div id="auditRows"></div><div class="row end"><button data-close>关闭</button><button id="auditSave" class="primary">保存复核清单</button></div></dialog>
+<div id="notice" hidden role="alert"></div>
+<script>const defaults=__STUDIO_DEFAULTS__;
+/*__studio.js__*/
+/*__studio_tools.js__*/</script></body></html>

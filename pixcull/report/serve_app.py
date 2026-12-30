@@ -1146,7 +1146,7 @@ def _read_template(name: str, lang: str = "") -> str:
         # can't shift a page's layout.
         if "</body>" in html:
             html = html.replace("</body>", _THEME_TOGGLE_HTML + "</body>", 1)
-    if "</body>" in html and "pixcullLangSwitch" not in html:
+    if name != "studio.html" and "</body>" in html and "pixcullLangSwitch" not in html:
         html = html.replace("</body>", _LANG_SWITCH_HTML + "</body>", 1)
     return localize_page(name, html, lang) if lang else html
 _RESULTS_HTML_CACHE: tuple[int, str] | None = None
@@ -3938,6 +3938,11 @@ def _storage_info() -> dict:
 # ---------------------------------------------------------------------------
 # HTTP handler.
 # ---------------------------------------------------------------------------
+class ReviewServer(ThreadingHTTPServer):
+    # Give parallel thumbnail requests room in the accept queue on Python 3.11–3.13.
+    request_queue_size = 32
+
+
 class _Handler(BaseHTTPRequestHandler):
     server_version = "PixCullDemo/1.2"
 
@@ -5993,6 +5998,7 @@ class _Handler(BaseHTTPRequestHandler):
         "/verticals/bulk_thumb": "_serve_vertical_bulk_thumb",
         # root + PWA chrome
         "/": "_serve_upload_page",
+        "/studio": "_serve_studio",
         "/manifest.json": "_serve_pwa_manifest",
         "/sw.js": "_serve_pwa_service_worker",
         # admin surfaces
@@ -6078,6 +6084,9 @@ class _Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802
         self._read_request_user()       # V28.2
         path = urlparse(self.path).path
+        if path.startswith("/studio/"):
+            from pixcull.report.studio_http import dispatch
+            return dispatch(self, path)
         # V25 — versioned API namespace: auth gate FIRST; paths the v1
         # dispatcher doesn't own fall through to the tables (auth already
         # checked once).
@@ -6127,6 +6136,9 @@ class _Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:  # noqa: N802
         self._read_request_user()       # V28.2
         path = urlparse(self.path).path
+        if path.startswith("/studio/"):
+            from pixcull.report.studio_http import dispatch
+            return dispatch(self, path)
         # V25 — versioned API namespace (POST side).
         if path.startswith("/api/v1"):
             if not self._api_v1_auth_ok():
@@ -6369,7 +6381,21 @@ class _Handler(BaseHTTPRequestHandler):
         lang = self._page_lang()
         self._send_html(200, localize_page(template, html, lang).encode("utf-8"))
 
+    def _serve_studio(self) -> None:
+        from pixcull.report.studio_http import local
+        if not local(self):
+            return self.send_error(403)
+        from pixcull.scoring.studio import DEFAULT
+        self._extra_headers = [("X-Frame-Options", "DENY"), ("Referrer-Policy", "no-referrer")]
+        html = _read_template("studio.html")
+        for file in ("studio.css", "studio.js","studio_tools.js"):
+            html = html.replace("/*__"+file+"__*/", (_RESULTS_HTML_PATH.parent / file).read_text("utf-8"))
+        self._send_html(200, html.replace("__STUDIO_DEFAULTS__", json.dumps(DEFAULT)).encode())
+
     def _serve_upload_page(self) -> None:
+        from pixcull.report.studio_http import local
+        if local(self) and not urlparse(self.path).query and self._page_lang().startswith("zh"):
+            return self._serve_studio()
         self._serve_localized_page(_UPLOAD_HTML, "pages/upload.html")
 
     def _serve_bias_audit_page(self) -> None:
@@ -10839,6 +10865,9 @@ class _Handler(BaseHTTPRequestHandler):
         except (json.JSONDecodeError, UnicodeDecodeError):
             self.send_error(400, "invalid JSON")
             return True
+        if not isinstance(body, dict) or not isinstance(body.get("personalized", False), bool):
+            self.send_error(400, "Expected an object and boolean personalized")
+            return True
         folder = str(body.get("folder") or "").strip()
         if not folder:
             self.send_error(400, "missing 'folder'")
@@ -10846,7 +10875,8 @@ class _Handler(BaseHTTPRequestHandler):
         vertical = body.get("vertical") or None
         from pixcull.tether import start_session
         try:
-            session = start_session(Path(folder), vertical=vertical)
+            session = start_session(Path(folder), vertical=vertical,
+                                    personalized=body.get("personalized") is True)
         except ValueError as exc:
             self.send_error(400, str(exc))
             return True
@@ -11595,12 +11625,18 @@ class _Handler(BaseHTTPRequestHandler):
         # Read optional body for target mode
         clen = int(self.headers.get("Content-Length", "0") or "0")
         target_mode = "tmp"
+        naming = "lightroom"
         if clen > 0:
             try:
                 params = json.loads(self.rfile.read(clen).decode("utf-8") or "{}")
+                if not isinstance(params, dict) or params.get("naming", "lightroom") not in ("lightroom", "darktable"):
+                    self._reject_upload(400, "expected object with lightroom or darktable naming")
+                    return
+                naming = params.get("naming", "lightroom")
                 target_mode = params.get("target", "tmp")
             except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-                _dbg("export/parse_body", exc)
+                self._reject_upload(400, "invalid export JSON")
+                return
         # V29.1 — new "embedded" mode writes IPTC INTO the original
         # file via exiftool. Same scope rules as "alongside": only
         # works for scanned runs where we know the originals.
@@ -11637,7 +11673,7 @@ class _Handler(BaseHTTPRequestHandler):
         )
 
         output_dir = Path(run["output_dir"])
-        xmp_dir = output_dir / "xmp"
+        xmp_dir = output_dir / ("xmp-darktable" if naming == "darktable" else "xmp")
         xmp_dir.mkdir(parents=True, exist_ok=True)
 
         # V29 — surface face cluster labels + run vertical for IPTC
@@ -11674,10 +11710,14 @@ class _Handler(BaseHTTPRequestHandler):
                     skipped += 1
                     continue
                 # Sidecar lands at <orig_dir>/<stem>.xmp
-                write_xmp(src, stars, label,
-                          keywords=iptc["keywords"],
-                          description=iptc["description"],
-                          headline=iptc["headline"])
+                try:
+                    write_xmp(src, stars, label, naming=naming,
+                              keywords=iptc["keywords"],
+                              description=iptc["description"],
+                              headline=iptc["headline"])
+                except (OSError, ValueError):
+                    self._reject_upload(409, f"Could not safely write sidecar. {written} written before stopping.")
+                    return
             elif target_mode == "embedded":
                 # V29.1 — write IPTC into the original via exiftool.
                 # No sidecar; metadata travels with the file.
@@ -11698,10 +11738,14 @@ class _Handler(BaseHTTPRequestHandler):
                     continue
             else:
                 virtual = xmp_dir / Path(fn).name
-                write_xmp(virtual, stars, label,
-                          keywords=iptc["keywords"],
-                          description=iptc["description"],
-                          headline=iptc["headline"])
+                try:
+                    write_xmp(virtual, stars, label, naming=naming,
+                              keywords=iptc["keywords"],
+                              description=iptc["description"],
+                              headline=iptc["headline"])
+                except (OSError, ValueError):
+                    self._reject_upload(409, f"Could not safely write sidecar. {written} written before stopping.")
+                    return
             written += 1
             per_decision[decision] += 1
 
@@ -11711,8 +11755,13 @@ class _Handler(BaseHTTPRequestHandler):
             "per_decision": dict(per_decision),
             "target": target_mode,
         }
+        from pixcull.plugins import fire_event
+        fire_event("after_export", {**response, "run_id": run_id,
+                                    "per_decision": dict(per_decision)})
         if target_mode == "tmp":
             response["zip_url"] = f"/xmp_zip/{run_id}"
+            if naming == "darktable":
+                response["zip_url"] += "?naming=darktable"
             response["xmp_dir"] = str(xmp_dir)
         else:
             response["origin_folder"] = run.get("origin_folder") or run.get("source_dir")
@@ -11981,7 +12030,9 @@ class _Handler(BaseHTTPRequestHandler):
         if run is None:
             self.send_error(404, "no such run")
             return
-        xmp_dir = Path(run["output_dir"]) / "xmp"
+        from urllib.parse import parse_qs, urlparse
+        darktable = parse_qs(urlparse(self.path).query).get("naming") == ["darktable"]
+        xmp_dir = Path(run["output_dir"]) / ("xmp-darktable" if darktable else "xmp")
         if not xmp_dir.exists():
             self.send_error(404, "no xmp exported yet — POST /export first")
             return
@@ -12381,6 +12432,12 @@ class _Handler(BaseHTTPRequestHandler):
         ann_path.parent.mkdir(parents=True, exist_ok=True)
         with open(ann_path, "a", encoding="utf-8") as f:
             f.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+        if overall_label_clean in ("keep", "maybe", "cull"):
+            from pixcull.plugins import fire_event
+            fire_event("after_decision_change", {
+                "run_id": run_id, "filename": fn, "decision": overall_label_clean,
+            })
 
         # v0.12-P0-3 — invalidate hard-example cache when the user
         # just produced a reversal.  Next next_to_label call will see
@@ -14600,7 +14657,7 @@ def main() -> None:
         rescorer_mode = "shadow" if Path(rescorer_path).exists() else "off"
 
     port = _pick_port(args.port, args.host)
-    server = ThreadingHTTPServer((args.host, port), _Handler)
+    server = ReviewServer((args.host, port), _Handler)
     server.rescorer_mode = rescorer_mode  # type: ignore[attr-defined]
     server.rescorer_path = rescorer_path  # type: ignore[attr-defined]
     server.max_upload_bytes = args.max_upload_mb * 1024 * 1024  # type: ignore[attr-defined]

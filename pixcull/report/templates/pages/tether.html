@@ -95,6 +95,7 @@
         <input type="text" id="tetherFolder" placeholder="/Users/you/Pictures/tether 或 拖文件夹到这里"/>
         <button id="startBtn" type="button">▶ 开始</button>
       </div>
+      <label><input type="checkbox" id="personalized"> 本次应用个人偏好（需已有有效档案）</label>
       <p class="note">支持本地任意文件夹。session 启动时会快照当前已有文件,只对新增的文件分析(不会重新分析已有照片)。</p>
     </section>
 
@@ -105,6 +106,14 @@
   </main>
 
 <script>
+  const metricLabels = {
+    mean_luma: "平均亮度", highlight_clip_pct: "高光溢出 %", shadow_clip_pct: "暗部截断 %",
+    horizon_tilt_deg: "地平线倾角 °", face_count: "人脸数", face_max_blink: "眨眼峰值",
+    face_min_ear: "最小眼宽高比", face_max_smile: "微笑峰值", face_max_brow_down: "皱眉峰值",
+    face_region_lap_var: "面部清晰度", wedding_moment: "婚礼时刻", wedding_moment_confidence: "时刻置信度",
+    score_sharpness: "锐度分", score_composition: "构图分", score_exposure: "曝光分",
+    score_aesthetic: "美学分", score_moment: "时机分"
+  };
   const startBtn = document.getElementById("startBtn");
   const folderInput = document.getElementById("tetherFolder");
   const sessionsWrap = document.getElementById("sessionsWrap");
@@ -119,7 +128,7 @@
       const r = await fetch("/tether/start", {
         method: "POST",
         headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({folder}),
+        body: JSON.stringify({folder, personalized: document.getElementById("personalized").checked}),
       });
       if (!r.ok) {
         const t = await r.text();
@@ -158,6 +167,8 @@
         return;
       }
       liveDot.style.display = "";
+      const expanded = new Set(Array.from(sessionsWrap.querySelectorAll("details[open]"),
+        el => el.closest("[data-sid]").dataset.sid));
       sessionsWrap.innerHTML = sessions.map(s => {
         const last = s.last || {};
         return `
@@ -165,7 +176,7 @@
           <div style="display:flex;gap:10px;align-items:baseline;justify-content:space-between">
             <div>
               <div style="font-weight:600">${escapeHtml(s.folder)}</div>
-              <div style="color:var(--muted);font-size:11px;margin-top:2px">${s.session_id}${s.vertical ? ' · ' + s.vertical : ''}${s.running ? '' : ' · <span style="color:var(--c-warn)">已停止</span>'}</div>
+              <div style="color:var(--muted);font-size:11px;margin-top:2px">${s.session_id}${s.vertical ? ' · ' + escapeHtml(String(s.vertical)) : ''}${s.personalized ? " · 个人偏好已开启" : ""}${s.running ? '' : ' · <span style="color:var(--c-warn)">已停止</span>'}</div>
             </div>
             <div style="display:flex;gap:6px">
               <button class="ghost stop-btn" data-sid="${s.session_id}" type="button" ${s.running ? '' : 'disabled'}>⏹ 停止</button>
@@ -178,12 +189,20 @@
             <div class="stat"><div class="k">运行时长</div><div class="v">${fmtDuration(s.elapsed_s)}</div></div>
             <div class="stat"><div class="k">最后事件</div><div class="v">${fmtAge(last.at)}</div></div>
           </div>
+          <p class="note">等候文件稳定 ${s.pending || 0} · 重试 ${s.retries || 0}</p>
+          ${s.sidecars_enabled ? `<p class="note">XMP 写入 ${s.n_sidecars} · 失败 ${s.n_sidecar_failed}</p>` : ""}
           ${last.filename ? `
           <div class="live-row" style="margin-top:10px">
             <span class="dec ${last.decision || 'maybe'}">${last.decision || '—'}</span>
             <span class="fn">${escapeHtml(last.filename)}</span>
             <span class="when">${fmtAge(last.at)}</span>
-          </div>` : ''}
+          </div>
+          <details ${expanded.has(s.session_id) ? "open" : ""}>
+            <summary>最近一张的检测结果</summary>
+            <dl class="status-grid">${Object.entries(last.metrics || {}).map(([key, value]) =>
+              `<div class="stat"><dt class="k">${escapeHtml(metricLabels[key] || key)}</dt><dd class="v">${escapeHtml(typeof value === "number" ? String(+value.toFixed(3)) : String(value))}</dd></div>`
+            ).join("")}</dl>
+          </details>` : ''}
         </div>
       `;
       }).join("");

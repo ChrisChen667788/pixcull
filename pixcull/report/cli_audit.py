@@ -66,7 +66,14 @@ def _emit_face_audit_section(
 
     # ---- per-cluster precision -------------------------------------
     scores_csv = out_dir / "scores.csv"
-    if not scores_csv.exists():
+    from pixcull.pipeline import face_quality
+    quality = face_quality.read(scores_csv)
+    if quality:
+        lines.append(f"- Identity: {quality['status']} · noise {quality['noise']}")
+        if quality["status"] != "measured":
+            return "\n".join(lines)
+        cluster_reports = []
+    elif not scores_csv.exists():
         lines.append(f"_no scores.csv at {scores_csv} — skipping cluster precision_\n")
         cluster_reports = []
     else:
@@ -96,8 +103,8 @@ def _emit_face_audit_section(
                 for cid, embs in by_cluster.items()
             ]
 
-    n_total = len(cluster_reports)
-    n_polluted = sum(1 for r in cluster_reports if r.polluted)
+    n_total = quality["clusters"] if quality else len(cluster_reports)
+    n_polluted = quality["polluted"] if quality else sum(1 for r in cluster_reports if r.polluted)
     lines.append(f"- 簇精度: **{n_polluted} / {n_total} 污染**  "
                  f"(离群阈值 {CLUSTER_PAIR_OUTLIER_SIM:.2f})")
     if cluster_reports:
@@ -402,6 +409,7 @@ def _emit_delivery_gate(
     user_root: Optional[Path],
     mandatory_preset: str,
     image_root: Optional[Path],
+    commission_report=None,
 ) -> str:
     """P-PRO-8 — aggregate the 5 audits into a single pass/fail line.
 
@@ -458,8 +466,12 @@ def _emit_delivery_gate(
     # FACE — count clusters + polluted clusters
     try:
         from pixcull.pipeline.face_audit import cluster_precision_audit
+        from pixcull.pipeline import face_quality
+        quality = face_quality.read(scores_csv)
         polluted = total = 0
-        if "face_cluster_id" in df.columns \
+        if quality:
+            total, polluted = quality["clusters"], quality["polluted"]
+        elif "face_cluster_id" in df.columns \
            and "face_embeddings" in df.columns:
             by_cluster: dict[int, list[list[float]]] = {}
             for _, row in df.iterrows():
@@ -480,9 +492,9 @@ def _emit_delivery_gate(
                 if rpt.polluted:
                     polluted += 1
         if total == 0:
-            statuses.append(("face", "N/A", "no clusters"))
+            statuses.append(("face", "N/A", quality["status"] if quality else "no clusters"))
         elif polluted == 0:
-            statuses.append(("face", "PASS", ""))
+            statuses.append(("face", "PASS", f"{total} clusters, 0 polluted" if quality else ""))
         elif polluted / total > 0.30:
             statuses.append(("face", "FAIL",
                              f"{polluted}/{total} clusters polluted"))
@@ -583,6 +595,13 @@ def _emit_delivery_gate(
     except (ImportError, OSError, ValueError):
         statuses.append(("exif", "N/A", "audit unavailable"))
 
+    if commission_report is not None:
+        errors = commission_report["blockers"]
+        statuses.append(("委托", "FAIL" if errors else "PASS", ", ".join(errors)))
+        for item in commission_report["commission"]["checks"]:
+            status = {"fulfilled": "PASS", "waived": "N/A"}.get(item["status"], "FAIL")
+            detail = f"{item['status']} {item['count']}/{item['minimum']}"
+            statuses.append((item["id"], status, detail))
     # Overall
     has_fail = any(s == "FAIL" for _, s, _ in statuses)
     has_warn = any(s == "WARN" for _, s, _ in statuses)
@@ -594,7 +613,7 @@ def _emit_delivery_gate(
     lines.append("| --- | --- | --- |")
     for cat, status, why in statuses:
         cat_zh = {"scene": "场景", "face": "人脸库",
-                  "wedding": "婚礼覆盖",
+                  "wedding": "婚礼覆盖（全库参考）" if commission_report else "婚礼覆盖",
                   "icc": "色彩空间", "exif": "EXIF 完整性"}.get(cat, cat)
         lines.append(f"| {cat_zh} | {emoji[status]} {status} | {why} |")
     lines.append("")
@@ -1024,6 +1043,8 @@ def main() -> None:
     ap.add_argument("--photographer", default="",
                     help="v0.9-P1-3 — photographer / studio name shown "
                          "in the cover eyebrow.")
+    ap.add_argument("--commission", action="store_true", help="Check approved delivery requirements")
+    ap.add_argument("--source-root", type=Path, help="Project originals after relocation")
     args = ap.parse_args()
 
     if args.scores_csv:
@@ -1042,6 +1063,22 @@ def main() -> None:
     else:
         ap.print_help(sys.stderr)
         sys.exit(2)
+    commission_report = None
+    if args.source_root and not args.commission:
+        ap.error("--source-root requires --commission")
+    if args.commission:
+        import csv
+        import sqlite3
+
+        from pixcull import operations
+        if any(path and (path.exists() or path.is_symlink()) for path in (args.out, args.pdf)):
+            ap.error("Commission reports require new output files")
+        if scores_csv.name != "scores.csv":
+            ap.error("--commission requires the registered scores.csv")
+        try:
+            commission_report = operations.check(out_dir, source_root=args.source_root)
+        except (ValueError, OSError, csv.Error, sqlite3.Error) as exc:
+            ap.error(str(exc))
     # Default image root for the ICC audit: the run's input/ folder
     # which exists in upload-mode runs.  Scan-mode runs store
     # absolute paths in scores.csv's "path" column so image_root
@@ -1061,7 +1098,7 @@ def main() -> None:
         # delivery scripts can grep for "Overall: PASS" without
         # parsing the full body.
         _emit_delivery_gate(scores_csv, out_dir, args.user_root,
-                            args.mandatory_preset, image_root),
+                            args.mandatory_preset, image_root, commission_report),
         _emit_scene_audit_section(scores_csv),
         _emit_face_audit_section(out_dir, args.user_root),
         _emit_wedding_coverage_section(scores_csv,
@@ -1107,6 +1144,8 @@ def main() -> None:
         print(f"wrote {args.out}", file=sys.stderr)
     elif not args.pdf:
         sys.stdout.write(report)
+    if commission_report and commission_report["blockers"]:
+        sys.exit(3)
 
 
 if __name__ == "__main__":

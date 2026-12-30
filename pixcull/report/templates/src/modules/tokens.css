@@ -90,6 +90,7 @@
            --focus-ring  = accent-hi at 55% alpha
       */
       /* --accent is already declared above as the root oklch value */
+      --accent-on-tint: var(--accent-hi);
       --accent-hi:    oklch(from var(--accent) calc(l + 0.064) c h);
       /* v3.72 — the ramp had two more steps that were never tokens, so
          every gradient using them wrote them as literals and every one
@@ -394,6 +395,7 @@
            --accent-glow = accent at 30% alpha
            --focus-ring  = accent at 45% alpha
       */
+      --accent-on-tint: var(--accent);
       --accent-hi:    oklch(from var(--accent) calc(l + 0.088) c h);
       --accent-soft:  oklch(from var(--accent) l c h / 0.10);
       --accent-glow:  oklch(from var(--accent) l c h / 0.30);

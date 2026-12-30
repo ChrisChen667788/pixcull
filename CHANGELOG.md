@@ -9,6 +9,41 @@ The most recent releases stay in the README under **What's new**.
 
 ---
 
+**v3.165 · local candidate** — Open [PixCull Studio](docs/STUDIO-v3.165.md)
+at `/studio` on the local server. Resume a shoot, mark a series with the
+keyboard and see which faces triggered a warning. The first version speaks
+Simplified Chinese. [Project delivery checks](docs/DELIVERY-v3.160.md)
+still require explicit approval for registered commissions.
+
+**v3.101** — The user guide taught features the code does not have. It
+started with the attribution heatmap removed in v3.78 and its screenshot,
+and checking every claim in the guide against the code found far more: all
+four install routes it gave were unavailable (it is `pip install pixcull`),
+the pipeline table named the wrong face detector and burst method, `j` and
+`k` were backwards, and collaboration was described as WebRTC across
+networks when it polls every five seconds on one LAN. The guide now says
+what the code does. Its table of environment variables listed four that
+nothing reads, which the registry test passed because it counted a mention
+as a read; it parses reads now, and fails on any value the repository sets
+that nothing reads.
+
+**v3.100** — The README contradicted itself about how much the vision judge
+may change. One paragraph said `vlm_authority` ships `primary`, which is what
+the code does; eighty lines on, another said `off`, a sentence from v2.58 that
+v2.64's change back to `primary` never reached. The ModelScope card carried the
+same pair in Chinese. Both now say `primary`, and a test reads every statement
+of that default, in either language, against the code. The same README counted
+its tests three ways, 614, 1,200+ and 240+, none of them near the real number;
+a public document no longer states it, and a test keeps it out. And
+`CONTRIBUTING.md` sent contributors to the server's location before v2.31,
+said the results page had no build step, and called the rubric calibrated
+against thousands of human labels. It is current now, and a test checks every
+path it gives and every name it places in a file. The review found the same
+defect elsewhere: the README named nine verticals where the code has ten,
+four of them not verticals at all, counted the command palette's groups, and
+still called the rubric calibrated on human labels. Each is corrected and
+read against the code.
+
 ## Upgrading from 3.53.1 — read this first
 
 3.53.1 was the last version on PyPI, and 3.92.0 is the next one.
@@ -156,6 +191,8 @@ beside it now asserting the guard can still see the newest release in the log,
 which is the thing that was actually false.
 
 One line each, exactly as the release was titled at the time.
+
+**v3.99.1** — the taste profile's shift is measured against what the machine keeps
 
 **v3.99** — a taste profile per kind of shoot does not help, and the test for it measured memory
 

@@ -161,6 +161,7 @@ jobs:
       - name: Run browser tests
         run: |
           pytest -q -p no:randomly \
+            tests/test_studio_browser.py \
             tests/test_visual_smoke.py \
             tests/test_lightbox_stability.py \
             tests/test_client_present.py \

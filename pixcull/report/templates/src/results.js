@@ -5168,7 +5168,7 @@
 
   // ==================================================================
   // V9.1 — keyboard navigation + quick labeling
-  //   j / k / ←→        prev / next card
+  //   k / j / ←→        prev / next card
   //   1 / 2 / 3        label current as keep/maybe/cull (saves human anno)
   //   space / enter    open lightbox (zoom)
   //   ?                show shortcut cheat sheet
@@ -6299,6 +6299,10 @@
     // the /s/issue round-trip lands.
     const fullLong = longUrl.startsWith("http")
       ? longUrl : (location.origin + longUrl);
+    const localOnly = /^(?:localhost\.?|127(?:\.\d+){3}|\[::1\]|0\.0\.0\.0)$/i.test(new URL(fullLong).hostname);
+    if (localOnly) {
+      subtitle.textContent = _uiLangEn() ? "This link only opens on this device. On a trusted network, run pixcull serve --host 0.0.0.0 and reopen the LAN address. Access is unauthenticated." : "此链接只能在本机打开。仅在可信网络运行 pixcull serve --host 0.0.0.0，再从终端显示的 LAN 地址进入并分享。局域网访问无需认证。";
+    }
     longIn.value = fullLong;
     shortIn.value = "正在生成短链…";
     qrImg.removeAttribute("src");
@@ -6312,7 +6316,7 @@
       qrImg.src = rec.qr_url;
       // Auto-copy short URL to clipboard for the "paste into
       // iMessage immediately" workflow.
-      try { await navigator.clipboard.writeText(shortFull); } catch (_e) {}
+      try { if (!localOnly) await navigator.clipboard.writeText(shortFull); } catch (_e) {}
     } else {
       // Short-link issue failed — fall back to QR of the long URL.
       shortIn.value = fullLong;
@@ -9090,9 +9094,9 @@
   // V14.4 modal-registry pattern used by other modals.
   document.addEventListener("keydown", e => {
     if (!cmpModal.classList.contains("show")) return;
-    if (e.key === "ArrowLeft" || e.key === "j") {
+    if (e.key === "ArrowLeft" || e.key === "k") {
       e.preventDefault(); _cmpStep(-1);
-    } else if (e.key === "ArrowRight" || e.key === "k") {
+    } else if (e.key === "ArrowRight" || e.key === "j") {
       e.preventDefault(); _cmpStep(1);
     }
     // P-UX-7 — z = toggle synced 1:1 across all compare cells.
@@ -9497,7 +9501,8 @@
       const res = await fetch(`/export/${run_id}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ target }),
+        body: JSON.stringify({ target, naming: target !== "embedded" &&
+          document.getElementById("darktableNaming").checked ? "darktable" : "lightroom" }),
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
@@ -9508,6 +9513,7 @@
     } catch (err) {
       exportStatus.textContent = "导出失败: " + (err.message || err);
     } finally {
+      btn.disabled = false;
       exportZipBtn.disabled = false;
       if (summary.mode === "scan") exportAlongsideBtn.disabled = false;
     }

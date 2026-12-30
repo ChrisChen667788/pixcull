@@ -233,3 +233,42 @@ def test_report_package_no_longer_advertises_export_html():
     import pixcull.report as r
     assert "export_html" not in r.__all__
     assert not hasattr(r, "export_html")
+
+
+def test_darktable_export_preserves_history_and_observer(run_dir, monkeypatch):
+    import pixcull.plugins as plugins
+    from pixcull.io.xmp import read_xmp
+
+    events = []
+    monkeypatch.setattr(plugins, "fire_event", lambda *args: events.append(args))
+    out, photos = run_dir
+    target = photos / "e0.jpg.xmp"
+    old = """<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+    <rdf:Description xmlns:xmp="http://ns.adobe.com/xap/1.0/"
+    xmp:Rating='-1' xmp:Label='Blue' custom='keep-me'/></rdf:RDF>"""
+    target.write_text(old)
+    res = runner.invoke(app, ["export", str(out), "--naming", "darktable"])
+    assert res.exit_code == 0, res.exception
+    assert target.read_text() == old
+    assert read_xmp(photos / "e0.jpg", "darktable")["rating"] == -1
+    assert (photos / "e1.jpg.xmp").exists()
+    assert not (photos / "e0.xmp").exists()
+    assert events[0][0] == "after_export"
+    assert events[0][1]["written"] == len(_DECISIONS)
+
+
+def test_replace_failure_keeps_original(run_dir, monkeypatch):
+    from pixcull.io.xmp import write_xmp
+    _, photos = run_dir
+    target = photos / "e0.xmp"
+    target.write_bytes(b"original")
+    before = set(photos.iterdir())
+
+    def fail(*args):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(Path, "replace", fail)
+    with pytest.raises(OSError):
+        write_xmp(photos / "e0.jpg", 4)
+    assert target.read_bytes() == b"original"
+    assert set(photos.iterdir()) == before

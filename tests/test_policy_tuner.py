@@ -349,3 +349,22 @@ def test_decide_uses_override_for_keep_min(isolated_data_dir, config):
     # With override (delta -0.25 → keep_min becomes 0.40) → KEEP.
     dec, _ = decide(0.45, [], config, scene="portrait", vertical="kids")
     assert dec is Decision.KEEP
+
+
+def test_grid_reads_policy_once_and_refreshes_next_search(monkeypatch):
+    from types import SimpleNamespace
+
+    calls = []
+
+    def load():
+        calls.append(True)
+        policy = "cull" if len(calls) == 1 else "ignore"
+        return SimpleNamespace(fusion={"decision": {"flags_policy": policy}})
+
+    monkeypatch.setattr(PixCullConfig, "load", staticmethod(load))
+    bank = [_sp("a", "good", .95, ["closed_eyes"]), _sp("b", "bad", .1)]
+    _, first, _ = pt.grid_search(bank, .65, .4)
+    assert len(calls) == 1
+    _, second, _ = pt.grid_search(bank, .65, .4)
+    assert len(calls) == 2
+    assert first["f1"] == 0 and second["f1"] == 1

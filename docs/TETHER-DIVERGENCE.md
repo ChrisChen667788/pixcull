@@ -3,8 +3,8 @@
 `tether.py` dates from P2.2.  Everything the last forty versions added to
 the finished pipeline went into the finished path and stopped there.
 
-The live path writes **15** columns.  The finished path
-writes **73**.
+The live path writes **27** columns.  The finished path
+writes **85**.
 
 v3.24 ruled on every difference.  v3.30 then carried five of the gaps and
 found out why they were gaps: `_analyze_one_file` returned a hand-written
@@ -17,9 +17,9 @@ without a disposition.
 
 | disposition | columns |
 |---|---|
-| deliberate | 43 |
-| impossible | 5 |
-| gap | 12 |
+| deliberate | 46 |
+| impossible | 14 |
+| gap | 0 |
 
 ## Carried by v3.30
 
@@ -38,7 +38,7 @@ would say "level" and "eyes open" about a photograph nobody measured.
 Neither could be verified end to end on this machine, which has no frame
 with a face in it; the wiring is tested with a synthetic row.
 
-## Still gaps
+## Carried in v3.116–119, available under the live details disclosure
 
 | column | why it would belong in a live view |
 |---|---|

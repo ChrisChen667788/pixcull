@@ -22,7 +22,8 @@ import pytest
 yaml = pytest.importorskip("yaml")
 
 ROOT = Path(__file__).resolve().parent.parent
-BROWSER_TESTS = ("tests/test_visual_smoke.py",
+BROWSER_TESTS = ("tests/test_studio_browser.py",
+                 "tests/test_visual_smoke.py",
                  "tests/test_lightbox_stability.py",
                  "tests/test_client_present.py",
                  # v3.45 — rasterizes every README image and counts the

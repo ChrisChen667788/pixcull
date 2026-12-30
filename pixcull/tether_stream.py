@@ -70,7 +70,7 @@ def cluster_recent(
         prev_t = _safe_float(prev.get("mtime") or prev.get("timestamp"))
         cur_t  = _safe_float(r.get("mtime")    or r.get("timestamp"))
         same_scene = (prev.get("scene") or "") == (r.get("scene") or "")
-        if (cur_t - prev_t) <= gap_s and same_scene:
+        if abs(cur_t - prev_t) <= gap_s and same_scene:
             current.append(r)
         else:
             clusters.append(current)
