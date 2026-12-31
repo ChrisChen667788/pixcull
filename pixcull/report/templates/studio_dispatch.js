@@ -27,7 +27,7 @@ const openDispatch = (() => {
   const board=$('dispatchCanvas'), sketch=$('dispatchSketch'), kind=$('dispatchKind');
   let draft={}, edits=[], guide=null, drag=null, impact=null, bus=null, expiryTimer=0;
   const busy=()=>desk.getAttribute('aria-busy')==='true';
-  let undoTouch=null, touchHandled=false;
+  let maskTouch=null;
   const sketches=new Map();
   const pointOf=e=>{
     const rect=board.getBoundingClientRect();
@@ -44,8 +44,7 @@ const openDispatch = (() => {
     $('dispatchUndoBox').disabled=false;
   }
   function hideGuide() {
-    undoTouch=null;
-    touchHandled=false;
+    maskTouch=null;
     drag=guide=null;
     board.width=board.height=0;
     sketch.hidden=true;
@@ -110,30 +109,40 @@ const openDispatch = (() => {
     for(const k of Object.keys(inputs))fillRegion(k);
     invalidate();paint();status('已撤销标记，请重新核对副本。');
   }
-  // After drawing on the canvas a touch release can arrive without a click.
-  // Resolve that gesture once. Preserve mouse and keyboard activation.
-  undoBox.onpointerdown=e=>{
-    touchHandled=false;
-    undoTouch=e.pointerType==='touch' && e.isPrimary && e.button===0 && !busy()
-      ? {id:e.pointerId,x:e.clientX,y:e.clientY,history:edits,count:edits.length} : null;
-  };
-  undoBox.onpointercancel=()=>{undoTouch=null;};
-  undoBox.onpointerup=e=>{
-    const down=undoTouch;
-    if(!down || down.id!==e.pointerId) return;
-    undoTouch=null;
-    touchHandled=true;
-    const bounds=undoBox.getBoundingClientRect();
-    if(edits!==down.history || edits.length!==down.count ||
-       Math.hypot(e.clientX-down.x,e.clientY-down.y)>12 ||
-       e.clientX<bounds.left || e.clientX>bounds.right ||
-       e.clientY<bounds.top || e.clientY>bounds.bottom) return;
-    undoMask();
-  };
-  undoBox.onclick=e=>{
-    if(touchHandled && e.detail>0){touchHandled=false;return;}
-    undoMask();
-  };
+  undoBox.onclick=undoMask;
+  // A canvas drag may suppress the next compatibility click. Bind a touch
+  // to its original channel and draft, and never also apply a synthetic click.
+  // Only local mask editing and preview buttons use this path.
+  function maskButton(button) {
+    const activate=button.onclick;
+    let handled=false;
+    button.onpointerdown=e=>{
+      handled=false;
+      maskTouch=e.pointerType==='touch' && e.isPrimary && e.button===0 && !busy()
+        ? {button,id:e.pointerId,x:e.clientX,y:e.clientY,history:edits,count:edits.length} : null;
+    };
+    button.onpointercancel=()=>{maskTouch=null;};
+    button.onpointerup=e=>{
+      const down=maskTouch;
+      if(!down || down.button!==button || down.id!==e.pointerId) return;
+      maskTouch=null;
+      handled=true;
+      const bounds=button.getBoundingClientRect();
+      if(busy() || button.disabled || edits!==down.history || edits.length!==down.count ||
+         Math.hypot(e.clientX-down.x,e.clientY-down.y)>12 ||
+         e.clientX<bounds.left || e.clientX>bounds.right ||
+         e.clientY<bounds.top || e.clientY>bounds.bottom) return;
+      activate();
+    };
+    button.addEventListener('touchend',e=>{
+      if(handled && e.cancelable) e.preventDefault();
+    },{passive:false});
+    button.onclick=e=>{
+      if(handled && e.detail>0){handled=false;return;}
+      activate();
+    };
+  }
+  maskButton(undoBox);
   const resizeBoard=new ResizeObserver(()=>{if(guide)paint();});
   resizeBoard.observe(board);
   board.onpointerdown=e=>{
@@ -194,6 +203,8 @@ const openDispatch = (() => {
     });
     add.setAttribute('aria-label','添加'+v+'区域');
     remove.setAttribute('aria-label','移除当前'+v+'区域');
+    maskButton(add);
+    maskButton(remove);
     tools.append(list,add,remove);
     group.append(field,tools);
     const rect=['左','上','右','下'].map((side,i)=>{
@@ -499,6 +510,8 @@ const openDispatch = (() => {
     loadRisk();
     if(!next)status('本单各渠道已核对，生成前将重新验证。');
   };
+  maskButton($('dispatchProof'));
+  maskButton($('dispatchAccept'));
   $('dispatchGenerate').onclick=()=>confirmAction('确认写入本机交付副本？不发送给客户。','Generate',{...task(),checks:proofs});
   $('dispatchImpact').onclick=()=>run(async()=>{
     cancel();clearReports();

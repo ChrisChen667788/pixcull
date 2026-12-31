@@ -2917,7 +2917,10 @@ def test_taste_five_pairs_skip_retry_and_keyboard_choice(local_page):
     assert "1 / 5" in p.inner_text("#tasteStep")
     p.click("#tasteSkip")
     p.wait_for_selector("#tasteStep:text('2 / 5')")
+    # The counter changes before both full-resolution images finish decoding.
     cards = p.locator("#tasteCards button")
+    playwright.expect(cards.first).to_be_enabled()
+    playwright.expect(cards.last).to_be_enabled()
     cards.first.focus()
     p.keyboard.press("ArrowRight")
     assert cards.last.evaluate("e=>e===document.activeElement")
@@ -15500,11 +15503,15 @@ def test_dispatch_multi_target_touch_rects_drafts_and_per_channel_switch(local_p
         assert p.is_hidden("#dispatchCanvas") and p.input_value("#risk-person") == ""
         p.select_option("#dispatchPick", "social-0")
         assert p.input_value("#risk-plate") == "cover"
-        p.get_by_label("添加人像区域").tap()
+        regions = p.get_by_label("人像区域", exact=True).locator("option")
+        add_mask = p.get_by_label("添加人像区域")
+        add_mask.tap()
+        playwright.expect(regions).to_have_count(3)
         p.tap("#dispatchProof")
         p.wait_for_selector("#dispatchStatus:has-text('四条边界')")
         assert p.is_disabled("#dispatchAccept")
         p.get_by_label("移除当前人像区域").tap()
+        playwright.expect(regions).to_have_count(2)
         p.tap("#dispatchProof")
         p.wait_for_selector("#dispatchPair img")
         assert "3 处遮挡" in p.inner_text("#dispatchStatus")
@@ -15517,6 +15524,7 @@ def test_dispatch_multi_target_touch_rects_drafts_and_per_channel_switch(local_p
             return sample(.2,.2)<18 && sample(.76,.6)<18 && sample(.25,.75)<18 && sample(.52,.52)>220;
         }""")
         p.tap("#dispatchAccept")
+        playwright.expect(p.locator("#dispatchPick")).to_have_value("client-0")
         assert p.input_value("#dispatchPick") == "client-0" and p.input_value("#risk-person") == ""
         assert "1 / 2" in p.inner_text("#dispatchCount") and p.is_disabled("#dispatchGenerate")
         p.select_option("#dispatchPick", "social-0")
