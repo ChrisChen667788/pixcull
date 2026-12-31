@@ -84,8 +84,8 @@ def test_a_second_run_replaces_pixculls_own_keywords_rather_than_stacking():
 def test_an_unrated_frame_gets_pixculls_rating():
     """Additive, not passive. With nothing to preserve the verdict is
     what the catalogue should sort by."""
-    img = _shoot('<x:xmpmeta><rdf:RDF><rdf:Description>'
-                 '</rdf:Description></rdf:RDF></x:xmpmeta>')
+    img = _shoot(EXISTING.replace("<xmp:Rating>5</xmp:Rating>", "")
+                 .replace("<xmp:Label>Purple</xmp:Label>", ""))
     write_xmp(img, 3, "Yellow", keywords=["PixCull:maybe"])
     got = read_xmp(img)
     assert got["rating"] == 3 and got["color_label"] == "Yellow"
@@ -102,8 +102,7 @@ def test_a_zero_rating_is_not_treated_as_a_judgement():
     """Lightroom writes 0 for "unrated". Preserving it would mean
     PixCull could never rate anything the photographer had merely
     opened."""
-    img = _shoot('<x:xmpmeta xmlns:xmp="http://ns.adobe.com/xap/1.0/">'
-                 '<xmp:Rating>0</xmp:Rating></x:xmpmeta>')
+    img = _shoot(EXISTING.replace("<xmp:Rating>5", "<xmp:Rating>0"))
     write_xmp(img, 5, "Green", keywords=["PixCull:keep"])
     assert read_xmp(img)["rating"] == 5
 

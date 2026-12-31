@@ -19,9 +19,9 @@ via Develop → Metadata → Save Metadata to File, minus the dozens of
 tags Lightroom adds for its own bookkeeping. Tested in LR Classic 13.x
 and Capture One 23.
 
-Existing darktable packets keep their develop history even if callers
-override the star rating. Only simple XMP rating and label fields are
-patched. All changes are committed by atomic replacement.
+Existing catalogue and darktable packets keep their develop history even
+on explicit star overrides. Ambiguous layouts are refused. Changes are
+committed by atomic replacement after checking the destination again.
 """
 
 from __future__ import annotations
@@ -74,7 +74,7 @@ def read_xmp_keywords(image_path: Path, naming: str = "lightroom") -> list[str]:
             if x.strip()]
 
 
-def _override_darktable_fields(packet: str, root, rating: int, label: str) -> str:
+def _override_xmp_fields(packet: str, root, rating: int, label: str) -> str:
     """Patch existing scalar fields only. Never reserialize third-party XML.
 
     Compare the patched tree with the expected edit before allowing a write.
@@ -94,22 +94,123 @@ def _override_darktable_fields(packet: str, root, rating: int, label: str) -> st
         if not holders and not elements:
             continue  # Missing fields are added by write_xmp.
         if len(holders) + len(elements) != 1:
-            raise ValueError(f"Ambiguous darktable {field}")
+            raise ValueError(f"Ambiguous XMP {field}")
         # Both inputs are validated above (integer or fixed colour name).
         if holders:
             holders[0].set(tag, value)
             pattern = rf"""(\sxmp:{field}\s*=\s*(["']))[^<]*?(\2)"""
         else:
             if len(elements[0]):
-                raise ValueError(f"Unsupported darktable {field}")
+                raise ValueError(f"Unsupported XMP {field}")
             elements[0].text = value
             pattern = rf"(<xmp:{field}\s*>)([^<]*)(</xmp:{field}\s*>)"
         packet, count = re.subn(pattern, lambda m: m[1] + value + m[3], packet)
         if count != 1:
-            raise ValueError(f"Unsupported darktable {field}")
+            raise ValueError(f"Unsupported XMP {field}")
     if ET.tostring(ET.fromstring(packet)) != ET.tostring(root):
-        raise ValueError("Unsupported darktable metadata layout")
+        raise ValueError("Unsupported XMP metadata layout")
     return packet
+
+
+def _merge_lightroom(packet, fresh, rating, label, preserve):
+    """Patch the supported fields only. A new packet must never replace camera edits."""
+    import xml.etree.ElementTree as ET
+
+    rdf = "{http://www.w3.org/1999/02/22-rdf-syntax-ns#}"
+    xmp = "{http://ns.adobe.com/xap/1.0/}"
+    dc = "{http://purl.org/dc/elements/1.1/}"
+    if "<!DOCTYPE" in packet:
+        raise ValueError("Unsupported XMP document type")
+    try:
+        root = ET.fromstring(packet)
+        generated = ET.fromstring(fresh).find(f"./{rdf}RDF/{rdf}Description")
+    except ET.ParseError as exc:
+        raise ValueError("Invalid catalogue sidecar") from exc
+    containers = [root] if root.tag == rdf + "RDF" else root.findall(rdf + "RDF")
+    if len(containers) != 1 or packet.count("</rdf:RDF>") != 1:
+        raise ValueError("Expected a single RDF packet")
+    container = containers[0]
+    descriptions = container.findall(rdf + "Description")
+    if not descriptions or any(d.get(rdf + "about", "") for d in descriptions):
+        raise ValueError("Unsupported XMP resource")
+
+    def existing(tag):
+        fields = [e for d in descriptions for e in d.findall(tag)]
+        attributes = [d.get(tag) for d in descriptions if tag in d.attrib]
+        if len(fields) + len(attributes) > 1:
+            raise ValueError("Ambiguous catalogue field")
+        return fields, attributes
+
+    # Explicit overrides may change ratings and labels, never the develop history.
+    fields, attrs = existing(xmp + "Rating")
+    prior = attrs[0] if attrs else (fields[0].text if fields else None)
+    if not preserve or (prior is not None and prior.strip() in ("", "0")):
+        packet = _override_xmp_fields(packet, root, rating, "" if preserve else label)
+
+    # A new Description adds only missing properties. Preserve existing captions,
+    # translations and headlines even when the export supplies generated copy.
+    additions = []
+    namespaces = {xmp: "xmp", dc: "dc", "{http://ns.adobe.com/photoshop/1.0/}": "photoshop"}
+    for node in generated:
+        ns, local = node.tag.split("}", 1)
+        name = namespaces[ns + "}"] + ":" + local
+        fields, attrs = existing(node.tag)
+        if not fields and not attrs:
+            start = fresh.index("<" + name + ">")
+            end = fresh.index("</" + name + ">", start) + len(name) + 3
+            additions.append(fresh[start:end])
+            continue
+        if node.tag != dc + "subject":
+            continue
+
+        # Only the conventional unqualified Bag is safe to replace. Refuse
+        # alternate layouts instead of flattening hierarchical or localized data.
+        if not fields or fields[0].attrib or len(fields[0]) != 1:
+            raise ValueError("Unsupported XMP keywords")
+        bag = fields[0][0]
+        if (bag.tag != rdf + "Bag" or bag.attrib or (bag.text or "").strip()
+                or any(li.tag != rdf + "li" or li.attrib or len(li)
+                       or (li.tail or "").strip() for li in bag)):
+            raise ValueError("Unsupported XMP keyword structure")
+        keywords = [li.text or "" for li in bag
+                    if preserve and not (li.text or "").strip().startswith(PIXCULL_KEYWORD_PREFIX)]
+        for li in node[0]:
+            if li.text and li.text not in keywords:
+                keywords.append(li.text)
+        bag[:] = []
+        bag.text = None
+        for word in keywords:
+            ET.SubElement(bag, rdf + "li").text = word
+        items = "".join(f"<rdf:li>{escape(k)}</rdf:li>" for k in keywords)
+        pattern = r"(<dc:subject>\s*<rdf:Bag>)(.*?)(</rdf:Bag>\s*</dc:subject>)"
+        packet, count = re.subn(pattern, lambda m: m[1] + items + m[3], packet, flags=re.S)
+        if count != 1:
+            raise ValueError("Unsupported catalogue keyword layout")
+
+    if additions:
+        wrapper = fresh[fresh.index("<rdf:Description "):fresh.index("<xmp:Rating>")]
+        block = wrapper + "".join(additions) + "</rdf:Description>"
+        container.append(ET.fromstring(block.replace(
+            "<rdf:Description ", '<rdf:Description xmlns:rdf="' + rdf[1:-1] + '" ', 1)))
+        packet = packet.replace("</rdf:RDF>", block + "</rdf:RDF>")
+    try:
+        verified = ET.fromstring(packet)
+    except ET.ParseError as exc:
+        raise ValueError("Invalid catalogue output") from exc
+    if ET.tostring(verified) != ET.tostring(root):
+        raise ValueError("Unexpected changes to catalogue metadata")
+    return packet
+
+
+def _sidecar_state(path):
+    try:
+        stat = path.lstat()
+    except FileNotFoundError:
+        return None
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("Expected a regular XMP file")
+    return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
+
 
 
 def write_xmp(image_path: Path, rating: int, color_label: str = "",
@@ -157,28 +258,16 @@ def write_xmp(image_path: Path, rating: int, color_label: str = "",
     #
     # `preserve_existing=False` restores the old behaviour for a caller
     # that genuinely wants PixCull's rating to win.
-    if preserve_existing:
-        prior = read_xmp(Path(image_path), naming)
-        prior_kw = read_xmp_keywords(Path(image_path), naming)
-        if prior.get("rating"):
-            rating = int(prior["rating"])
-        if prior.get("color_label") and (naming != "darktable" or prior["color_label"] in _VALID_LABELS):
-            color_label = str(prior["color_label"])
-        if prior_kw:
-            # PixCull's OWN keywords are replaced, not accumulated: a
-            # second run must not leave `PixCull:keep` beside
-            # `PixCull:cull` for the reader to arbitrate.
-            theirs = [k for k in prior_kw
-                      if not k.startswith(PIXCULL_KEYWORD_PREFIX)]
-            mine = list(keywords or [])
-            keywords = theirs + [k for k in mine if k not in theirs]
-
+    sidecar = sidecar_path(image_path, naming)
+    initial = _sidecar_state(sidecar)
+    # Both writers preserve occupied scalar fields in the packet itself.
+    # Read keyword text from the parsed RDF, never from a lossy regex copy.
     if color_label not in _VALID_LABELS:
         raise ValueError(
             f"color_label must be one of {sorted(_VALID_LABELS)}, "
             f"got {color_label!r}"
         )
-    rating = -1 if preserve_existing and prior.get("rating") == -1 else max(0, min(5, int(rating)))
+    rating = max(0, min(5, int(rating)))
 
     label_tag = (
         f"      <xmp:Label>{escape(color_label)}</xmp:Label>\n"
@@ -248,8 +337,12 @@ def write_xmp(image_path: Path, rating: int, color_label: str = "",
 
     import tempfile
 
-    sidecar = sidecar_path(image_path, naming)
-    if naming == "darktable" and sidecar.exists():
+    if naming == "lightroom" and initial is not None:
+        old = sidecar.read_bytes().decode("utf-8")
+        body = _merge_lightroom(old, body, rating, color_label, preserve_existing)
+        if body == old:
+            return sidecar
+    if naming == "darktable" and initial is not None:
         # Never flatten a develop history. Fill only missing fields in
         # third-party packets, leaving all other bytes untouched.
         import xml.etree.ElementTree as ET
@@ -258,7 +351,7 @@ def write_xmp(image_path: Path, rating: int, color_label: str = "",
             root = ET.fromstring(old)
         except ET.ParseError as exc:
             raise ValueError("Invalid existing darktable sidecar") from exc
-        patched = old if preserve_existing else _override_darktable_fields(
+        patched = old if preserve_existing else _override_xmp_fields(
             old, root, rating, color_label,
         )
 
@@ -286,6 +379,8 @@ def write_xmp(image_path: Path, rating: int, color_label: str = "",
             tmp.close()
             if sidecar.exists():
                 pending.chmod(sidecar.stat().st_mode & 0o777)
+            if _sidecar_state(sidecar) != initial:
+                raise ValueError("Sidecar changed during export")
             pending.replace(sidecar)
         finally:
             pending.unlink(missing_ok=True)

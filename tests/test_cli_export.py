@@ -261,7 +261,8 @@ def test_replace_failure_keeps_original(run_dir, monkeypatch):
     from pixcull.io.xmp import write_xmp
     _, photos = run_dir
     target = photos / "e0.xmp"
-    target.write_bytes(b"original")
+    write_xmp(photos / "e0.jpg", 0)
+    original = target.read_bytes()
     before = set(photos.iterdir())
 
     def fail(*args):
@@ -270,5 +271,5 @@ def test_replace_failure_keeps_original(run_dir, monkeypatch):
     monkeypatch.setattr(Path, "replace", fail)
     with pytest.raises(OSError):
         write_xmp(photos / "e0.jpg", 4)
-    assert target.read_bytes() == b"original"
+    assert target.read_bytes() == original
     assert set(photos.iterdir()) == before

@@ -26,6 +26,16 @@ def test_cycles_and_manual_splits(levels):
     assert lab.brackets(frames, levels, 3, [])[0]["unknown"] == [0]
 
 
+@pytest.mark.parametrize("shape", [(2, 1, 4), (2, 4)])
+def test_architecture_lines_match_both_opencv_layouts(monkeypatch, shape):
+    raw = np.array([[5, 10, 5, 90], [5, 10, 185, 10]], dtype=np.int32)
+    monkeypatch.setattr(cv2, "HoughLinesP", lambda *a, **kw: raw.reshape(shape))
+    lines = lab.lines(np.zeros((100, 200), np.uint8))
+    assert [r["length"] for r in lines] == [180, 80]
+    assert [r["vertical"] for r in lines] == [False, True]
+    assert lines[0]["endX"] == 0.925 and lines[1]["endY"] == 0.9
+
+
 def test_alignment_and_motion():
     raw = np.random.default_rng(1).integers(20, 225, (380, 500), np.uint8)
     shifted = cv2.warpAffine(raw, np.float32([[1, 0, 14], [0, 1, 8]]), (500, 380))

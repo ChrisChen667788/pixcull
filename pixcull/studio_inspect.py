@@ -103,7 +103,8 @@ def lines(grey):
     if detected is None:
         return []
     result = []
-    for x, y, a, b in detected[:, 0].tolist():
+    # OpenCV 4 returns (N, 1, 4), OpenCV 5 returns (N, 4).
+    for x, y, a, b in detected.reshape(-1, 4).tolist():
         dx, dy = a - x, b - y
         angle = math.degrees(math.atan2(dy, dx))
         skew = (angle + 45) % 90 - 45

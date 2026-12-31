@@ -22,6 +22,8 @@ pixcull serve --no-open
 | 竖拍与镜像 | 核对八种 EXIF 方向，按正确方向展示成品并拦截未归一的交接预览 | [方向测试](../tests/test_studio_orientation.py) |
 | 自动化 | 全部分析失败时，命令行返回非零状态。旧评分表不会充当本次成果 | [失败路径](../tests/test_dead_run_is_legible.py) |
 | 语音 | 优先使用本机已缓存的 Paraformer、语音活动检测和标点模型 | [引擎测试](../tests/test_transcribe_real_engine.py) |
+| 建筑与全景 | 支持 OpenCV 4 和 5 的两种直线检测返回格式 | [几何测试](../tests/test_studio_inspect.py) |
+| Lightroom 边车 | 保留曝光、曲线、原有标题和说明。遇到不兼容的布局或检测到同期修改时停止写入 | [回写测试](../tests/test_xmp_catalogue.py) |
 | 导出与回读 | 保留主线 darktable 历史保护，明确合成记录与校验文件编码 | [XMP](../tests/test_xmp_naming.py) · [编码](../tests/test_text_io_names_its_encoding.py) |
 
 当前路线图记录 23 项已验收、169 项待专项验收、8 项局部实现。独立摄影师盲评、实体多机位长场次、真人重叠语音与原生双工仍需专门实测。受限客户人像夹具未随项目公开。公开样片和离线合成测试只验证对应路径。
