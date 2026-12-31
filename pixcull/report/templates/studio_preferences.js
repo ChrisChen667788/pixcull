@@ -244,6 +244,7 @@ function refreshTaste() {
   $('tasteRole').value = role;
   $('styleLab').hidden=role!=='photographer';
   $('styleLab').open=false;
+  $('styleEditor').dispatchEvent(new Event('scope-reset'));
   $('styleEditor').open = false;
   $('tasteReview').open = false;
   resetReview();

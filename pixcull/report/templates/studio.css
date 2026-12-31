@@ -9936,7 +9936,9 @@ button.peopleMetric { color: var(--accent-hi); }
   #dispatchDesk #dispatchRisks .pcRow>label:first-child {flex-basis:100%}
   #dispatchDesk .dispatchTools button {padding-inline:7px}
   #dispatchDesk #dispatchCanvas {max-height:none}
-  #dispatchDesk #dispatchSketch {padding:8px}
+  #dispatchDesk #dispatchSketch {padding:8px;overflow-anchor:none}
+  #dispatchSketch button {min-height:44px;scroll-margin-block:52px}
+  #dispatchSketch .pcRow {align-items:center;gap:8px}
   #dispatchDesk footer p {max-height:22vh;overflow:auto}
 }
 #dispatchDesk :is(input:not([type=checkbox]),select) {min-width:0;max-width:100%;width:100%}

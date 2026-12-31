@@ -130,9 +130,13 @@ jobs:
     # Its own job, not folded into the hermetic one, so a red run says
     # which lane broke and so the chromium download does not sit in
     # front of every other assertion.
-    name: browser (playwright)
+    name: browser (playwright) · group ${{ matrix.group }}/4
     runs-on: ubuntu-latest
     needs: import
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
 
@@ -151,12 +155,12 @@ jobs:
                       --extra-index-url https://pypi.org/simple \
                       "torch==2.7.1" "torchvision==0.22.1"
           pip install -e ".[dev]"
-          pip install playwright
+          pip install playwright "pytest-split==0.11.0"
           python -m playwright install --with-deps chromium
 
       - name: Run browser tests
         run: |
-          pytest -q -p no:randomly \
+          pytest -q -p no:randomly --splits 4 --group ${{ matrix.group }} \
             tests/test_studio_browser.py \
             tests/test_studio_replay.py \
             tests/test_interface.py \

@@ -106,6 +106,17 @@ def test_that_job_runs_all_three_browser_files():
         f"It invokes: {sorted(args)}")
 
 
+def test_browser_groups_partition_the_same_ordered_suite():
+    job = _workflow()["jobs"]["browser"]
+    groups = job["strategy"]["matrix"]["group"]
+    assert groups == list(range(1, len(groups) + 1))
+    assert job["strategy"]["fail-fast"] is False
+    script = _run_script(job)
+    assert "pytest-split==" in script
+    assert f"--splits {len(groups)} --group " + "${{ matrix.group }}" in script
+    assert "-p no:randomly" in script
+
+
 def test_the_lane_proves_a_browser_actually_launched():
     """Tied to something the skip path cannot satisfy.
 

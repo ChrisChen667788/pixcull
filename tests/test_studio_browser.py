@@ -2967,6 +2967,8 @@ def test_style_scope_cannot_retarget_or_leave_local_rules_unforgettable(local_pa
     p.click("#tasteForget")
     # The button is also disabled while the write is pending.
     p.wait_for_function("() => !styleEditor.open && tasteForget.disabled")
+    # No stale weights or enabled writes between reopening and the delayed toggle event.
+    assert p.is_disabled("#styleSave") and p.input_value("#style-detail") == "0"
     p.click("#styleEditor summary")
     p.wait_for_selector("#styleSave:enabled")
     assert p.input_value("#style-detail") == "0" and p.is_disabled("#styleClear")
@@ -7706,6 +7708,8 @@ def test_product_compare_keeps_measurement_separate_and_invalidates(local_page):
     assert p.locator("#briefSheet").evaluate("e=>e.scrollWidth<=e.clientWidth+1")
     Image.new("RGB", (150, 170)).save(folder / "00.jpg")
     p.click("#skuSave")
+    # The progress message also contains "原片". Wait for the failed recheck.
+    p.wait_for_selector("#skuViews img", state="detached")
     p.wait_for_selector("#skuStatus:has-text('原片')")
     assert p.is_disabled("#skuSave") and p.locator("#skuViews img").count() == 0
     p.keyboard.press("Escape")
@@ -15462,7 +15466,10 @@ def test_dispatch_multi_target_touch_rects_drafts_and_per_channel_switch(local_p
         assert float(p.get_by_label("人像 左边界百分比").input_value()) == pytest.approx(
             61, abs=0.8
         )
-        p.tap("#dispatchUndoBox")
+        undo = p.locator("#dispatchUndoBox")
+        undo.evaluate("button => button.scrollIntoView({block:'center', behavior:'instant'})")
+        undo.tap()
+        p.wait_for_selector("#dispatchStatus:has-text('已撤销标记')")
         playwright.expect(p.get_by_label("人像区域", exact=True).locator("option")).to_have_count(1)
         assert p.get_by_label("人像区域", exact=True).locator("option").count() == 1
         _delivery_draw(p, (0.62, 0.51, 0.9, 0.84), cdp)
@@ -15854,6 +15861,7 @@ def test_model_route_packet_late_reply_invalid_text_and_unknown_usage(local_page
     p.wait_for_selector("#routePacket")
     p.keyboard.press("Escape")
     p.wait_for_selector("#copilot", state="hidden")
+    p.wait_for_function("() => !document.getElementById('routeJSON').textContent")
     assert not p.text_content("#routeJSON") and len(attempts) == 4
 
 def _permission_audio(p):

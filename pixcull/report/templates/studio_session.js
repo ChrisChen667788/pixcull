@@ -86,7 +86,7 @@
       paintWeight(input);
     }
     $('styleLearn').checked = false;
-    $('styleLearn').disabled = !job?.taste?.enabled;
+    $('styleLearn').disabled = !record || !job?.taste?.enabled;
     resetResults();
   }
   for (const [key, title] of Object.entries(controls)) {
@@ -189,12 +189,18 @@
     if (!named) safe(() => persist('read'));
     else listTemplates(ticket);
   }
+  // A <details> toggle is asynchronous and can be coalesced on quick reopen.
+  // Invalidate the old binding before drawing another role or selection.
+  function clearEditor() {
+    ++ticket;
+    enableReady(null);
+    text('styleStatus', '');
+  }
+  clearEditor();
+  $('styleEditor').addEventListener('scope-reset', clearEditor);
   $('styleEditor').ontoggle = () => {
     if ($('styleEditor').open) scopeChanged();
-    else {
-      ++ticket;
-      resetResults();
-    }
+    else clearEditor();
   };
   $('styleScope').onchange = scopeChanged;
   $('styleContext').oninput = () => {
@@ -218,8 +224,7 @@
     text('styleStatus', '点击对照排序，查看当前调整的效果。');
   };
   $('tasteSheet').addEventListener('close', () => {
-    ++ticket;
-    resetResults();
+    clearEditor();
     $('styleContext').value = '';
     fillTemplates([]);
     $('styleEditor').open = false;
