@@ -196,9 +196,11 @@ def test_the_default_really_does_show_verdicts(page):
 
 
 def test_no_judgement_survives(page):
+    before_compare = page.locator("#cmpPickTray").is_visible()
     page.keyboard.press("Shift+C")
     page.wait_for_timeout(1000)
     try:
+        assert page.locator("#cmpPickTray").is_visible() == before_compare
         leaks = _hits(page)
         assert leaks == [], (
             "a client can read these off the screen: "
@@ -351,3 +353,30 @@ def test_the_indicator_starts_hidden_on_a_fresh_page(page):
     assert state["mode"] is False, "the fixture started in client-present mode"
     assert state["display"] == "none", (
         f"client-present mode is off and the bar is still rendered: {state}")
+
+
+def test_narrow_review_controls_and_client_switch(page):
+    page.set_viewport_size({"width": 390, "height": 844})
+    try:
+        page.click("#showLibrary")
+        page.wait_for_selector("#libraryPanel.open")
+        assert page.evaluate("!document.getElementById('libraryPanel').inert")
+        page.keyboard.press("Escape")
+        page.wait_for_selector("#libraryPanel[inert]", state="attached")
+        assert page.evaluate("document.activeElement.id") == "showLibrary"
+        page.click("#moreReviewTools")
+        assert page.is_visible("#sortBy")
+        page.click("#moreReviewTools")
+        assert not page.is_visible("#sortBy")
+        page.click("#clientPresentBtn")
+        page.wait_for_selector("html.pc-client")
+        assert not _hits(page)
+        page.click("#clientPresentBtn")
+        page.click("#bucketsToggleBtn")
+        page.wait_for_selector("#bucketsPanel.show")
+        page.click("#bucketsCloseBtn")
+        assert page.evaluate("document.getElementById('bucketsPanel').inert")
+    finally:
+        if page.locator("html.pc-client").count():
+            page.keyboard.press("Shift+C")
+        page.set_viewport_size({"width": 1440, "height": 900})

@@ -33,6 +33,7 @@ def dispatch(handler, path):
 
 def _dispatch(handler, path):
     from pixcull import studio
+    from pixcull.studio_models import ModelError
 
     if not local(handler):
         return handler.send_error(403)
@@ -46,7 +47,7 @@ def _dispatch(handler, path):
         if (
             handler.command == "GET"
             and len(fields) == 5
-            and fields[2] in ("thumb", "large", "full", "original")
+            and fields[2] in ("thumb", "large", "full", "original", "inspection", "proof")
         ):
             body = studio.image(
                 fields[3], int(fields[4]), fields[2] if fields[2] != "thumb" else False
@@ -70,10 +71,15 @@ def _dispatch(handler, path):
         if not 0 < size <= (studio.MAX_FILE if file else 8 * 1024**2):
             raise ValueError("请求大小超出范围")
         data = handler.rfile.read(size)
-        if path == "/studio/preview":
-            payload = studio.render_preview(json.loads(data))
+        if path in ("/studio/preview", "/studio/proof"):
+            from pixcull.studio_proof import thumbnail
+
+            req = json.loads(data)
+            proof = path.endswith("proof")
+            payload = (thumbnail if proof else studio.render_preview)(req)
+            paired = not proof and "syncStamp" in req
             handler.send_response(200)
-            handler.send_header("Content-Type", "image/jpeg")
+            handler.send_header("Content-Type", "application/octet-stream" if paired else "image/jpeg")
             handler.send_header("Content-Length", str(len(payload)))
             handler.send_header("Cache-Control", "private, no-store")
             handler.end_headers()
@@ -88,6 +94,15 @@ def _dispatch(handler, path):
         return handler._send_json(200, studio._json(result))
     except ConnectionError:
         raise
+    except studio.AnalysisSourceError as exc:
+        return handler._send_json(
+            409, studio._json({"error": str(exc), "code": "analysis_source", "index": exc.index})
+        )
+    except studio.CardProjectConflictError as exc:
+        return handler._send_json(409, studio._json({"error": str(exc), "code": "card_project"}))
+    except ModelError as exc:
+        status = 409 if exc.code in ("profile_changed", "profile_busy") else 400
+        return handler._send_json(status, studio._json(exc.public()))
     except PermissionError:
         message = "没有读取权限，请检查文件夹授权"
     except (KeyError, IndexError, TypeError, AttributeError):

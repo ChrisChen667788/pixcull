@@ -40,9 +40,11 @@ SPEC = Path(SPECPATH).resolve()  # type: ignore[name-defined]
 # 2.19.0 (2030Q3 audit) — a notarized .app would have shipped with a
 # version string from a different universe.
 import tomllib
+import runpy
 with open(SPEC.parent / "pyproject.toml", "rb") as _f:
     _PIXCULL_VERSION = tomllib.load(_f)["project"]["version"]
 PROJECT = SPEC.parent              # pixcull/
+_BUILD = runpy.run_path(str(PROJECT / "pixcull" / "product_version.py"))["ProductVersion"].parse(_PIXCULL_VERSION)
 PACKAGE = PROJECT / "pixcull"
 SCRIPTS = PROJECT / "scripts"
 MODELS = PROJECT / "models"
@@ -225,8 +227,9 @@ app = BUNDLE(
     info_plist={
         "CFBundleName": "PixCull",
         "CFBundleDisplayName": "PixCull",
-        "CFBundleVersion": _PIXCULL_VERSION,
-        "CFBundleShortVersionString": ".".join(_PIXCULL_VERSION.split(".")[:2]),
+        "CFBundleVersion": _BUILD.mac_build,
+        "CFBundleShortVersionString": _BUILD.number,
+        "PixCullPackageVersion": _BUILD.raw,
         "CFBundleIdentifier": "dev.pixcull.app",
         # Apple silicon only by default — flip if targeting Intel
         "LSMinimumSystemVersion": "12.0",

@@ -15,46 +15,25 @@
       injected = true;
       const layer = document.createElement("div");
       layer.id = "rubricIntroLayer";
-      layer.style.cssText = (
-        "position:fixed;inset:0;z-index:120;display:flex;" +
-        "align-items:center;justify-content:center;" +
-        "background:rgba(0,0,0,0.75);backdrop-filter:blur(4px);" +
-        "opacity:0;transition:opacity 320ms cubic-bezier(0.2,0.8,0.2,1);"
-      );
+      layer.setAttribute("role", "dialog");
+      layer.setAttribute("aria-modal", "true");
+      layer.setAttribute("aria-labelledby", "rubricIntroTitle");
       const card = document.createElement("div");
-      card.style.cssText = (
-        "width:min(520px,92vw);background:linear-gradient(135deg,#2a2c36,#1d1f29);" +
-        "border:1px solid rgba(255,255,255,0.10);border-radius:14px;" +
-        "padding:28px;color:#fff;text-align:center;" +
-        "transform:perspective(700px) rotateY(70deg);" +
-        "transition:transform 540ms cubic-bezier(0.34,1.56,0.64,1);" +
-        "box-shadow:0 30px 70px rgba(0,0,0,0.45);"
-      );
-      card.innerHTML = (
-        "<div style='font-size:30px;margin-bottom:8px'>⌬</div>" +
-        "<h2 style='margin:0 0 6px;font-size:20px;letter-spacing:-0.01em'>每张照片 6 个轴 · 1-5★</h2>" +
-        "<div style='color:#a0a4b0;font-size:13px;line-height:1.65;margin-bottom:18px'>" +
-        "技术 · 主体 · 构图 · 光线 · 时刻 · 美感<br>" +
-        "Tab 在轴间跳 · 1-5 直接给当前轴打星 · 一张全维度评分通常 &lt; 5 秒。" +
-        "</div>" +
-        "<button id='rubricIntroDismiss' type='button' " +
-        "style='background:linear-gradient(135deg,#d5b584,#93743f);color:#161616;" +
-        "border:0;padding:9px 22px;border-radius:999px;font-weight:600;" +
-        "font-size:13px;cursor:pointer'>开始 →</button>"
-      );
+      card.innerHTML = `
+        <h2 id="rubricIntroTitle">${esc(_t("rubric.title", "给照片评分"))}</h2>
+        <p>${esc(_t("rubric.intro", "从技术、主体、构图、光线、时刻和美感六个维度记录选择理由。"))}</p>
+        <div class="rubricKeys"><kbd>Tab</kbd> ${esc(_t("rubric.next", "切换维度"))} <kbd>1 – 5</kbd> ${esc(_t("rubric.rate", "评分"))}</div>
+        <button id="rubricIntroDismiss" type="button">${esc(_t("rubric.start", "开始评分"))}</button>`;
+      if (window.PixCullUI) card.querySelector("h2").prepend(PixCullUI.icon("star"));
       layer.appendChild(card);
       document.body.appendChild(layer);
-      // Trigger the flip + fade after one frame
-      requestAnimationFrame(() => {
-        layer.style.opacity = "1";
-        card.style.transform = "perspective(700px) rotateY(0deg)";
-      });
+      const dismiss = document.getElementById("rubricIntroDismiss");
+      dismiss.focus({preventScroll:true});
       function _dismiss() {
         _markSeen();
         document.removeEventListener("keydown", _onKey, true);
-        layer.style.opacity = "0";
-        card.style.transform = "perspective(700px) rotateY(-70deg)";
-        setTimeout(() => layer.remove(), 360);
+        layer.remove();
+        am.querySelector(".axis-row [tabindex], .axis-row input, #annOverall")?.focus({preventScroll:true});
       }
       // Persistent CAPTURE-phase key handling. The old `{ once:true }`
       // Escape listener was consumed by the FIRST keypress of ANY key —
@@ -72,7 +51,7 @@
           _dismiss();
           return;
         }
-        if (ev.key === "Tab") return;       // keep the dismiss button reachable
+        if (ev.key === "Tab") { ev.preventDefault(); dismiss.focus(); }
         ev.stopPropagation();               // veil up → no shortcuts behind it
       }
       document.getElementById("rubricIntroDismiss")

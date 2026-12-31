@@ -73,7 +73,9 @@ Open **独立核对成品** from the home screen. Supply the two lists, add file
 
 ### Development preview
 
-**4.0.0.dev1 · local build only.** These screens show experimental features under development after v3.170.0. The public download still uses a text assistant with local rules.
+**4.0.0.dev1 · source preview.** [Try it in a separate environment](docs/CONTINUOUS-DEVELOPMENT.md) · [Roadmap and acceptance status](docs/ROADMAP-200.md)
+
+Review a portrait in its intended orientation, spot a camera transfer that stopped mid-file and catch a failed batch before delivery. The [stable download](https://github.com/ChrisChen667788/pixcull/releases/tag/v3.170.0) still uses a text assistant with local rules. Field trials with multiple cameras, independent blind reviews and native duplex voice tests remain open.
 
 **What if the name is right but the photo is wrong?** In this example we renamed the other bus photo to `Cover.jpg`. Studio puts the original, the client’s choice and the proposed cover side by side for a human decision.
 
@@ -135,6 +137,11 @@ https://github.com/user-attachments/assets/69eddc6b-24d3-406a-ace5-2ed3a5b44e67
 </details>
 
 ## What's new
+
+**v3.175 development build** — Check originals, the client list and finished
+images side by side. Review uncertain matches before handoff. Export new
+copies with local adjustments, a watermark or a 16-bit TIFF recipe.
+[Studio guide, measurements and limits](docs/STUDIO-v3.175.md) · [个人模型配置与检测](docs/STUDIO-MODELS.md)
 
 **v3.170** — Compare two to four photographs, combine flags and quality
 warnings, and save adjustments as new files. Before handoff, check the
@@ -1127,7 +1134,9 @@ from scratch.
 
 ### 开发预览 · 4.0.0.dev1
 
-以下是本地开发版实机截图。公开下载仍为 **v3.170.0**。
+**工作台源码预览**修正竖拍回读、未传完的 JPEG 和整批分析失败提示。可使用本机已缓存的语音模型。独立盲评、多机位长场次及原生双工仍待实测。**正式下载仍为 v3.170.0**。
+
+[安装与历史版本说明](docs/CONTINUOUS-DEVELOPMENT.md) · [200 项路线图](docs/ROADMAP-200.md)
 
 **如果文件名正确，画面却放错了呢？** 我们把另一张公路照片的副本命名为 `Cover.jpg`。开发版把原片、客户清单和候选成品放到一起。客户选的是远山，封面却是弯道，界面保留「需人工比对」。
 

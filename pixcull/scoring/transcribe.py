@@ -415,6 +415,26 @@ _PARAFORMER_MODEL_KEY: bool | None = None
 _FUNASR_MIN_SPK_EMBEDDINGS = 20
 
 
+def _cached_asr(alias: str) -> str:
+    """Use complete local FunASR models without querying the Hub for revisions."""
+    import os
+
+    repos = {
+        "paraformer-zh": "speech_seaco_paraformer_large_asr_nat-zh-cn-16k-common-vocab8404-pytorch",
+        "fsmn-vad": "speech_fsmn_vad_zh-cn-16k-common-pytorch",
+        "ct-punc": "punc_ct-transformer_cn-en-common-vocab471067-large",
+        "cam++": "speech_campplus_sv_zh-cn_16k-common",
+    }
+    root = Path(os.environ.get("MODELSCOPE_CACHE", Path.home() / ".cache" / "modelscope"))
+    weights = "campplus_cn_common.bin" if alias == "cam++" else "model.pt"
+    for base in (root / "hub", root):
+        folder = base / "models" / "iic" / repos[alias]
+        if all((folder / part).is_file() and (folder / part).stat().st_size
+               for part in ("configuration.json", "config.yaml", weights)):
+            return str(folder.resolve())
+    return alias
+
+
 def _paraformer_model(speakers: bool = False):
     """Build the model once per process.
 
@@ -433,15 +453,16 @@ def _paraformer_model(speakers: bool = False):
     if _PARAFORMER_MODEL is None or _PARAFORMER_MODEL_KEY != speakers:
         from funasr import AutoModel
 
-        kw = dict(model="paraformer-zh", vad_model="fsmn-vad",
-                  punc_model="ct-punc", disable_update=True)
+        kw = dict(model=_cached_asr("paraformer-zh"), vad_model=_cached_asr("fsmn-vad"),
+                  punc_model=_cached_asr("ct-punc"), disable_update=True,
+                  trust_remote_code=False, ncpu=2)
         if speakers:
             # cam++ is small (~35 MB) next to the 1.6 GB it joins, but it
             # changes the graph, so the cached model has to be rebuilt
             # rather than reused. One slot, swapped: holding both
             # configurations resident would cost 3.2 GB to save a load
             # nobody makes twice in a session.
-            kw["spk_model"] = "cam++"
+            kw["spk_model"] = _cached_asr("cam++")
         _PARAFORMER_MODEL = AutoModel(**kw)
         _PARAFORMER_MODEL_KEY = speakers
     return _PARAFORMER_MODEL

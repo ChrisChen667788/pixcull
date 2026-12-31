@@ -1,7 +1,7 @@
   (function _populateRunTag() {
     const n = rows.length;
     const shortId = (run_id || "").slice(0, 12);
-    const text = `${n} 张 · ${shortId}`;
+    const text = `${n} · ${shortId}`;
     const newEl = document.getElementById("runPill");
     if (newEl) {
       newEl.textContent = text;
@@ -13,5 +13,5 @@
       legacy.textContent = text;
       legacy.style.display = "inline-flex";
     }
-    document.title = `PixCull · ${n} 张 · ${shortId}`;
+    document.title = `PixCull · ${text}`;
   })();

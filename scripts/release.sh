@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# PixCull · V13.0 release pipeline (Apple Developer ID signed + notarized)
+# PixCull · macOS release pipeline (Apple Developer ID signed + notarized)
 #
 # Prerequisites
 # -------------
@@ -36,10 +36,14 @@ cd "$(dirname "$0")/.."
 
 DEV_ID_NAME="${DEV_ID_NAME:-Developer ID Application: REPLACE_WITH_YOUR_NAME (TEAMID12345)}"
 NOTARY_PROFILE="${NOTARY_PROFILE:-pixcull-notary}"
-RELEASE_VERSION="${RELEASE_VERSION:-$(date +%Y.%m.%d)}"
+PYTHON_BIN="${PYTHON_BIN:-python3}"
+SOURCE_VERSION="$("$PYTHON_BIN" scripts/product_version.py --stable)"
+RELEASE_VERSION="${RELEASE_VERSION:-$SOURCE_VERSION}"
+"$PYTHON_BIN" scripts/product_version.py --tag "v$RELEASE_VERSION" >/dev/null
+MAC_BUILD="$("$PYTHON_BIN" scripts/product_version.py --field mac-build)"
 
 echo "============================================================"
-echo "  PixCull V13 release · v${RELEASE_VERSION}"
+echo "  PixCull release · v${RELEASE_VERSION}"
 echo "============================================================"
 
 # --- 1. Clean build ------------------------------------------------
@@ -100,7 +104,7 @@ if command -v sign_update &>/dev/null; then
       ]]></description>
       <enclosure
         url="https://pixcull.dev/releases/${DMG_NAME}"
-        sparkle:version="${RELEASE_VERSION}"
+        sparkle:version="${MAC_BUILD}"
         sparkle:shortVersionString="${RELEASE_VERSION}"
         sparkle:edSignature="${SIG}"
         length="${SIZE}"

@@ -379,6 +379,10 @@ def _scan(path: Path) -> list[tuple[int, str, str]]:
             in_block_comment = True
         defined = {d.lower() for d in _DEFINITION.findall(l)}
         for m in HEX_RE.finditer(l):
+            # A hex-shaped id in a selector (including :has(#facade))
+            # precedes the block. Keep scanning declarations on the same line.
+            if re.match(r"[^;{}]*\{", l[m.end():]):
+                continue
             hexval = m.group(0)
             if hexval.lower() in _sanctioned():
                 continue

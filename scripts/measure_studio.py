@@ -104,7 +104,7 @@ def run(path):
                 first = []
                 for i in range(5):
                     with patch.object(studio, "_base", lambda i=i: base / f"fresh-{i}"):
-                        studio._thumb.cache_clear()
+                        # This fresh project directory has its own empty thumbnail cache.
                         page = fresh()
                         start(page, 1000)
                         wait(

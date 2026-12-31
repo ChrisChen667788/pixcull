@@ -55,6 +55,8 @@ def capture(page, out, screens):
     assert "精选 9 " in page.inner_text("#counts")
     shot("grid")
     page.click("#detailView")
+    page.evaluate("document.getElementById('big').decode()")
+    assert page.evaluate("document.getElementById('big').naturalWidth > 0")
     shot("detail")
     page.click("#back")
     page.wait_for_selector("#resume")

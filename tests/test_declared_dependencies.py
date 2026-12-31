@@ -32,6 +32,8 @@ PACKAGE = ROOT / "pixcull"
 
 #: Distribution -> the top-level modules it provides, where the names differ.
 MODULES = {
+    "pyobjc-core": {"objc"},
+    "pyobjc-framework-cocoa": {"Foundation"},
     "pillow": {"PIL"},
     "opencv-python": {"cv2"},
     "pyyaml": {"yaml"},

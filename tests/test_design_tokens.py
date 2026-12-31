@@ -308,6 +308,13 @@ def test_lint_returns_empty_for_missing_file(tmp_path):
     assert lint._scan(tmp_path / "missing.html") == []
 
 
+def test_hex_like_selectors_do_not_hide_real_paint(tmp_path):
+    lint = _load("lint_design_tokens.py")
+    p = tmp_path / "studio.css"
+    p.write_text("#facade { color: #facade; } :has(#abc) { background:#abcdef }")
+    assert [h for _, h, _ in lint._scan(p)] == ["#facade", "#abcdef"]
+
+
 def test_lint_handles_pure_css_file(tmp_path):
     """No <style> tag means the whole file is CSS context."""
     lint = _load("lint_design_tokens.py")

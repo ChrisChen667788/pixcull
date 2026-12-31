@@ -1,6 +1,5 @@
 import io
 from pathlib import Path
-from typing import Optional
 
 import rawpy
 from PIL import Image, ImageOps
@@ -8,7 +7,9 @@ from PIL import Image, ImageOps
 from pixcull.io.formats import ALL_EXTS, RAW_EXTS
 
 
-def load_image(path: Path, max_side: int = 2048) -> Optional[Image.Image]:
+def load_image(
+    path: Path, max_side: int = 2048, *, raise_io: bool = False
+) -> Image.Image | None:
     """Load image; for RAW, prefer embedded JPEG thumbnail (20-40x faster than full decode).
 
     V16.1: every code path now goes through ``ImageOps.exif_transpose``
@@ -31,11 +32,13 @@ def load_image(path: Path, max_side: int = 2048) -> Optional[Image.Image]:
             with rawpy.imread(str(path)) as raw:
                 try:
                     thumb = raw.extract_thumb()
+                    preview_origin = "embedded"
                     if thumb.format == rawpy.ThumbFormat.JPEG:
                         img = Image.open(io.BytesIO(thumb.data))
                     else:
                         img = Image.fromarray(thumb.data)
                 except rawpy.LibRawNoThumbnailError:
+                    preview_origin = "developed"
                     img = Image.fromarray(
                         raw.postprocess(use_camera_wb=True, half_size=True)
                     )
@@ -45,8 +48,14 @@ def load_image(path: Path, max_side: int = 2048) -> Optional[Image.Image]:
         img = img.convert("RGB")
         if max(img.size) > max_side:
             img.thumbnail((max_side, max_side), Image.LANCZOS)
+        if ext in RAW_EXTS:
+            img.info["pixcull_preview"] = preview_origin
         return img
-    except Exception:
+    except Exception as exc:
+        # Studio can resume after an OS-level read failure. Pillow also uses
+        # OSError without an errno for malformed pixels, which remain unreadable.
+        if raise_io and isinstance(exc, OSError) and exc.errno is not None:
+            raise
         return None
 
 
@@ -105,8 +114,8 @@ def _apply_develop_settings(img: Image.Image, settings: dict) -> Image.Image:
     """
     if not settings:
         return img
-    from PIL import ImageEnhance
     import numpy as np
+    from PIL import ImageEnhance
 
     # Exposure: multiplicative in linear-light space. PIL doesn't
     # de-gamma for us; we apply the multiplier in sRGB which is
@@ -157,7 +166,7 @@ def load_image_for_display(path: Path,
                               max_side: int = 4800,
                               *,
                               apply_xmp_develop: bool = True,
-                              ) -> Optional[Image.Image]:
+                              ) -> Image.Image | None:
     """V26 — quality-preserving loader.
 
     Differences from ``load_image``:
@@ -196,7 +205,7 @@ def load_image_for_display(path: Path,
                     develop_settings = {}
 
             with rawpy.imread(str(path)) as raw:
-                img: Optional[Image.Image] = None
+                img: Image.Image | None = None
                 # When Lr develop settings are present, skip the
                 # embedded-preview shortcut and decode from bayer so
                 # we can apply the settings on a clean image. Without

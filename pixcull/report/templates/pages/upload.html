@@ -637,7 +637,7 @@
        title, value-prop subtitle, and a 3-column "why this
        tool exists" feature strip.  Designed to read as a real
        product instead of a tool that needs context. -->
-  <a href="#" class="hero-brand" aria-label="PixCull">
+  <a href="/studio" class="hero-brand" aria-label="PixCull">
     <!-- v0.9-P0-3 — same "spotlight on one in a crowd" mark as
          the results-page workspace bar.  Persistent identity
          across surfaces. -->
@@ -663,14 +663,9 @@
   </a>
 
   <a href="/studio" id="openStudio" style="color:var(--accent);display:inline-block;padding:12px">PixCull Studio · Local</a>
-  <h1 class="hero-title">看得懂照片的 AI 分拣</h1>
+  <h1 class="hero-title">导入照片</h1>
   <div class="hero-subtitle">
-    6 轴 rubric · 风格感知 · Lr / C1 双向 round-trip<br>
-    <span style="opacity:0.75">在你的电脑上一键评估上千张照片,自动给出
-    <span class="pill k">● keep</span> ·
-    <span class="pill m">● maybe</span> ·
-    <span class="pill c">● cull</span>
-    建议。评分由 MiniMax M3 完成,本机实测的清晰度 / 曝光 / 闭眼等指标会作为证据一并送入;不希望照片出网时,用 --vlm-mode off 走全本地。</span>
+    默认将照片和本机检测结果发送至 MiniMax M3 评分。<br>仅在本机处理时，请使用 <code>--vlm-mode off</code>
   </div>
 
   <div class="hero-features">
@@ -684,7 +679,7 @@
           <path d="m9 12 2 2 4-4"/>
         </svg>
       </div>
-      <div class="hero-feature-title">你决定跑在哪</div>
+      <div class="hero-feature-title">处理方式</div>
       <div class="hero-feature-text">默认云端判图 · 一个开关切回全本地</div>
     </div>
     <div class="hero-feature">
@@ -698,7 +693,7 @@
           <circle cx="12" cy="12" r="2"/>
         </svg>
       </div>
-      <div class="hero-feature-title">6 轴 rubric</div>
+      <div class="hero-feature-title">六维评分</div>
       <div class="hero-feature-text">技术 · 主体 · 构图 · 光线 · 瞬间 · 美学</div>
     </div>
     <div class="hero-feature">
@@ -720,12 +715,12 @@
 
   <div class="card">
     <div class="tabs">
-      <span class="tab active" data-tab="upload">上传模式 (复制到 /tmp)</span>
-      <span class="tab" data-tab="scan">扫描本地文件夹 (零拷贝,推荐)</span>
+      <button type="button" aria-pressed="true" class="tab active" data-tab="upload">上传照片（临时副本）</button>
+      <button type="button" aria-pressed="false" class="tab" data-tab="scan">扫描文件夹（原位置）</button>
     </div>
 
     <div class="tab-pane" data-pane="upload">
-    <div class="drop-zone" id="dropZone">
+    <div class="drop-zone" id="dropZone" role="button" tabindex="0" aria-labelledby="dropMain" aria-describedby="dropHint">
       <div class="big" id="dropIcon">⇪</div>
       <div id="dropMain">拖拽照片到这里,或<u>点击选择</u></div>
       <div class="hint" id="dropHint">支持 JPG / PNG / RAW (CR3/CR2/NEF/ARW/DNG)</div>
@@ -1288,6 +1283,12 @@
     hint.innerHTML = `${pickedFiles.length} 张 · 共 ${fmtBytes(total)}${warn}`;
   }
 
+  dropZone.addEventListener("keydown", event => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      if (!event.repeat) fileInput.click();
+    }
+  });
   dropZone.addEventListener("click", () => fileInput.click());
   fileInput.addEventListener("change", e => {
     pickedFiles = pickedFiles.concat(Array.from(e.target.files));
@@ -1342,8 +1343,9 @@
   // ---------------------- Tab switching --------------------------------
   document.querySelectorAll(".tab").forEach(t => {
     t.addEventListener("click", () => {
-      document.querySelectorAll(".tab").forEach(x => x.classList.remove("active"));
+      document.querySelectorAll(".tab").forEach(x => { x.classList.remove("active"); x.setAttribute("aria-pressed","false"); });
       t.classList.add("active");
+      t.setAttribute("aria-pressed","true");
       const which = t.dataset.tab;
       document.querySelectorAll(".tab-pane").forEach(p => {
         p.style.display = p.dataset.pane === which ? "" : "none";

@@ -23,6 +23,8 @@ yaml = pytest.importorskip("yaml")
 
 ROOT = Path(__file__).resolve().parent.parent
 BROWSER_TESTS = ("tests/test_studio_browser.py",
+                 "tests/test_interface.py",
+                 "tests/test_studio_replay.py",
                  "tests/test_visual_smoke.py",
                  "tests/test_lightbox_stability.py",
                  "tests/test_client_present.py",

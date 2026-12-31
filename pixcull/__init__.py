@@ -2,13 +2,9 @@
 
 import sys
 
-# v2.19 — single-source the version from package metadata (pyproject);
-# the literal is only the fallback for running from a raw source tree.
-try:
-    from importlib.metadata import version as _pkg_version
-    __version__ = _pkg_version("pixcull")
-except Exception:
-    __version__ = "3.170.0"
+# CI checks this against pyproject.toml and the built wheel. A different
+# installed distribution must never supply the version of the loaded code.
+__version__ = "4.0.0.dev1"
 
 #: The band pyproject.toml pins. Kept next to the check that reads it so
 #: the two cannot say different things — until v3.64 this guard was still
@@ -16,6 +12,39 @@ except Exception:
 #: to 2.x, which is advice that breaks a working install.
 _NUMPY_MIN = (2, 0)
 _NUMPY_MAX_EXCLUSIVE = (2, 5)
+
+
+def _numpy_version() -> str:
+    """Avoid loading the native array runtime for startup-only commands."""
+    if "numpy" not in sys.modules:
+        from importlib import metadata, util
+        from pathlib import Path
+
+        try:
+            spec = util.find_spec("numpy")
+            if spec is None:
+                return ""
+            if spec.origin:
+                source = Path(spec.origin).resolve()
+                # A flat module, editable checkout or multiple distributions
+                # can shadow the installed wheel. Use metadata only when the
+                # sole distribution at this import location owns that path.
+                matches = list(
+                    metadata.distributions(name="numpy", path=[str(source.parent.parent)])
+                )
+                if len(matches) == 1:
+                    dist = matches[0]
+                    if Path(dist.locate_file("numpy/__init__.py")).resolve() == source:
+                        version = dist.version
+                        if version:
+                            return version
+        except (ImportError, OSError, ValueError, TypeError, RuntimeError):
+            pass
+    try:
+        import numpy
+    except ImportError:
+        return ""
+    return getattr(numpy, "__version__", "")
 
 
 def _check_numpy_compatibility() -> None:
@@ -35,18 +64,15 @@ def _check_numpy_compatibility() -> None:
     video with it. We don't fail hard — plenty of pipelines never touch
     faces, audio or the rescorer — but we say so, loudly, once.
     """
-    try:
-        import numpy
-    except ImportError:
-        return  # numpy missing is a different problem; let downstream report
-    ver = getattr(numpy, "__version__", "")
+    ver = _numpy_version()
     try:
         parts = tuple(int(x) for x in ver.split(".")[:2])
     except (ValueError, IndexError):
         return
     if len(parts) < 2 or _NUMPY_MIN <= parts < _NUMPY_MAX_EXCLUSIVE:
         return
-    want = ">=%d.%d,<%d.%d" % (_NUMPY_MIN + _NUMPY_MAX_EXCLUSIVE)
+    low, high = _NUMPY_MIN, _NUMPY_MAX_EXCLUSIVE
+    want = f">={low[0]}.{low[1]},<{high[0]}.{high[1]}"
     print(
         "\n"
         "⚠ PixCull: numpy " + ver + " is outside the supported range.\n"

@@ -18,6 +18,7 @@ a test would make future labelling passes break CI.
 
 from __future__ import annotations
 
+import csv
 import subprocess
 import sys
 from pathlib import Path
@@ -29,6 +30,31 @@ SCRIPTS_DIR = REPO_ROOT / "scripts"
 TRAINING_CSV = REPO_ROOT / "training.csv"
 SCORES_CSV = REPO_ROOT / "tests/fixtures/_eval_output/scores.csv"
 GT_CSV = REPO_ROOT / "tests/fixtures/ground_truth.csv"
+# The sampler needs a pool of candidates, not the private original shoot.
+CANDIDATES = SCORES_CSV if SCORES_CSV.exists() else REPO_ROOT / "samples/output/scores.csv"
+
+
+@pytest.fixture
+def baseline_csv(tmp_path):
+    """Run current score-only rules if the original full detector report is private.
+
+    This is a CLI plumbing test. Never use this fallback for historical metrics.
+    No manual labels are read by the rule.
+    """
+    if SCORES_CSV.exists():
+        return SCORES_CSV
+    from pixcull.config import PixCullConfig
+    from pixcull.scoring.decision import decide
+
+    config = PixCullConfig.load()
+    output = tmp_path / "score-only.csv"
+    with TRAINING_CSV.open(encoding="utf-8") as source, output.open("w", newline="", encoding="utf-8") as f:
+        writer = csv.writer(f)
+        writer.writerow(["filename", "decision"])
+        for row in csv.DictReader(source):
+            verdict, _ = decide(float(row["score_final"]), [], config, scene=row["scene"])
+            writer.writerow([row["filename"], verdict.value])
+    return output
 
 
 def _run(script: str, *args: str, timeout: int = 120) -> subprocess.CompletedProcess:
@@ -48,18 +74,18 @@ def _run(script: str, *args: str, timeout: int = 120) -> subprocess.CompletedPro
 
 @pytest.mark.skipif(not TRAINING_CSV.exists(),
                     reason="training.csv absent — run export_training_set.py first")
-def test_train_rescorer_gbm_smoke(tmp_path):
+def test_train_rescorer_gbm_smoke(tmp_path, baseline_csv):
     """Default GBM head runs, emits expected report sections, saves joblib."""
     out = tmp_path / "rescorer.joblib"
     r = _run("train_rescorer.py", str(TRAINING_CSV), str(out),
-             "--model", "gbm", "--cv", "5", "--seed", "42")
+             "--model", "gbm", "--cv", "5", "--seed", "42", "--runs-csv", str(baseline_csv))
     assert r.returncode == 0, f"stderr: {r.stderr}"
     assert "V1.1 RESCORER" in r.stdout
     assert "Accuracy:" in r.stdout
     assert "keep recall:" in r.stdout
     assert "maybe recall:" in r.stdout
     assert "Per-scene accuracy" in r.stdout
-    assert "Rule baseline" in r.stdout  # we have a fixture scores.csv
+    assert "Rule baseline" in r.stdout  # checked against the supplied rule decisions
     assert out.exists()
     assert out.stat().st_size > 10_000, "joblib artifact suspiciously small"
 
@@ -120,7 +146,7 @@ def test_pick_next_to_label_report_and_csv(tmp_path):
     """Stratified sampling prints shortfall table + optional --out-csv writes."""
     out_csv = tmp_path / "next_to_label.csv"
     r = _run("pick_next_to_label.py",
-             str(SCORES_CSV), str(GT_CSV),
+             str(CANDIDATES), str(GT_CSV),
              "--n", "40", "--out-csv", str(out_csv))
     assert r.returncode == 0, f"stderr: {r.stderr}"
     assert "Total shortfall across cells:" in r.stdout
@@ -138,7 +164,7 @@ def test_pick_next_to_label_report_and_csv(tmp_path):
 
 def test_pick_next_to_label_without_out_csv():
     """No --out-csv flag: still emits the report, exit 0."""
-    r = _run("pick_next_to_label.py", str(SCORES_CSV), str(GT_CSV), "--n", "5")
+    r = _run("pick_next_to_label.py", str(CANDIDATES), str(GT_CSV), "--n", "5")
     assert r.returncode == 0, f"stderr: {r.stderr}"
     assert "Total shortfall" in r.stdout
 

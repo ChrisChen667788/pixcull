@@ -1,6 +1,16 @@
-# Icon system (v0.13.16)
+# PixCull interface icons
 
-PixCull uses a single SVG sprite for all UI icons, embedded once in
+The shared web icon source is `pixcull/report/templates/interface.js`.
+Use `PixCullUI.icon(key)` for a decorative SVG node and put the
+accessible name on the containing control. The list is available in
+`PixCullUI.keys`. Size, focus, colour and optical alignment live in
+`interface.css`. Keep new artwork within a 24-unit viewBox, including
+the 1.8-unit rounded stroke. Check both backgrounds and keyboard focus.
+See [the interface review](../docs/STUDIO-INTERFACE.md).
+
+## Classic review sprite (v0.13.16)
+
+The older review controls reference an SVG sprite embedded in
 `pixcull/report/templates/results.html` and referenced via:
 
 ```html

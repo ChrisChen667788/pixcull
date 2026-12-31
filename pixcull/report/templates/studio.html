@@ -1,24 +1,30 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>PixCull Studio · 选片工作台</title>
+<title>PixCull Studio · __STUDIO_BUILD__</title>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'">
 <style>/*__DESIGN_TOKENS_CSS__*/
 /*__studio.css__*/</style>
 <script>try{document.documentElement.dataset.theme=localStorage.getItem('pixcull_theme')||'dark'}catch{}</script>
-</head><body>
+</head><body data-surface="studio">
 <header id="top">
 <button id="back" class="brand" aria-label="PixCull 主页"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14"/><path d="M3 11H19L26 26M7 5L14 19H30M18 2L9 15L16 30M29 10L22 21H4"/></svg>PixCull</button>
 <span id="project">STUDIO</span>
 <nav id="views" hidden><button id="gridView">图库</button><button id="detailView">精修预览</button></nav>
 <div class="grow"></div>
-<button id="askPhoto" title="本机自然语言助手">✦ 助手</button><button id="cmd" title="工作台命令 ⌘ / Ctrl K">命令 <kbd>⌘ K</kbd></button>
-<button id="theme" aria-label="切换明暗主题" title="切换明暗主题">◐</button>
+<button id="modelHub" aria-label="个人模型" title="个人模型"><span>个人模型</span></button><button id="askPhoto" aria-label="选片助手" title="选片助手"><span>助手</span></button><button id="cmd" title="工作台命令 ⌘ / Ctrl K">命令 <kbd>⌘ K</kbd></button>
+<button id="theme" aria-label="切换明暗主题" title="切换明暗主题"></button>
 <a id="classic" href="/?classic=1">经典版</a>
 </header>
 <main id="home">
-<aside id="homeRail"><b>工作空间</b><button id="startWork">我的项目</button><button id="openCopilot">✦ 选片助手</button><button id="openDelivery">成品核对</button><a href="/tether">联机拍摄</a></aside><section id="intro"><div class="eyebrow">PHOTOGRAPHY WORKSPACE</div>
-<h1>帮你看完这一组，<br>留住自己的眼光。</h1>
-<p>在本机选片，原片始终保留。</p><button id="verifyDelivery">独立核对成品 ↗</button>
+<aside id="homeRail" aria-label="工作空间">
+<b>工作空间</b><button id="startWork" aria-current="page">我的项目</button>
+<a href="/library" id="libraryLink">照片库</a><a href="/history" id="pastLink">历史分析</a>
+<b>工具</b><a href="/tether" id="tetherLink">联机拍摄</a><button id="openCopilot">选片助手</button><button id="openDelivery">成品核对</button>
+<span class="grow"></span><a href="/privacy" id="privacyLink">隐私设置</a></aside>
+<section id="intro">
+<div class="eyebrow">PIXCULL　/　STUDIO <span id="studioBuild" data-version="__STUDIO_VERSION__">__STUDIO_BUILD__</span></div>
+<h1>新建选片项目</h1>
+<p id="workflowHelp">按画质和题材筛选，随时调整自己的选择。</p>
 <nav id="modes" aria-label="工作流">
 <button data-mode="personal" aria-pressed="true">个人选片</button>
 <button data-mode="commission">委托选片</button>
@@ -29,42 +35,137 @@
 <p id="dropNote">JPEG · PNG · HEIC · TIFF · RAW</p>
 <div class="stack"><button class="primary" id="choose">选择照片</button><button id="openFolder">打开本机目录</button></div>
 <input id="files" type="file" accept=".jpg,.jpeg,.heic,.tif,.tiff,.png,.cr2,.cr3,.nef,.arw,.raf,.orf,.dng,.rw2" multiple hidden>
-<small id="privacy">拖入会保存本机副本，打开目录只读取原片。不会上传云端或进行身份匹配。</small></section>
-<div class="full row"><h2>最近项目</h2><span class="grow"></span><button id="resume" hidden>继续上次</button><a href="/tether">联机拍摄 ↗</a><a href="/runs">历史分析 ↗</a></div>
+<small id="privacy">拖入或选择照片会保存本机副本。打开目录仅读取原片。</small></section>
+<div class="full row" id="recentsHead"><h2>最近项目</h2><span id="projectTotal"></span><span class="grow"></span><button id="resume" hidden>继续上次</button><button id="verifyDelivery">独立核对成品</button><a href="/tether" id="tetherSmall">联机拍摄</a><a href="/history" id="pastSmall">历史分析</a></div>
 <section id="recent" class="full"></section>
+<div class="full"><button type="button" id="archiveHome">从本机归档还原</button></div>
 </main>
 <main id="work" hidden>
-<div id="toolbar" class="row"><button class="primary pick">挑图设置</button><button id="undo">撤销</button><button id="rescan">续扫目录</button>
+<div id="toolbar" class="row"><div class="row" id="toolScroll"><button class="pick" id="configure">挑图设置</button><button id="undo" title="撤销上一步 ⌘ / Ctrl Z">撤销</button><button id="rescan">续扫目录</button>
 <select id="filter" aria-label="筛选"><option value="all">全部照片</option><option value="selected">精选</option><option value="issues">有风险</option><option value="manual">人工判决</option><option value="unknown">有未测项</option></select>
-<button id="multi">组合筛选</button><button id="sets">分组</button><button id="pickPair">比片</button><button id="applyTag">标记</button><span id="counts" aria-live="polite"></span><span class="grow"></span>
-<button id="panelToggle">检查器</button><button id="download">保存报告</button></div>
+<button id="multi">组合筛选</button><button id="sets">分组</button><button id="pickPair">比片</button><button id="applyTag">标记</button><button id="openBrief">拍摄清单</button><button id="fieldOpen">现场核查</button><span class="grow"></span><span id="counts" aria-live="polite"></span>
+<button id="download">保存报告</button><button id="compactCommands" aria-label="工作台命令">命令</button></div><button id="panelToggle">检查器</button></div>
 <section id="canvas">
+<div id="fieldDock" aria-label="现场静默条" role="region" hidden>
+<button type="button" id="fieldJump" title="打开现场核查"><span id="fieldState"></span><span id="fieldLead"></span></button>
+<button type="button" id="fieldPicks" hidden aria-label="查看候选照片"></button>
+<button type="button" id="fieldLater" hidden>延后 5 分钟</button>
+<button type="button" id="fieldMute" hidden>静音</button>
+<button type="button" id="fieldHide" aria-label="收起现场静默条">收起</button>
+</div>
 <div id="viewport" tabindex="0" role="listbox" aria-multiselectable="true" aria-label="照片图库"><div id="space"></div></div>
-<div id="detail" hidden><div id="stage"><img id="big" alt="所选照片"><div id="boxes"></div></div><aside id="presets"><h3>预设</h3><div id="styles"></div><p>显示预览后可继续微调。应用配方保存到本项目，输出会创建新副本。</p></aside><div id="strip"></div></div>
+<div id="detail" hidden><div id="stage"><img id="big" alt="所选照片"><div id="boxes"></div></div><div id="editBar"><span id="frameName"></span><span class="grow"></span><span id="recipeState"></span><kbd>M</kbd><span>按住看原图</span><button id="presetToggle" type="button" aria-controls="presets" aria-expanded="true">预设</button></div><aside id="presets" aria-labelledby="presetsTitle"><div class="row split"><h3 id="presetsTitle">风格预设</h3><button id="hidePresets" type="button" aria-label="收起预设面板" title="收起预设面板"></button></div><div id="styles"></div><p>选择预设后可继续微调。应用配方会保存到当前项目。</p></aside><div id="strip"></div></div>
 <div id="exif" hidden><strong id="meta"></strong><canvas width="206" height="64" aria-label="明度直方图"></canvas></div>
 <div id="empty" hidden>当前条件下没有照片 <button id="clear">显示全部</button></div>
 </section>
+<div id="panelShade" aria-hidden="true"></div>
 <aside id="inspector">
-<section class="block" id="develop" hidden><div class="row split"><h3>精修 · 本机配方</h3><button id="restoreEdit">复原</button></div>
-<div id="sliders"></div>
+<div id="panelHeader"><b>检查器</b><button id="closePanel" aria-label="收起检查器">×</button></div>
+<section class="block" id="develop" hidden><div id="mobilePresets"><button type="button" id="quickStyles" aria-expanded="false" aria-controls="presets">风格预设</button></div><div class="row split"><h3>精修 · 本机配方</h3><button id="restoreEdit">复原</button></div>
+<details id="curvePanel"><summary>16 位亮度曲线 · RGB</summary>
+<small>在 5 个固定输入位置控制 RGB 各通道。读数为原尺寸 sRGB 调整结果，其他目标色域、缩放和水印须在成品中复核。</small>
+<canvas width="420" height="216" id="curveView" aria-label="16 位 RGB 输入输出曲线"></canvas>
+<div id="curveKnots"></div><div class="pcRow"><button id="curveClear">恢复直线</button><button id="curveRead">检查通道裁切</button></div>
+<small id="curveNote" role="status"></small></details>
+<details id="brush"><summary>局部调整 · <span id="maskCount">0</span> 个蒙版</summary>
+<p>在画面内拖出椭圆。旋转或改裁切时保留绘制位置，画面外选区暂时隐藏。批量同步保留各图自己的蒙版。</p>
+<label>区域<select id="maskRegion"><option value="general">通用</option><option value="skin">皮肤</option><option value="hair">发丝</option><option value="background">背景边缘</option></select></label>
+<label>组合方式<select id="maskOp"><option value="new">新建图层</option><option value="add">增加到上一层</option><option value="subtract">从上一层减去</option><option value="intersect">与上一层相交</option></select></label>
+<select id="maskTool" aria-label="局部工具"><option value="">退出绘制</option><option value="skin">保留纹理磨皮</option><option value="spot">小范围瑕疵柔化</option><option value="protect">保护痣与雀斑</option><option value="dodge">提亮或压暗</option><option value="detail">眼部细节</option><option value="warm">局部冷暖</option></select>
+<label>强度 <input id="power" type="range" min="-100" max="100" value="55"></label><label>羽化 <input id="feather" type="range" min="1" max="100" value="45"></label>
+<div class="pcRow"><button id="maskCenter" disabled aria-describedby="maskKeys">在中心添加</button><button id="maskUndo">撤销上一笔</button></div>
+<small id="maskKeys">选好工具后可直接添加。焦点在添加按钮时，方向键移动上一笔，按住 Shift 加快。</small>
+<small>保护区只隔离磨皮与瑕疵柔化。请放大核对眼镜、发丝和皮肤细节。关闭图层会保留选区与强度。</small>
+<div id="maskLayers" aria-label="局部调整图层"></div>
+<details id="maskVersions"><summary>蒙版与配方版本</summary>
+<small>保存整套草稿，恢复节点后可另存分支。本次会话最多保留最近 8 张照片，每张 16 个节点。</small>
+<button id="maskFork">记录当前版本</button>
+<label>历史节点<select id="maskNode"></select></label>
+<button id="maskRevert" disabled>恢复为草稿</button>
+<small id="maskHint" role="status"></small></details>
+<button id="layerOpen" aria-haspopup="dialog" disabled>分层对比 · 100%</button></details><div id="sliders"></div>
 <div class="row split"><label>裁切 <select id="aspect"></select></label><button id="turn">旋转</button><button id="flip">镜像</button></div>
 <div class="bundle"><button id="before">查看原图</button><button id="saveEdit" class="primary">应用配方</button><button id="syncEdit">同步到选中</button><button id="exportEdit">输出副本</button></div>
 <p id="editStatus" role="status"></p></section>
-<div class="block"><div class="row"><b>AI 挑图</b><span class="grow"></span><span id="phase"></span><button id="closePanel" aria-label="收起检查器">×</button></div>
-<progress id="progress" hidden></progress><p id="status" role="status"></p>
+<div class="block" id="analysis"><div class="row"><b>AI 挑图</b><span class="grow"></span><span id="phase"></span></div>
+<progress id="progress" aria-label="挑图检测进度" hidden></progress><p id="status" role="status"></p>
+<section id="sourceCheck" aria-labelledby="sourceTitle" hidden>
+<strong id="sourceTitle">等待原片</strong>
+<bdi id="sourceName" dir="auto"></bdi>
+<small id="sourceFeedback" role="status"></small>
+<button type="button" class="wide" id="retrySource" aria-describedby="sourceName sourceFeedback">重新核对原片</button>
+</section>
+<button id="pauseResources" class="wide" aria-haspopup="dialog" hidden>查看当前资源与暂停条件</button>
 <button class="primary pick wide" id="mainPick">开始挑图</button></div>
-<div class="block"><h3>挑图分组</h3><div id="groups"></div></div>
-<div class="block"><h3>当前照片</h3><strong id="name"></strong><p id="evidence"></p><div id="faces"></div>
+<div class="block" id="groupSection"><h3>挑图分组</h3><div id="groups"></div></div>
+<div class="block" id="currentPhoto"><h3>当前照片</h3><strong id="name"></strong><p id="evidence"></p><div id="faces"></div><button type="button" id="peopleOpen" class="wide">合影逐人核查</button>
 <div class="row" id="verdict"><button data-v="keep">保留 1</button><button data-v="maybe">待定 2</button><button data-v="cull">淘汰 3</button></div>
-<button id="teach" class="wide">校准检测 · 人工标注</button><button id="unlock" class="wide">取消人工判决</button><button id="metadata" class="wide">照片信息 · H</button></div>
+<button id="teach" class="wide">校准检测 · 人工标注</button><button id="unlock" class="wide">取消人工判决</button><button id="tasteHub" class="wide">选片偏好</button><button id="sceneOpen" class="wide">题材检查</button><button id="journeyOpen" class="wide">旅行合集</button><button id="nightOpen" class="wide">星野序列</button><button id="exchangeOpen" class="wide">离线交接</button><button id="metadata" class="wide">照片信息 · H</button></div>
 <div class="block" id="handoff" hidden><h3>交付复核</h3><details><summary>查看本机复核目录</summary><p id="location"></p></details><button id="auditNow">检查本次选片</button></div>
 </aside>
-<nav id="tools"><button class="pick">挑图</button><button id="focus">单张</button><button id="info">信息</button><button id="pair">并排</button><button id="actions">命令</button></nav>
-<footer id="foot"><div id="position"></div><span class="grow"></span><span id="hint">J / K 切换　1 / 2 / 3 判决　Z 放大</span><label>密度 <input type="range" min="1" max="5" value="3" id="density"></label></footer>
+<nav id="tools" aria-label="照片工具"><button class="pick" id="pickRail">挑图</button><button id="focus">单张</button><button id="info">信息</button><button id="pair">并排</button><button id="actions">命令</button></nav>
+<footer id="foot"><div id="position"></div><span class="grow"></span><span id="saveFeedback" role="status" aria-atomic="true"></span><span id="hint"><kbd>J</kbd><kbd>K</kbd> 切换　<kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 标记　<kbd>Z</kbd> 放大</span><button id="saveIssue" aria-haspopup="dialog" aria-controls="saveIssueDialog" hidden>查看原因</button><label>密度 <input type="range" min="1" max="5" value="3" id="density"></label></footer>
 </main>
+<dialog id="saveIssueDialog" aria-labelledby="saveIssueTitle" aria-describedby="saveIssueAdvice">
+<h2 id="saveIssueTitle">判片未保存</h2>
+<p id="saveIssueSource"></p>
+<p id="saveIssueAdvice">这张原片已离线或发生变化，无法更新复核表。请接回原目录，核对后重新判片。照片已替换时，请另建项目。</p>
+<h3 id="saveIssueCount"></h3>
+<ol id="saveIssueList"></ol>
+<div class="row end"><button class="primary" data-close autofocus>返回图库</button></div>
+</dialog>
 <dialog id="folder"><form id="local"><h2 id="folderTitle">本机目录</h2>
 <p id="folderHelp"></p><input id="path" required class="wide" placeholder="/Volumes/… 或 ~/Pictures" aria-label="绝对路径">
 <label id="newProject" class="row"><input id="fresh" type="checkbox">另建项目，保留原项目记录</label>
+<section id="cardCheck" aria-label="导入前核查">
+<div class="row"><button type="button" id="cardRun">预检存储卡</button><button type="button" id="cardPause" hidden>暂停</button><button type="button" id="cardClear" hidden>清除预检</button></div>
+<small id="cardNote" role="status"></small>
+<div id="cardOrigin" hidden></div>
+<details id="cardResume"><summary>跨重启继续预检</summary>
+<small>暂停后可手动保存。进度只在当前用户的本机配置中保留文件摘要和校验信息，不保存照片、文件名或路径。24 小时内可恢复，成功核完自动移除。</small>
+<div class="row"><button type="button" id="cardSave" disabled>保存本次进度</button><button type="button" id="cardRestore">恢复此目录</button><button type="button" id="cardForget">删除本地进度</button></div>
+<small id="cardStorage" role="status"></small></details>
+<details id="cardCompare" hidden>
+<summary>对照第二个来源</summary>
+<small>当前目录为 A。请连接另一张卡或选择副本目录 B，按内容和份数只读比对。打开项目只使用 A。</small>
+<label for="cardOtherPath">来源 B</label>
+<input id="cardOtherPath" class="wide" autocomplete="off" placeholder="/Volumes/… 或 ~/Pictures">
+<div class="row"><button type="button" id="cardCompareRun">开始对照</button><button type="button" id="cardCompareClear" hidden>清除对照</button></div>
+<small id="cardCompareNote" role="status"></small>
+<div id="cardCompareRows"></div>
+</details>
+<div id="cardReport"></div>
+<details id="ingestDesk" class="pcPanel" hidden>
+<summary>入库副本 · 主存与备份</summary>
+<small>只复制预检通过的照片与同名 XMP、AAE、DOP 和 PP3。目录与原文件名保持不变。预演不会写入文件，打开项目仍使用原目录。</small>
+<fieldset id="ingestParams">
+<div class="pcRow"><label>卡号<input autocomplete="off" id="ingestRoll" maxlength="28" placeholder="如 A01"></label>
+<label>机位<input autocomplete="off" id="ingestCamera" maxlength="28" placeholder="如 Cam1"></label></div>
+<label>主存目录<input id="ingestMain" placeholder="已有目录的完整路径" autocomplete="off" spellcheck="false"></label>
+<label>备份目录 · 可选<input id="ingestBackup" placeholder="建议选择另一块磁盘" autocomplete="off" spellcheck="false"></label>
+</fieldset>
+<div class="pcRow"><button type="button" id="ingestPlan">预演入库</button><button type="button" id="ingestRefresh" hidden>检查卷状态</button>
+<button type="button" id="ingestPause" hidden>复制完此文件后暂停</button></div>
+<small id="ingestStatus" role="status"></small>
+<small id="ingestOrigin" hidden></small>
+<details id="ingestEvents" hidden>
+<summary id="ingestLabel">核对拍摄组</summary>
+<small>按同一目录和主文件名归组。伴随文件标明对应的照片，保留原有目录层级。复制中断后可按文件续传。</small>
+<small id="ingestRange" role="status" tabindex="-1"></small>
+<div id="ingestMembers"></div>
+<div class="pcRow"><button type="button" id="ingestPrev">上一页</button>
+<button type="button" id="ingestNext">下一页</button></div>
+</details>
+<div id="ingestTargets"></div>
+<details id="copyQueue" hidden>
+<summary>跨卡任务列</summary>
+<p>按顺序逐项确认，暂缓和置顶在下一份文件前生效。回读通过后继续下一项。已排队的其他卡若尚未连接，可以先暂缓。不会自动复制。</p>
+<small>本机只记住批次代号、目标代号、顺序和暂停状态。重启后需重新预演并回读。</small>
+<div class="pcRow"><button type="button" id="queueRefresh">刷新任务列</button><button type="button" id="queueAdd">加入当前目标</button></div>
+<small id="queueStatus" role="status"></small><div id="queueRows"></div></details>
+<small>重新连接后再次预检，输入相同卡号、机位和目标即可按文件续做。回读通过只代表检查当时的副本状态，拔盘前请再核对。</small>
+</details>
+</section>
 <div class="row end"><button id="browse" type="button">浏览目录</button><span class="grow"></span><button type="button" data-close>取消</button><button class="primary">打开</button></div><div id="paths"></div></form></dialog>
 <dialog id="ask"><h2>要帮你挑一组吗？</h2><p id="batch"></p><div class="row end"><button id="later">稍后</button><button id="now" class="primary">去挑图</button></div></dialog>
 <dialog id="settings"><form id="prefs">
@@ -82,20 +183,1670 @@
 <small>标记仅保存到本项目。闭眼和模糊按人检查，曝光按预览图检查。未测不计达标。</small></div>
 <footer id="settingsFoot"><button type="button" id="reset">重置</button><span id="estimate" role="status"></span><span class="grow"></span><button type="button" data-close>取消</button><button id="apply" class="primary">开始挑图</button></footer>
 </form></dialog>
-<dialog id="compare"><div class="row split"><h2>同步比片</h2><button id="pairZoom">同步 1:1</button><button id="prevSet">上一组 K</button><button id="nextSet">下一组 J</button><button data-close>关闭</button></div><div id="peers"></div><div class="bundle"><button data-choice="both">都留</button><button data-choice="neither">都不留</button><button data-choice="different">用途不同</button><small>选优只保留优先项的正向记录，其他照片不改判。</small></div></dialog>
+<dialog id="compare"><div class="row split"><h2>同步比片</h2><button id="pairAsk">助手</button><button id="pairZoom">同步 1:1</button><button id="prevSet">上一组 K</button><button id="nextSet">下一组 J</button><button data-close>关闭</button></div><div id="peers"></div><div class="bundle"><button data-choice="both">都留</button><button data-choice="neither">都不留</button><button data-choice="different">用途不同</button><small>选优只保留优先项的正向记录，其他照片不改判。</small></div></dialog>
 <dialog id="confirmRun"><h2>重新挑图的变化</h2><div id="runChanges"></div><div class="row end"><button data-close>返回修改</button><button class="primary" id="acceptRun">确认重跑</button></div></dialog>
-<dialog id="filters"><h2>组合筛选</h2><div id="criteria" class="bundle"></div><div class="row end"><select id="logic"><option value="or">满足任一项</option><option value="and">同时满足</option></select><button id="filterReset">清除</button><button data-close>取消</button><button id="filterRun" class="primary">筛选</button></div></dialog>
-<dialog id="tagDialog"><h2>项目标记</h2><div id="tags" class="bundle"></div><small>只更新选中照片的项目标记，原始标签不变。</small><button data-close>关闭</button></dialog>
-<dialog id="cluster"><h2>连拍与相似组</h2><p>按文件内容、相机序列与拍摄时间、画面结构分别查找。候选不会自动淘汰。</p><div class="bundle"><select id="sensitivity"><option value="1">严格</option><option value="2" selected>标准</option><option value="3">宽松</option></select><button id="scanSet" class="primary">查找分组</button><button id="splitSet">移出选中照片</button><button data-close>关闭</button></div><div id="setList"></div></dialog>
-<dialog id="calibration"><h2>质量标注</h2><p>每场拍摄使用同一个编号。闭眼和模糊请先在检查器点选一张脸。需要正例和反例各 10 条以上、至少 3 场可独立验证的拍摄。</p><div class="bundle"><input id="shoot" placeholder="拍摄场次编号"><select id="signal"></select></div><div class="bundle"><button data-truth="yes">确认风险</button><button data-truth="no">确认正常</button><button data-truth="clear">删除本项标注</button></div><div id="evidenceTable"></div><div class="bundle"><button id="fitRules">应用通过验证的阈值</button><button id="resetRules">恢复默认</button><button data-close>关闭</button></div></dialog>
-<dialog id="copilot"><div class="row split"><b>✦ 本机选片助手</b><button data-close>关闭</button></div><div id="promptArea"><h2>今天想怎样选片？</h2><textarea id="promptText" aria-label="自然语言指令" placeholder="例如，找出闭眼或过曝的照片"></textarea><div class="bundle" id="examples"></div><small>离线指令 · 支持中英日常用表达。修改须确认，原片不外传。</small><p id="answer" role="status"></p><div class="row end"><button id="interpret">预览操作</button><button class="primary" id="execute" disabled>确认执行</button></div></div></dialog>
-<dialog id="renderOut"><h2>输出已保存配方</h2><p>按选区在本机新建目录，8 位 sRGB，不携带原片的 EXIF 信息。请先应用要输出的调整。</p><select id="format"><option>JPEG</option><option>PNG</option><option>TIFF</option></select><select id="side"><option value="2048">最长边 2048</option><option value="4096">最长边 4096</option><option value="65535">原始尺寸</option></select><p id="destination"></p><div class="row end"><button data-close>关闭</button><button class="primary" id="writeOut">输出副本</button></div></dialog>
-<dialog id="finished"><form id="deliveryForm"><div class="row split"><h2>独立成品核对</h2><button data-close type="button">关闭</button></div><p>按相对文件名逐行核对。新版本请提交完整名单，同名项目的旧版本不可覆盖新版。</p>
-<div class="row"><input required id="deliveryName" placeholder="项目名称"><input type="number" min="1" value="1" id="releaseNumber" required aria-label="清单版号"></div><input required class="wide" id="deliveryPath" placeholder="精修成品目录的绝对路径">
-<div id="lists"></div><div class="row end"><button type="button" disabled id="saveCheck">保存报告</button><button type="submit" class="primary">核对文件</button></div></form><p id="checkSummary" role="status"></p><div id="matches"></div></dialog>
-<dialog id="commands"><h2>工作台命令</h2><input id="command" class="wide" aria-label="搜索工作台命令" placeholder="查找命令或快捷键"><div id="cmdList"></div><button data-close>关闭</button></dialog>
+<dialog id="filters"><div class="row split"><h2>组合筛选</h2><span id="filterPreview" role="status"></span></div><div id="criteria" class="bundle"></div><div class="row end"><select aria-label="条件组合方式" id="logic"><option value="or">满足任一项</option><option value="and">同时满足</option></select><button id="filterReset">清除</button><button data-close>取消</button><button id="filterRun" class="primary">筛选</button></div></dialog>
+<dialog id="tagDialog"><div class="row split"><h2>项目标记</h2><small id="tagScope"></small></div><div id="tags" class="bundle"></div><small>只更新选中照片的项目标记，原始标签不变。</small><button data-close>关闭</button></dialog>
+<dialog id="cluster"><h2>连拍与相似组</h2><p>按文件内容、相机序列与拍摄时间、画面结构分别查找。候选不会自动淘汰。</p><div class="bundle"><select id="sensitivity" aria-label="相似度要求"><option value="1">严格</option><option value="2" selected>标准</option><option value="3">宽松</option></select><button id="scanSet" class="primary">查找分组</button><button id="splitSet">移出选中照片</button><button data-close>关闭</button></div><div id="setList"></div></dialog>
+<dialog id="calibration"><h2>质量标注</h2><p>每场拍摄使用同一个编号。闭眼和模糊请先在检查器点选一张脸。需要正例和反例各 10 条以上、至少 3 场可独立验证的拍摄。</p><div class="calibrationFields"><label>拍摄场次编号<input id="shoot" placeholder="同一场拍摄共用一个编号"></label><div><label for="signal">检测项目</label><select id="signal"></select></div></div><div class="bundle"><button data-truth="yes">确认风险</button><button data-truth="no">确认正常</button><button data-truth="clear">删除本项标注</button></div><details><summary>批量标注与验证报告</summary><p>模板中 risk 为 true 表示风险、false 表示正常、null 忽略。shoot 填场次，person 从 0 起。导出的文件含相对文件名，请妥善保存。</p><div class="bundle"><button id="truthExport">导出标注模板</button><input id="truthImport" aria-label="导入标注" type="file" accept=".json"><button id="truthScore">保存留出验证报告</button></div></details><div id="evidenceTable"></div><div class="bundle"><button id="fitRules">应用通过验证的阈值</button><button id="resetRules">恢复默认</button><button data-close>关闭</button></div></dialog>
+<dialog id="layerSheet" class="pcSheet" aria-labelledby="layerTitle">
+<div class="row split"><h2 id="layerTitle">精修分层对比</h2><button data-close>关闭</button></div>
+<div id="layerControls">
+<label>调整层<select id="layerGroup"></select></label>
+<label>定位<select id="layerPoint"></select></label>
+</div>
+<div id="layerFigures" hidden>
+<div><div id="layerNav" tabindex="0" role="group" aria-label="点击定位，方向键移动取景框"><img id="layerOverview" alt="调整后全图"><i></i></div>
+<small>点选全图或用方向键移动取景框，按住 Shift 加快。</small></div>
+<div><div id="layerLoupe"><img id="layerPatch" alt="100% 局部"></div>
+<div id="layerCompare" role="group" aria-label="同时切换全图与局部">
+<button id="layerBefore" aria-pressed="false">关闭此层</button>
+<button id="layerAfter" aria-pressed="true">当前效果</button></div></div>
+</div>
+<p role="status" id="layerNote"></p>
+<small>100% 按图像像素显示，比较当前草稿。切换只影响预览，返回后可逐笔调节或关闭。</small>
+<button id="layerRetry" hidden>重新读取</button>
+</dialog>
+<dialog id="journeyDesk" class="pcSheet" aria-labelledby="journeyTitle">
+<header class="pcRow"><h2 id="journeyTitle">旅行合集</h2><span class="grow"></span><button data-close>关闭</button></header>
+<p id="journeySelection"></p>
+<section class="pcPanel">
+<div class="pcRow" id="journeyControls">
+<label>拍摄日基准<select id="journeyZone"><option value="">各相机本地时间</option></select></label>
+<label>预期档位（EV）<select id="journeyLevels"></select></label>
+<label>最大间隔（秒）<input type="number" id="journeyGap" required min="1" max="600" step="1" value="6"></label>
+</div>
+<small>凌晨 4 点前归前一日。指定 UTC 偏移时，缺少机内时区的帧留待手动确认。跨时区或曝光不全的帧分开列出。</small>
+<div class="pcRow"><button id="journeyRead" class="primary">允许本次读取地点与时间</button>
+<button id="journeyStop" hidden>停止读取</button></div>
+<progress id="journeyProgress" aria-label="照片读取进度" hidden></progress>
+<p id="journeyStatus" role="status">只在本机解析，清单不含坐标和文件名。请勿在地点别名中填写敏感信息。</p>
+</section>
+<section id="journeyResults" hidden>
+<div class="pcRow"><button id="journeyBack">上一页</button><strong id="journeyRange" tabindex="-1"></strong><button id="journeyForward">下一页</button></div>
+<div id="journeyEditor"></div></section>
+</dialog>
+<dialog id="journeyPreview" class="pcSheet" aria-label="曝光组成员">
+<header class="pcRow"><strong id="journeyMember"></strong><span class="grow"></span><button data-close>返回合集</button></header>
+<img alt="组内照片预览" id="journeyImage"><p role="status" id="journeyIssue"></p>
+<div class="pcRow"><button id="journeyPrev">上一帧</button><button id="journeyNext">下一帧</button><button id="journeyPick">设为封面</button></div>
+</dialog>
+<dialog id="nightSheet" class="pcSheet" aria-labelledby="nightTitle">
+<div class="row split"><h2 id="nightTitle">星野序列</h2><button data-close>关闭</button></div>
+<div class="pcRow"><label>拍摄任务<select id="nightMode"><option value="point">点星</option><option value="trail">星轨</option></select></label>
+<label>起拍间隔（秒）<input id="nightInterval" type="number" min="0.1" max="86400" step="any" value="30"></label>
+<label>曝光空档上限（秒）<input id="nightIdle" type="number" min="0" max="86400" step="any" placeholder="可选"></label>
+<label class="pcCheck"><input id="nightVariable" type="checkbox">非固定间隔</label>
+<button id="nightRun">重新核对</button></div>
+<p role="status" id="nightState"></p>
+<div id="nightBody" hidden>
+<div id="nightLayout">
+<div id="nightImage"><div id="nightFrame"><img id="nightPhoto" alt="定位预览"><i></i><i></i></div>
+<div class="pcRow"><button id="nightPrev">上一帧</button><button id="nightNext">下一帧</button></div></div>
+<div id="nightFacts">
+<label>当前帧<select id="nightSelect"></select></label>
+<p id="nightMeta"></p>
+<div class="pcRow"><label>类型<select id="nightRole"><option value="unknown">待定</option><option value="light">亮场</option><option value="dark">暗场</option></select></label>
+<label>跟踪器<select id="nightTracker"><option value="unknown">未知</option><option value="on">开启</option><option value="off">关闭</option></select></label></div>
+<label>传感器温度（°C）<input id="nightTemp" type="number" min="-100" max="100" step="any" placeholder="未知时留空"></label>
+<small>仅填写已知读数。机身、ISO、曝光和焦距需相同，温差不超过 2 °C 才列为候选。</small>
+<details id="nightLog"><summary>从温度日志批量填入</summary>
+<label>文件名和温度（°C）<textarea id="nightReadings" rows="3" maxlength="270000" spellcheck="false" aria-describedby="nightLogHint" placeholder="A/0001.CR3&#9;-2.5"></textarea></label>
+<small id="nightLogHint">从表格复制两列，无需表头。文件名包含相对目录，两列用制表符分隔。只填传感器实测值，留空保留原值。</small>
+<div class="pcRow"><button id="nightCheckLog">预览读数</button><button id="nightUseLog" disabled>填入草稿</button></div>
+<p id="nightLogStatus" role="status"></p><ul id="nightChanges"></ul>
+</details>
+<p id="nightMatch"></p>
+<details id="nightReasons" hidden><summary id="nightReasonTitle">暗场对照</summary>
+<small>点击帧号查看对应暗场。跟踪器仅用于对照，不作为温度或曝光的替代条件。</small>
+<div id="nightReasonsList"></div></details><p id="nightTiming" role="status"></p><button id="nightIssue">定位断帧或待核项</button>
+</div></div>
+<details id="nightDetail"><summary>100% 放大镜 · 星点、前景与四角</summary>
+<div class="pcRow"><label>对照帧<select id="nightBase"></select></label>
+<label>定位目标<select id="nightTarget"><option value="0">星点</option><option value="1">前景</option></select></label>
+<button id="nightInspect">读取细节</button></div>
+<small>点选图像定位。聚焦画面后用方向键微调，Shift 加快。仅测量像素，不推算星体角速度。前景位移可能来自构图变化。</small>
+<p id="nightMessage" role="status"></p><div id="nightPatches"></div>
+<details id="nightTrack">
+<summary>固定亮点与移动轨迹</summary>
+<small>以星点位置为中心，逐张核对「对照帧」到「当前帧」之间的选区。请先标出至少 3 张亮场，可含同机位暗场，共 3 至 12 帧。类型、温度改动后请点「重新核对」。</small>
+<div class="pcRow"><button id="nightTrace">读取连续帧</button><button id="nightClearTrace" hidden>清除轨迹</button></div>
+<p id="nightVerdict" role="status"></p>
+<div id="nightTiles"></div>
+</details>
+</details>
+<small>按图库顺序核对同一机身的原始时间。固定间隔超过设定值的 1.5 倍时提示疑似断帧。非固定间隔只核对前帧曝光结束到本帧起拍的空档，不估缺帧数。只保存帧类型、温度和跟踪器。暗场将从项目选片、输出和交接中排除，不改原片。保存后可在图库撤销。</small>
+</div>
+<div class="pcActions"><button id="nightSave" class="primary" disabled>保存帧设置</button><button id="nightDiscard" disabled>放弃修改</button></div>
+</dialog>
+<dialog id="sceneSheet" class="pcSheet" aria-labelledby="sceneTitle">
+<div class="row split"><h2 id="sceneTitle">题材检查</h2><button data-close>关闭</button></div>
+<div class="pcRow"><label>观察方式<select id="sceneMode"><option value="focus">微距 · 局部清晰</option><option value="exposure">风光 · 曝光与变化</option><option value="sample">人像 · 定点取样</option><option value="margin">商品 · 白底与边距</option><option value="lines">建筑 · 基准线</option></select></label>
+<label>参考帧<select id="sceneReference"></select></label>
+<label>观察半径<select id="sceneRadius"><option value="0.04">4%</option><option value="0.08" selected>8%</option><option value="0.16">16%</option></select></label>
+<button class="primary" id="sceneRun">分析选区</button></div>
+<small>按图库顺序读取 1–24 张原片预览，长边不超过 960 像素。未套用调色。仅用于复核，不代表传感器读数或成品质量。</small>
+<p id="sceneStatus" role="status"></p>
+<div id="sceneBody" hidden>
+<div id="sceneColumns">
+<div><div id="sceneViewport"><canvas id="sceneCanvas" tabindex="0" aria-label="观察区。点击取样，方向键移动，回车重新测量"></canvas></div>
+<div class="pcRow"><button id="scenePrev" aria-label="上一帧">上一帧</button><button id="sceneNext" aria-label="下一帧">下一帧</button><button id="sceneZoom">放大局部</button><button id="scenePin">设为参考</button></div></div>
+<div id="sceneReview"><strong id="sceneName"></strong><p id="sceneQuality"></p>
+<div id="landscapeControls" hidden>
+<label>天空与地景分界 · 从顶部量起<select id="sceneHorizon"><option value="10">10%</option><option value="20">20%</option><option value="33">33%</option><option value="50" selected>50%</option><option value="67">67%</option><option value="80">80%</option><option value="90">90%</option></select></label>
+<div class="pcRow"><label class="pcCheck"><input type="checkbox" id="sceneDelta" checked>显示差异</label>
+<strong id="sceneTiming"></strong><label>本帧运动<select id="sceneMotion"><option value="">未注明</option><option value="leaves">枝叶</option><option value="water">水面</option><option value="people">人物</option><option value="clouds">云层</option><option value="still">静止对照</option><option value="long">刻意慢门</option></select></label></div>
+</div>
+<div id="sceneRegions" hidden>
+<label>对齐区域<select id="regionIndex"></select></label>
+<div id="regionCompare"><figure><canvas id="regionBase"></canvas><figcaption>参考帧</figcaption></figure><figure><canvas id="regionNow"></canvas><figcaption>当前帧</figcaption></figure></div>
+<label>区域说明<select id="regionType"></select></label><button id="regionUndo">撤销区域说明</button>
+<small id="regionHint" role="status"></small>
+<label class="pcCheck"><input type="checkbox" id="regionSend" disabled>将这处变化区交给外修</label></div>
+<details id="motionDesk" class="pcPanel" hidden>
+<summary>外修范围与回片 · <span id="motionCount">0 处</span></summary>
+<small>按参考帧坐标保存。先标注变化区，再下载检查记录。回片需与参考帧构图一致，仅在本机预览。</small>
+<div id="motionList"></div>
+<label>恢复检查记录<input type="file" id="motionRestore" accept="application/json,.json"></label>
+<label>选择回片<input type="file" id="motionImage" accept="image/jpeg,image/png,image/webp" disabled></label>
+<canvas id="motionProof" width="0" height="0" hidden aria-label="回片与原外修范围"></canvas>
+<p id="motionRegionStatus" role="status"></p></details>
+<div id="sceneStats"></div>
+<section id="facade" hidden>
+<strong>立面与构图保护</strong>
+<small>在原图上按左上、右上、右下、左下顺序放置四点。斜面、鱼眼或刻意倾斜可跳过。</small>
+<div id="facadeGuides"></div>
+<label class="pcCheck"><input id="facadeRays" type="checkbox" checked>显示消失方向辅助线</label>
+<div class="pcRow"><label>保护对象<select id="facadeSubject"><option value="facade">立面</option><option value="furniture">家具</option><option value="sign">招牌</option><option value="window">窗框</option><option value="other">其他</option></select></label>
+<small id="facadeCount"></small></div>
+<div class="pcRow"><button id="facadeDraw">标记立面</button><button id="facadeBox" disabled>圈出保护区</button><button id="facadeUndo" disabled>撤销一点</button></div>
+<div class="pcRow"><button id="facadeRun" class="primary" disabled>预览修正</button><label>保留原构图<select id="facadeReason"><option value="manual">手动判断</option><option value="slope">斜面</option><option value="fisheye">鱼眼</option><option value="intent">刻意倾斜</option></select></label>
+<button id="facadeSkip">跳过本帧</button><button id="facadeRestore" hidden>撤销跳过</button></div>
+<p id="facadeNote" role="status"></p>
+<div id="facadeResult" hidden><img id="facadeImage" alt="四角透视修正后的构图及保护区">
+<small id="facadeLoss"></small><small id="facadeResidual"></small><small id="facadeGuard"></small></div>
+<div id="facadeZones" aria-label="逐区核对"></div>
+</section></div>
+</div>
+<div id="sceneStrip" aria-label="序列与观察区清晰度"></div>
+<section id="focusReview" hidden aria-labelledby="focusTitle">
+<div class="row split"><strong id="focusTitle">焦点序列</strong><small id="focusQuality"></small></div>
+<div id="focusGroups" aria-label="按拍摄顺序分段"></div>
+<div class="pcRow" id="focusToolbar">
+  <strong id="focusAnchor"></strong>
+  <button id="focusRaw" aria-pressed="false">查看原坐标</button>
+  <button id="focusSaveArea">加入补拍卡</button>
+</div>
+<small id="focusMatch"></small>
+<div id="focusTrace" role="group" aria-label="当前段局部清晰曲线，左右键逐帧查看"></div>
+<p id="focusSummary" role="status"></p>
+<div id="focusRisks"></div>
+<details class="pcPanel" id="focusMotion">
+  <summary id="focusMotionTitle">局部变化与静止对照</summary>
+  <small>按整帧对齐后的相同位置并排查看，不跟随局部位移。风吹、主体移动和焦平面变化请逐帧确认。</small>
+  <div id="focusSuspects" class="pcRow"></div>
+  <div class="pcRow">
+    <button id="focusStill">设为静止对照</button>
+    <button id="focusCompare">并排查看</button>
+    <button id="focusRepeated">标记重复层</button>
+  </div>
+  <p id="focusPairState" role="status"></p>
+  <div id="focusLocalPair"></div>
+</details>
+<section id="focusBoard" aria-labelledby="focusBoardTitle" hidden>
+  <div class="row split"><strong id="focusBoardTitle">微距补拍卡</strong><small id="focusAreaCount"></small></div>
+  <small>按当前段复核，点帧号定位到对应观察区。现场标记随检查单下载，不改变全局判片。</small>
+  <div id="focusAreas"></div>
+  <details class="pcPanel" id="focusTry">
+    <summary>试插一张补拍帧</summary>
+    <small>按对焦距离插入当前段，仅比较覆盖差异。拍摄时间、导出图层和全局判片保持原样。</small>
+    <div class="pcRow">
+      <label>图库序号<input type="number" id="focusCandidate" min="1" step="1" placeholder="输入组外序号"></label>
+      <button id="focusTryRun" disabled>试插对比</button>
+      <button id="focusTryReset" disabled>撤销试插</button>
+    </div>
+    <small id="focusTryName"></small>
+    <p id="focusTryStatus" role="status"></p>
+    <div id="focusTryResults"></div>
+  </details>
+</section>
+<details class="pcPanel" id="railDesk"><summary>微距导轨 · 重拍区间</summary>
+<small>从当前帧起记录新倍率和每帧步长。每段独立归零，按等步长估算，不推断镜头焦距或缺失帧数。</small>
+<div class="pcRow">
+<label>倍率 ×<input id="railScale" type="number" min="0.01" max="100" step="0.01" placeholder="例如 2"></label>
+<label>步长 · μm<input id="railStep" type="number" min="1" max="100000" step="1" placeholder="未知可留空"></label></div>
+<div class="pcRow"><button id="railSet">从本帧起设置</button><button id="railRemove">撤销本帧设置</button>
+<button id="railFlag">标记到下一帧</button></div>
+<p id="railStatus" role="status"></p><div id="railSummary"></div></details>
+<div class="pcRow">
+<label>最大间隔 · 秒<input id="focusGap" type="number" min="1" max="600" value="6"></label>
+<button id="focusSplit">从本帧拆分</button>
+<label>本帧复核<select id="focusCause"><option value="">未注明</option><option value="still">静止对照</option><option value="plane">焦平面变化</option><option value="wind">风吹</option><option value="subject">主体移动</option><option value="glint">光斑漂移</option><option value="repeat">重复层</option></select></label>
+<button id="focusFlag">标记补拍位置</button></div>
+<div id="focusNotes"></div>
+<details id="stackDesk" class="pcPanel">
+<summary>合成图层与成品返修</summary>
+<small>仅输出当前段保留的源层。按原片显影为全尺寸 16 位 sRGB TIFF，不套用工作台调色，不写定位。合成清单保留源层编号和内容摘要。</small>
+<div class="pcRow"><label>图层顺序<select id="stackDirection"><option value="forward">按拍摄顺序</option><option value="reverse">逆拍摄顺序</option><option value="nearFirst">近到远</option><option value="farFirst">远到近</option></select></label>
+<button id="stackPeak">转到候选峰值</button></div>
+<p id="stackOrder"></p><small id="stackAudit" role="status"></small>
+<label class="pcCheck"><input type="checkbox" id="stackConsent">已复核景深方向、图层顺序与输出范围</label>
+<div class="pcRow"><button id="stackWrite" class="primary" disabled>写出图层</button><button id="stackRead">回读已有图层</button></div>
+<p id="stackStatus" role="status"></p>
+<div id="stackReturn" hidden>
+<small>将合成成品以 result.tif、result.jpg 或 result.png 文件名放在本组目录，与 layers 文件夹同级。保留一份正向 RGB 成品。</small>
+<details class="stackPath"><summary>查看本组目录</summary><small id="stackLocation"></small></details>
+<details id="returnDesk" class="pcPanel"><summary>外部精修 · 回流版本</summary>
+<small>将本组另存版本放在 returns 内。切回工作台只检查目录变化。登记和下载交接单前核对文件内容。PSD 与 TIFF 的可编辑图层仍需在原软件核实。</small>
+<div class="pcRow"><button id="returnScan">检查回流目录</button><button id="returnRegister" disabled>登记本次版本</button></div>
+<div id="returnTools" hidden>
+<div class="pcRow"><label>回片筛选<select id="returnFilter"><option value="all">全部</option><option value="warning">有提示</option><option value="masters">PSD 与 TIFF 等母版候选</option><option value="flat">JPEG 与 PNG</option><option value="changed">替换或新增</option><option value="proof">可盲比</option></select></label>
+<button id="returnWatch">检查目录变化</button><button id="returnHandoff">下载本组交接单</button></div>
+<small id="returnSummary" role="status"></small><small>筛选只改变显示。登记和交接单覆盖整组。交接单用序号和摘要代替回片原名。</small>
+</div>
+<small id="returnNotice" role="status"></small>
+<div id="returnList" tabindex="0" aria-label="本组回片"></div>
+<div class="pcRow"><label>基准版<select id="returnParent"></select></label>
+<label>本次确认稿<select id="returnPicked"></select></label></div>
+<small>登记会在本组目录保留校验过的独立副本。可从旧版分支，不覆盖旧稿。确认仅用于定位，不代表客户验收。</small>
+<div id="returnHistory"></div>
+<label>参与比对的成品<select id="returnChoice"><option value="">组目录的 result 文件</option></select></label>
+<label class="pcCheck"><input type="checkbox" id="returnBlind">随机隐藏左右身份，比较后揭晓</label>
+</details>
+<div class="pcRow"><label>核对位置<select id="stackAnchor"><option value="point">跟随观察点</option>
+<option value="5-5">左上</option><option value="50-5">上边</option><option value="95-5">右上</option>
+<option value="5-50">左边</option><option value="50-50">中心</option><option value="95-50">右边</option>
+<option value="5-95">左下</option><option value="50-95">下边</option><option value="95-95">右下</option>
+</select></label><label>原生像素范围<select id="stackZoom"><option value="128">128 px</option><option value="256" selected>256 px</option><option value="512">512 px</option></select></label>
+<button id="stackCheck">对照当前层与成品</button></div>
+<div id="stackProof" hidden>
+<div id="stackPair"></div>
+<div id="returnGuess" hidden><div class="pcRow"><button id="returnA">偏好 A</button><button id="returnB">偏好 B</button><button id="returnTie">难以区分</button></div></div>
+<small id="stackConfidence"></small>
+<div class="pcRow"><button id="stackLocate" aria-expanded="false" aria-controls="stackOverview">在源层定位</button>
+<small id="stackSpot"></small></div>
+<canvas id="stackOverview" hidden role="img" aria-label="源层全图与当前核对范围"></canvas>
+<div class="pcRow"><label>返修原因<select id="stackReason"><option value="halo">边缘光晕</option><option value="ghost">重影</option><option value="hair">断毛</option><option value="texture">纹理缺失</option><option value="shift">配准偏差</option></select></label>
+<button id="stackRepair">下载返修记录</button></div>
+</div>
+</div></details>
+<small>按图库顺序检查。仅比较同段、同点、已对齐的预览。间隔异常仅供复核，不换算镜头步长。用 Page Up / Page Down 切换帧。</small>
+</section>
+<div class="pcRow"><button id="sceneExclude">从序列排除</button><button id="sceneRestore">恢复全部</button><button id="sceneDownload">下载检查记录</button></div>
+<div id="sceneExposure" class="pcPanel" hidden><div class="pcRow"><label>预期档位（EV）<select id="sceneLevels"><option>-2,0,2</option><option>-1,0,1</option><option>-2,-1,0,1,2</option><option>-3,-2,-1,0,1,2,3</option></select></label>
+<label>最大间隔（秒）<input type="number" id="sceneGap" min="1" max="600" value="6"></label><button id="sceneSplit">从本帧拆分</button></div><details id="sceneRoute" class="pcPanel">
+<summary>保护区与旅行合集</summary>
+<p>按近似地点和机内时间整理。凌晨 4 点前归前一拍摄日。地点编号仅在本次有效，未读取到位置时可手填别名。</p>
+<div id="routeEditor"><div class="pcRow"><button id="routeStart">本机读取地点并编排</button><button id="routeUndo" disabled>撤销编排</button><button id="routeSave" disabled>保存合集清单</button></div>
+<small id="routeShortHint">当前检查最多 24 张。更长的序列请在图库打开「旅行合集」。清单不含坐标、文件路径或照片。请避免敏感地名。重新分析后清空。</small>
+<p id="routeState" role="status"></p><div id="routeRows"></div></div>
+</details><div id="sceneGroups"></div>
+<details class="pcPanel" id="pano"><summary>多排全景 · 机位与缺口</summary>
+<div class="pcRow"><label>列数<input id="panoWidth" type="number" min="1" max="12" value="3"></label><label>排数<input id="panoHeight" type="number" min="1" max="8" value="2"></label><label>第一排方向<select id="panoSweep"><option value="right">逐排向右</option><option value="left">逐排向左</option><option value="snake">蛇形向右起</option><option value="reverse">蛇形向左起</option></select></label></div>
+<label class="pcCheck"><input type="checkbox" id="panoBracket">每组包围曝光占一个机位</label>
+<small>按图库顺序推算位置，请核实拍摄顺序。点击两格互换，可把空位放到漏拍处。仅导出本地合成清单，不会把源组计为成片。</small>
+<div class="pcRow"><button id="panoBuild">按顺序排布</button><button id="panoUndo" disabled>撤销换位</button><button id="panoSave" disabled>下载合成清单</button></div>
+<p id="panoHint" role="status"></p><div id="panoGrid"></div><details id="panoAlt" class="eventStudy" hidden><summary>单格多曝光替代</summary>
+<label>待替代机位<select id="panoAltCell"></select></label>
+<div id="panoAltFrames"></div>
+<p id="panoAltStatus" role="status"></p>
+<div class="studyActions"><button id="panoAltUse" disabled>记入本格替代方案</button><button id="panoAltReset" disabled>撤回本格方案</button></div>
+<small>替代方案随机位换位。清单同时保留原组和替代建议，不自动合成、移除源帧或消除缺口。</small></details>
+<div id="panoEdges"></div>
+</details></div>
+</div></dialog>
+<dialog id="pairedDesk" class="pcSheet" aria-labelledby="pairedTitle">
+<header class="pcRow"><h2 id="pairedTitle">摄影任务盲测</h2><span class="grow"></span><button data-close>关闭</button></header>
+<p>同一位摄影师按指定顺序完成两次可比任务。请使用匿名编号，自己保管 A、B 对应关系。只登记实际结果。</p>
+<details class="pcPanel" id="studyDesk">
+<summary>七题材交叉盲评 · 7 级疲劳量表</summary>
+<p>在收集数据前确定人数。每位参与者按分配的顺序各完成一次 A、B。使用同样的场景数和交付承诺数，题材之间保留同一人的匿名编号。</p>
+<div class="pcRow"><label>模板题材<select id="studyGenre"></select></label>
+<label>每题材计划人数<input type="number" id="studySize" step="2" min="2" max="200" placeholder="预先确定的偶数"></label>
+<button type="button" id="studyBlank" data-pc-icon="download">下载空白分组表</button></div>
+<small>每两行一组，顺序随机且人数平衡。填写 P 加 4–8 位数字作为匿名编号。consent 填 yes 表示已获同意，填 withdrawn 将从整份表中撤回该编号。模板不会预填同意或结果。</small>
+<label>导入授权统计副本 · CSV，最多 400 行<input id="studyFile" type="file" accept=".csv,text/csv"></label>
+<label class="pcCheck"><input type="checkbox" id="studyScale">确认原始疲劳评分为 1–7 级，未混入下方 10 级试用记录</label>
+<div class="pcRow"><button type="button" class="primary" id="studyRun" disabled>复核统计</button>
+<button type="button" id="studyClear">清除输入</button>
+<button type="button" id="studySave" data-pc-icon="download" disabled>下载匿名报告</button></div>
+<p id="studyStatus" role="status"></p>
+<div id="studyView" hidden><label>查看题材<select id="studyGroup"></select></label>
+<p id="studyCount" role="status"></p><div id="studyMetrics"></div>
+<small>配对差为 B 减 A，正值表示该指标变差。区间由整对重抽样得到。人数不够、顺序失衡或记录未配齐时不估算区间。报告只作描述，不证明任何一方领先。</small></div>
+</details>
+<h3>单次任务记录 · 10 级疲劳量表</h3>
+<small>每个题材内，同一摄影师只记一组。按实际顺序填写，失败也请保留。有效配对至少 6 组且两种顺序等量时，显示中位差的 95% 区间。</small>
+<div class="pcRow"><label>题材<select id="pairedScene"><option value="portrait">人像</option><option value="landscape">风光</option><option value="still">静物</option><option value="macro">微距</option><option value="architecture">建筑</option></select></label>
+<label>配对编号<input type="number" id="pairedNumber" min="1" max="999999" step="1"></label>
+<label>盲测顺序<select id="pairedOrder"><option value="AB">先 A 后 B</option><option value="BA">先 B 后 A</option></select></label></div>
+<p id="pairedMiscount">误剔指对照清单中应保留、却被剔除的照片。漏交按最终交付清单核对。误剔未测时两处都留空，确认没有才填 0。</p>
+<div id="pairedScores"></div>
+<div class="pcRow"><button id="pairedAdd" class="primary">记录一组</button><button id="pairedUndo" disabled>撤销上一组</button>
+<button id="pairedDownload" disabled>保存匿名记录</button><button id="pairedExport" disabled>保存报告</button></div>
+<div class="pcRow"><label>继续上次记录<input id="pairedFile" type="file" accept=".json"></label></div>
+<p id="pairedStatus" role="status"></p>
+<div id="pairedResult" aria-label="五题材配对结果"></div>
+<p>报告使用 B 减 A 的配对中位差。失败单列。区间基于独立配对的符号检验，样本不足时不估算。关闭后不保留本页输入。</p>
+</dialog>
+<dialog id="dispatchDesk" class="pcSheet" aria-labelledby="dispatchTitle">
+<header class="pcRow"><h2 id="dispatchTitle">渠道交付</h2><span class="grow"></span><button data-close>关闭</button></header>
+<p id="dispatchSelection"></p>
+<div class="pcRow"><label>订单<select id="dispatchOrders"></select></label><button id="dispatchReload">刷新</button></div>
+<p id="dispatchSummary"></p>
+<section id="dispatchNew" class="pcPanel">
+<div class="pcRow"><label>订单代号<input id="dispatchName" maxlength="48" placeholder="不用客户真名"></label>
+<label>授权到期<input id="dispatchExpiry" type="datetime-local"></label><label>保留至<input id="dispatchUntil" type="datetime-local"></label></div>
+<p id="dispatchZone"></p>
+<div id="dispatchScopes" class="pcRow"></div>
+<div id="dispatchChannels" class="pcRow"></div>
+<label class="pcCheck"><input id="dispatchAd" type="checkbox">含广告用途</label>
+<p>依合同手动登记。本页只约束这笔订单。广告用途还需取得广告授权。输出仅保存到本机。</p>
+<button id="dispatchCreate" class="primary">登记当前选区</button></section>
+<section id="dispatchReview" class="pcPanel" hidden>
+<div class="pcRow"><label>逐项核查<select id="dispatchPick"></select></label><strong id="dispatchCount"></strong></div>
+<div class="pcRow"><button id="dispatchGuide">打开画面标记</button><span id="dispatchGuideHelp">人像、车牌、地址分开核查，每类最多 32 处。只改变本渠道副本。</span></div>
+<section hidden id="dispatchSketch">
+<div class="pcRow"><label>当前标记<select id="dispatchKind"><option value="person">人像</option><option value="plate">车牌</option><option value="address">地址</option></select></label><button id="dispatchUndoBox" disabled>撤销上一步</button><button id="dispatchHide">收起画面</button></div>
+<canvas id="dispatchCanvas" width="0" height="0" aria-label="遮挡区域编辑，亦可在下方按百分比填写边界" aria-describedby="dispatchGuideKeys"></canvas>
+<p id="dispatchGuideKeys">在图上拖动添加矩形。键盘可用下方的边界输入框。框内仅作定位，最终以并排核对的副本为准。</p>
+</section>
+<div id="dispatchRisks"></div>
+<div class="pcRow"><button id="dispatchProof">并排核对</button><button id="dispatchAccept" disabled>确认这张副本</button></div>
+<div id="dispatchPair"></div>
+<button id="dispatchGenerate" class="primary" disabled>生成渠道目录与压缩包</button>
+</section>
+<section id="dispatchHistory" class="pcPanel" hidden>
+<h3>交接与保留</h3><p id="dispatchRetention"></p>
+<div class="pcRow"><button id="dispatchImpact">检查隔离影响</button><span id="dispatchImpactHint">逐项核对成品、缩略图及压缩包，检查不会移动文件。</span></div>
+<section id="dispatchImpactPanel" aria-labelledby="dispatchImpactTitle" hidden>
+<h4 id="dispatchImpactTitle" tabindex="-1">本机隔离范围</h4><div id="dispatchImpactRows"></div>
+<p id="dispatchHeld"></p><p>隔离只移动本单的本机副本，不释放磁盘空间。原片、判片、订单历史和已离线交接的文件不会变动。</p>
+</section>
+<ol id="dispatchEvents"></ol>
+<div class="pcRow"><label>操作<select id="dispatchMode"></select></label><label id="dispatchTarget">渠道<select id="dispatchTo"></select></label><label id="dispatchRef">凭据编号<input id="dispatchEvidence" maxlength="160"></label></div>
+<div class="pcRow"><button id="dispatchRecord">登记操作</button><button id="dispatchAudit">核验并下载脱敏报告</button></div>
+<section id="dispatchAuditPanel" hidden aria-labelledby="dispatchAuditTitle">
+<h4 id="dispatchAuditTitle" tabindex="-1">交付文件核验</h4><div id="dispatchAuditRows"></div>
+<p>报告不含订单名、原片路径、照片或凭据内容。离线核对需从可信来源取得报告，文件一致性不能证明身份或签收。</p>
+<details><summary>如何独立复核</summary>
+<p>安装 PixCull 后，在本机用报告和完整交付目录复算。单独核查社交版 ZIP 时指定渠道。客户版用 client，打印版用 print。</p>
+<code>python -m pixcull.dispatch_verify audit.json ./delivery</code>
+<code>python -m pixcull.dispatch_verify audit.json social.zip --channel social</code>
+</details></section>
+<p>本机登记不代表客户电子签名。撤单只生成通知草稿，已外发的文件无法撤回。隔离仅移动本机生成的副本，保留原片和交付记录。</p>
+</section>
+<footer><p id="dispatchStatus" role="status"></p><div class="pcRow" id="dispatchConfirm" hidden><button id="dispatchBack">取消</button><button class="primary" id="dispatchYes">确认</button></div></footer>
+</dialog>
+<dialog id="archiveDesk" class="pcSheet" aria-labelledby="archiveTitle">
+<header class="pcRow"><h2 id="archiveTitle">归档与还原</h2><span class="grow"></span><button data-close type="button">关闭</button></header>
+<p>仅供本人保管，副本未加密。包含原片及原始元数据、判片、配方、已登记的外修分支、授权记录和最近一次成品凭据。不会重新启用设备授权。</p>
+<section class="pcPanel" id="archiveSource">
+<strong id="archiveCurrent"></strong>
+<div class="pcRow"><label>授权范围或合同编号<input id="archiveRights" maxlength="256" placeholder="未取得授权时填写「未授权」"></label></div>
+</section>
+<div class="pcRow"><label>新建或迁移的目标目录<input id="archivePath" class="wide" spellcheck="false" placeholder="已有目录，例如 /Volumes/Backup"></label>
+<button type="button" class="primary" id="archiveSave">创建独立副本</button></div>
+<section class="pcPanel">
+<div class="pcRow"><label>本机登记的副本<select id="archiveList"></select></label><button id="archiveRefresh">刷新</button></div>
+<div id="archiveInfo" hidden>
+<strong id="archiveHealth"></strong><p id="archiveLocation"></p><small id="archiveDate"></small>
+<div class="pcRow"><button id="archiveSpot">轮换抽检</button><button id="archiveCheck">完整校验</button><button id="archiveMove">迁移副本</button><button id="archiveRestore">还原为独立项目</button></div>
+<details id="archiveKey"><summary>换机前保存校验码</summary>
+<p>将这串校验码单独保存在可信位置。换机时用它核对副本。请勿把校验码和原片放在同一介质。</p>
+<div class="pcRow"><label class="grow">副本校验码<input id="archiveReference" readonly spellcheck="false"></label><button id="archiveSelect" type="button">选中校验码</button></div>
+</details>
+<details><summary>最近检查记录</summary><ol id="archiveHistory"></ol></details>
+</div></section>
+<details class="pcPanel" id="archiveImport"><summary>从其他工作台登记副本</summary>
+<p id="archiveHint">只登记自己创建的副本。填写原工作台单独留存的校验码，勿使用随盘提供的值。登记仅核对文件一致性，无法证明来源。</p>
+<div class="pcRow"><label class="grow">只读副本目录<input id="archiveMedia" spellcheck="false" placeholder="请选择含 manifest.json 的目录"></label></div>
+<div class="pcRow"><label class="grow">原工作台校验码<input id="archiveCode" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="archiveHint" placeholder="64 位十六进制字符"></label>
+<button type="button" id="archiveRegister">核验并登记</button></div></details>
+<div id="archiveFooter"><p id="archiveStatus" role="status" aria-live="polite"></p>
+<div class="pcRow" id="archiveActions" hidden><button id="archiveCancel">取消</button><button class="primary" id="archiveConfirm">确认</button></div></div>
+</dialog>
+<dialog id="catalogDesk" class="pcSheet" aria-labelledby="catalogTitle">
+<header class="pcRow"><h2 id="catalogTitle">项目快照与迁移</h2><span class="grow"></span><button data-close type="button">关闭</button></header>
+<p>仅限自己保管。快照含相对文件名、内容摘要、判片、星级、色标、旗标和精修配方。不含照片、绝对路径、批注、人物资料或授权。</p>
+<div class="pcPanel"><strong>从本项目保存</strong>
+<p>会逐张读取原片。大项目可能需要等待，请保持原盘连接。</p>
+<button id="catalogExport">保存本地快照</button></div>
+<details class="pcPanel" id="catalogCompare">
+<summary>只读对照旧项目</summary>
+<p>只按相对文件名、大小和时间对照记录，不读原片。内容一致性请另用快照核验。</p>
+<label for="catalogPrior">旧项目</label>
+<select id="catalogPrior" class="wide"></select>
+<p id="catalogCompareStatus" role="status"></p>
+<div id="catalogDiff" hidden>
+<div id="catalogRows" role="list" aria-label="旧项目与当前项目的差异" tabindex="0"></div>
+<div class="pcRow" id="catalogPages">
+<button type="button" id="catalogPrevious">上一页</button>
+<span id="catalogPage" aria-live="polite"></span>
+<button type="button" id="catalogNext">下一页</button></div>
+</div></details>
+<div class="pcPanel"><strong>在新项目恢复</strong>
+<p>在本机另建空白项目，打开相同的照片目录。选择快照后先核对，原项目和原片始终保留。</p>
+<label class="pcRow">选择快照<input type="file" id="catalogFile" accept=".json,application/json"></label>
+<div id="catalogProblems" tabindex="0" hidden aria-label="迁移差异"></div>
+<button id="catalogApply" class="primary" disabled>恢复到空白项目</button></div>
+<p id="catalogStatus" tabindex="-1" role="status"></p></dialog>
+<dialog id="albumDesk" class="pcSheet" aria-labelledby="albumTitle">
+<header class="pcRow"><h2 id="albumTitle">相册跨页预检</h2><span class="grow"></span><button type="button" data-close>关闭</button></header>
+<p>按图库顺序选择已排版的跨页成品。填写裁切后的整张跨页尺寸与印厂要求，单位为毫米。</p>
+<div id="albumFields" class="pcRow"></div>
+<div class="pcRow"><label>当前跨页<select id="albumPick"></select></label>
+<label>本页实际出血<input type="number" id="albumActual" min="0" max="25" step="0.1" value="0"></label>
+<button class="primary" id="albumRun">检查全部跨页</button></div>
+<small>实际出血默认按 0 处理，仅依据你填写的数值。点按画面两角补充人脸框。红色为装订区，青线为外侧安全边界。</small>
+<div id="albumGrid"><div><canvas id="albumPage" tabindex="0" width="0" height="0" aria-label="当前跨页，可用方向键定位并回车框选"></canvas>
+<button id="albumUndo">撤销人脸框</button></div><div id="albumReview"></div></div>
+<p id="albumStatus" role="status"></p><button id="albumSave" disabled>下载逐页记录</button></dialog>
+<dialog id="colorDesk" class="pcSheet" aria-labelledby="colorTitle">
+<header class="pcRow"><h2 id="colorTitle">色彩校样</h2><span class="grow"></span><button type="button" data-close>关闭</button></header>
+<div class="pcRow colorTools"><label>当前帧<select id="colorPick"></select></label>
+<label>目标设备<select id="colorDest"><option value="srgb">网页与标准屏 · sRGB</option><option value="p3">广色域屏 · Display P3</option></select></label>
+<button class="primary" id="colorRun">检查选区</button><button id="colorUndo" disabled>撤销调整</button></div>
+<details id="colorSegments">
+<summary>按机身与拍摄间隔分段</summary>
+<small>仅使用原始拍摄时钟和机身标识。按图库顺序分配临时编号，0 表示未知。单独核对时钟未同步的机身。未读取 RAW 缩略图的拍摄信息。</small>
+<div class="pcRow"><label>间隔超过几分钟时分段<input id="colorGap" type="number" min="1" max="180" value="15"></label>
+<button id="colorPropose">预览分段</button><button id="colorAccept" disabled>采用分段</button></div>
+<p id="colorProposal" role="status"></p><div id="colorGroups" role="region" aria-label="逐帧分段建议"></div>
+</details>
+<div id="colorColumns">
+<section aria-label="校样对照">
+<div id="colorModes" role="group" aria-label="校样视图">
+<button data-color="screen" aria-pressed="true">原色预览</button>
+<button data-color="simulation" disabled>目标模拟</button>
+<button data-color="overlay" disabled>色域警告</button>
+<button data-color="drift" disabled>往返偏差</button>
+</div>
+<div id="colorStage"><canvas width="0" height="0" tabindex="0" id="colorPhoto" aria-label="取样位置，点击或用方向键微调，按住 Shift 加快"></canvas></div>
+<div class="colorNavigation"><button id="colorPrev">上一帧</button><span id="colorPosition"></span><button id="colorNext">下一帧</button></div>
+<strong id="colorDetail"></strong><p id="colorLegend"></p>
+<small id="colorDevice">预览仅作提示。未确认嵌入 ICC 时不模拟，不代表显示器已校准。</small>
+<div id="colorEvidence" aria-live="polite"></div>
+</section>
+<section class="pcPanel" aria-label="取样设置">
+<label>文件用途<select id="colorSource"><option value="source">原片</option><option value="proxy">代理</option><option value="output">成品</option><option value="raw" disabled>RAW · 按文件识别</option></select></label>
+<label>取样用途<select id="colorUse"><option value="check">仅检查色彩配置</option><option value="grey">灰卡参考</option><option value="intent">保留意图色</option><option value="face">同一人物的面部</option></select></label>
+<div class="pcRow"><label>机身编号<input type="number" id="colorCamera" min="0" max="8" value="0"></label>
+<label>拍摄段<input type="number" id="colorSegment" min="1" max="24" value="1"></label></div>
+<div id="colorPerson" class="pcRow" hidden><label>人物编号<input type="number" id="colorSubject" min="0" max="12" value="0"></label>
+<label>取样部位<select id="colorArea"><option value="manual">自定位置</option><option value="left">人物左颊</option><option value="right">人物右颊</option><option value="forehead">前额</option></select></label></div>
+<div id="colorCover" hidden>
+<div class="pcRow"><label>取样框边长<select id="colorWidth"><option value="3">短边 3%</option><option value="7" selected>短边 7%</option><option value="12">短边 12%</option></select></label>
+<label>估计遮挡率 %<input type="number" id="colorOcclusion" min="0" max="100" value="0"></label></div>
+<details id="colorBlock"><summary>放大取样框并标记遮挡</summary>
+<small>点选有遮挡的格子。取格数占比与手填值中较大者，有遮挡时暂停比较。</small>
+<div id="colorMask" role="group" aria-label="取样框内有遮挡的格子"></div>
+<div class="pcRow"><span id="colorCoverage" role="status"></span><button id="colorResetMask">清除格子</button></div>
+</details>
+</div>
+<small>点按照片或用方向键移动取样框。同机身的灰卡在切段或保留意图色后失效。仅比较相邻、同人、同段和同部位取样，编号 0 不参与。不会自动改色。</small>
+</section></div>
+<details id="softDesk" class="pcPanel"><summary>相纸与网络软打样</summary>
+<label>选择打印 ICC 配置<input type="file" id="softICC" accept=".icc,.icm"></label>
+<small>使用与相纸、墨水和打印机匹配的输出配置。仅模拟当前文件，未应用草稿，不能替代校准显示器和实物打样。</small>
+<button id="softRun" disabled>生成对照</button>
+<p id="softStatus" role="status">尚无打印配置，无法打样。</p><div id="softImages"></div></details>
+<div id="colorReport" role="region" aria-label="逐帧校样结果"></div>
+<footer><p id="colorStatus" role="status" tabindex="0"></p><button id="colorSave" disabled>下载校样记录</button></footer></dialog>
+<dialog id="thumbDesk" class="pcSheet" aria-labelledby="thumbTitle">
+<header class="pcRow"><h2 id="thumbTitle">性能与缩略图</h2><span class="grow"></span><button type="button" data-close>关闭</button></header>
+<div class="pcPanel" id="resourcePanel">
+<label>资源占用<select id="resourceMode" aria-describedby="resourceNote">
+<option value="auto">自动 · 随负载调整</option><option value="quiet">低占用 · 单路处理</option>
+</select></label>
+<strong id="resourceLive" role="status"></strong>
+<p id="resourceAdvice" role="status" hidden></p>
+<small id="resourceNote">低占用模式每测 2 张会短暂休息。页面转入后台时暂停检测，回来后手动继续。两种模式在持续高负载下都会暂停。仅本项目生效，服务重启后恢复默认。</small></div>
+<div class="pcPanel">
+<strong id="thumbUsage"></strong>
+<progress id="thumbGauge" max="1" value="0" aria-label="项目缩略图缓存用量"></progress>
+<div id="previewBreakdown" aria-label="项目预览缓存明细">
+<span>缩略图<b id="cachedTiles"></b></span><span>大图预览<b id="cachedViews"></b></span></div>
+<small>多个项目共用 128 张、128 MiB 上限。浏览器已显示的图片和正在处理的原片不计入用量。</small>
+<label>本项目上限<select id="thumbLimit"><option value="0">不缓存</option><option value="1">1 MiB</option><option value="4">4 MiB</option><option value="8">8 MiB</option><option value="16">16 MiB</option></select></label>
+<label>优先回收<select id="thumbOrder"><option value="recent">最久未查看</option><option value="oldest">最早生成</option></select></label>
+<label>并发上限<select id="thumbParallel"><option value="1">低带宽 · 每次 1 张</option><option value="2">每次 2 张</option><option value="4">每次 4 张</option></select></label>
+<small>图库、比片、直方图和调整预览共用读取上限。全尺寸、检查图及未应用配方不缓存。停止后取消排队，丢弃迟到结果。已开始的磁盘读取可能继续。</small>
+<div class="pcRow"><button id="thumbApply" class="primary">应用设置</button><button id="thumbClear">清空缓存</button></div></div>
+<div class="pcRow"><button id="thumbRefresh">刷新用量</button><button id="thumbCancel">停止当前请求</button></div>
+<p id="thumbResult" role="status"></p>
+<button id="thumbRetry" type="button" hidden>重试未加载的预览</button></dialog>
+<dialog id="exchangeSheet" class="pcSheet">
+<div class="row split"><h2>离线交接</h2><button data-close>关闭</button></div>
+<div class="pcPanel"><div class="pcRow"><label>接收方<select id="exchangeRole" aria-describedby="exchangePermission"><option value="client">客户</option><option value="agency">客户代理</option><option value="second">二摄</option><option value="assistant">选片助理</option><option value="editor">修图师</option><option value="cutter">剪辑师</option><option value="media">赛事媒体席</option></select></label><button id="exchangeCreate" class="primary">生成离线评片页</button></div>
+<p id="exchangePermission" role="status"></p>
+<div class="pcRow" id="reviewTerms">
+<label id="quotaRow">本批限选张数<input id="pickQuota" type="number" min="1" max="60" step="1" placeholder="留空不限"></label>
+<label id="compactRow" class="pcCheck"><input type="checkbox" id="compactPack">轻量包 · 长边 360 像素，细节另发</label>
+</div>
+<details id="contractTerms">
+<summary>跨批次限选 · 可选</summary>
+<div class="pcRow">
+<label>本机合同代号<input id="reviewContract" type="text" autocomplete="off" maxlength="24" pattern="[A-Za-z0-9_\-]{1,24}" placeholder="如 A-407" aria-describedby="contractHint"></label>
+<label>合同限选总数<input id="reviewLimit" type="number" min="1" max="9999" step="1" placeholder="1–9999" aria-describedby="contractHint"></label>
+</div>
+<p id="contractHint">同项目内按代号合并客户和代理意见，同一张只计一次。已采纳的选片在停用后仍计入。代号仅留本机，首次生成后固定总数。</p>
+</details>
+<div id="devicePanel">
+<label class="pcCheck"><input id="deviceMode" type="checkbox">仅配对浏览器可打开</label>
+<div id="deviceGate" hidden>
+<label for="deviceTarget">本项目接收端</label><select id="deviceTarget"></select>
+<p id="deviceHint" role="status"></p>
+<details id="deviceSetup"><summary>登记或停用浏览器</summary>
+<p>把配对页交给接收人。对方在自己的浏览器打开，创建配对文件并回传。请通过其他可信方式核对指纹。</p>
+<button id="deviceReader" type="button">下载配对页</button>
+<label>本机备注名<input id="deviceName" maxlength="32" autocomplete="off" placeholder="如 现场二摄"></label>
+<fieldset id="deviceEvent" hidden><legend>本次媒体席权限</legend>
+<label>场次<input id="deviceRound" placeholder="预赛" autocomplete="off" maxlength="100"></label>
+<label>组别<input id="deviceGroup" placeholder="甲组" autocomplete="off" maxlength="100"></label>
+<label>收件代号<input id="deviceReceiver" placeholder="P1" autocomplete="off" maxlength="24"></label>
+<small>必须与名册一致。登记后在现场保障的赛事名册中核对并生成评片包。</small></fieldset>
+<label>接收人的配对文件<input id="deviceFile" type="file" accept=".json,application/json"></label>
+<div id="deviceList"></div></details>
+<small>加密仅用于本次评片包和返回意见，需由原配对浏览器打开。停用后拒收该端后续意见，无法收回离线副本。快修分包仅支持普通交接。</small>
+</div></div>
+<details id="rushDesk" hidden><summary>快修分包 · 仅限已批准照片</summary>
+<p>仅供修图师提出意见，生成长边 960 像素以内的预览。第一包生成后可从本机恢复计划。停用会拒收新意见，无法收回已发文件。</p>
+<label id="rushSavedLabel" hidden>继续本机计划<select id="rushSaved"><option value="">使用图库选区</option></select></label>
+<small id="rushScope"></small>
+<div class="pcRow"><label>本地截止时间<input type="datetime-local" id="rushDue"></label>
+<label>每包张数<select id="rushSize"><option value="1">1 · 低带宽</option><option value="4">4 · 常规</option><option value="12">12 · 局域网</option></select></label></div>
+<label>急件原片序号 · 空格分隔，其余归普通批次<input id="rushFast" placeholder="如 1 3" autocomplete="off"></label>
+<details id="rushEarlier"><summary>单独设置更早的截止时间</summary>
+<label>每行填写原片序号和本地时间<textarea id="rushDeadlines" autocomplete="off" rows="2" maxlength="4500" placeholder="2,2028-05-04T13:30"></textarea></label>
+<small>填入的照片自动列为急件。同一截止时间按急件列表顺序分包，其余保留在普通队列。截止时间仅在本机使用。</small></details>
+<button id="rushPlan" type="button">核对快修计划</button><p id="rushStatus" role="status"></p>
+<div id="rushParts"></div></details>
+<div id="audienceSettings">
+<label>客户可见范围<select id="exchangeAudience"><option value="">普通选片反馈</option><option value="family">家属</option><option value="brand">品牌</option><option value="private">私人</option></select></label>
+<div id="audienceReview" hidden><small>只列已批准且在本次选区内的照片。请逐张勾选。每种范围只保留一个可回传版本，替换后旧文件仍可查看。</small>
+<div id="audiencePicks" class="clipPhotos"></div>
+<details id="audienceMap"><summary>逐张核对三种范围</summary>
+<small>显示本次选区中已批准的照片。底色列预演当前勾选，其他列只列本版有效交接。已另存的旧预览仍可查看。</small>
+<table><thead><tr><th>照片</th><th>家属</th><th>品牌</th><th>私人</th></tr></thead><tbody id="audienceGrid"></tbody></table></details>
+<p id="audienceDelta"></p>
+<label id="audienceReason" hidden>替换说明（仅留本机）<input id="audienceNote" maxlength="180" autocomplete="off"></label><p id="audienceStatus" role="status"></p></div>
+</div><p id="exchangeScope"></p><small id="exchangePlain">仅包含所选预览和随机编号。持有文件即可查看，停用批次只能拒收后续意见，无法收回已发出的图片。</small></div>
+<details class="pcPanel" id="retouchDesk">
+<summary>批量精修 · 本机交接与盲比</summary>
+<small>复用最近一次输出的 1–100 张成品。在外部编辑器中从输出目录读取，另存到本批回片目录。只检查本地文件，不启动其他软件。</small>
+<div class="pcRow"><label>最近输出<select id="retouchSize"></select></label>
+<button id="retouchOpen">准备回片目录</button><button id="retouchScan" disabled>扫描本批回片</button></div>
+<p id="retouchStatus" role="status"></p>
+<div id="retouchWork" hidden>
+<details id="retouchPaths"><summary>查看本地目录</summary><small>输出目录 · 只读</small><code id="retouchFrom"></code><small>回片目录 · 只放本批文件</small><code id="retouchTo"></code></details>
+<div id="retouchFiles" tabindex="0" aria-label="回片和可能的问题"></div>
+<div id="retouchActions" hidden>
+<div class="pcRow"><label>本批回片<select id="retouchPick"></select></label><label>与哪张输出比对<select id="retouchSource"></select></label></div>
+<small id="retouchLink"></small>
+<div class="pcRow"><button id="retouchCompare">开始盲比</button><button id="retouchRegister">登记整批版本</button></div>
+<small>同名只作提示。登记前请核对所有文件的批次、尺寸和内容。登记不会替换导出文件或批准交付。</small>
+</div>
+<div id="retouchProof" hidden>
+<div id="retouchPair"></div><small id="retouchColor"></small>
+<div class="pcRow" id="retouchVotes"><button data-pick="A">偏好 A</button><button data-pick="B">偏好 B</button><button data-pick="tie">难以区分</button></div>
+<p id="retouchReveal" role="status"></p>
+</div>
+</div>
+</details>
+<details class="pcPanel" id="sidecars"><summary>Lightroom 与 Camera Raw · 侧车副本</summary>
+<p>仅映射图库星级、色标。旗标与调色只列入报告。原侧车可能含位置、身份或私密备注，副本仅供本人在本机使用。</p>
+<div class="pcRow" id="sidecarActions"><label>目标处理版本（可选）<input id="sidecarProcess" inputmode="decimal" maxlength="13" autocomplete="off" placeholder="如 15.4" aria-describedby="sidecarExplain"></label>
+<button id="sidecarCheck">预览 XMP 字段</button><button id="sidecarDownload" disabled>下载副本与报告</button></div>
+<small id="sidecarExplain">按 ProcessVersion 原文比对。软件版本另列，标识相同也需要复核效果。</small>
+<div id="sidecarManage" class="pcRow" hidden>
+<label>查看范围<select id="sidecarScope"><option value="all">全部照片</option><option value="conflict">冲突照片</option><option value="recipe">含配方或处理版本差异</option><option value="flag">仅报告的旗标</option></select></label>
+<button id="sidecarNext">下一处待确认</button><button id="sidecarUndo" disabled>撤销选择</button>
+</div>
+<small id="sidecarStatus" role="status"></small><div id="sidecarRows"></div></details>
+<div class="pcPanel"><label>导入离线意见<input type="file" id="exchangeFile" accept=".json,application/json"></label>
+<p id="exchangeHint" role="status" tabindex="-1"></p>
+<div id="exchangeRecovery" hidden><p id="exchangeRecoveryNote">重新读取本机项目，只核对这份意见。不会自动重新采纳。</p>
+<button id="exchangeRetry" type="button" aria-describedby="exchangeRecoveryNote">重新连接并核对</button>
+<button id="exchangeDiscard" type="button">清除此份意见</button></div>
+<section id="feedbackLookup" hidden aria-label="定位意见">
+<label for="feedbackQuery">定位意见</label>
+<div id="feedbackActions"><input id="feedbackQuery" maxlength="40" placeholder="第 1 条 或 第 1 处冲突" autocomplete="off" spellcheck="false" aria-describedby="feedbackListening">
+<button type="button" id="feedbackFind">查看差异</button>
+<button id="feedbackSpeak" type="button" aria-pressed="false">说出序号</button></div>
+<small id="feedbackListening" role="status">本机中文识别，最多 6 秒。也可输入“第 1 条”后回车。只定位，不勾选。</small>
+<div id="feedbackDiff" role="status"></div>
+<button id="feedbackClear" type="button">清除此份意见</button></section>
+<div id="exchangeRows"></div><p id="exchangeCount" role="status"></p>
+<button class="primary" id="exchangeAccept" disabled>采纳勾选意见</button></div>
+<section class="pcPanel" id="feedbackInbox" hidden>
+<h3 id="inboxHeading" tabindex="-1">意见待办</h3><p>归组保留每条原话和来源。不同结论需分别处理。</p>
+<div class="pcRow" id="inboxActions">
+<button data-mode="group">归为一组</button><button data-mode="split">拆分整组</button>
+<button data-mode="resolve">标为已解决</button><button data-mode="reopen">重新处理</button>
+<button id="inboxUndo" hidden>撤销上一步</button></div>
+<div id="inboxRows"></div><p role="status" id="inboxStatus"></p></section>
+<h3>交接记录</h3><div id="exchangeHistory"></div></dialog>
+<dialog id="peopleSheet" class="pcSheet" aria-labelledby="peopleHeading">
+<div class="row split"><h2 id="peopleHeading">合影逐人核查</h2><button data-close>关闭</button></div>
+<div id="peopleConsent">
+<p id="peopleScope"></p>
+<p>逐张确认同一个人，对照眼神、清晰度与拍摄意图。请选择本次核查可使用的信息。</p>
+<div class="peopleEntry">
+<button id="peopleManual"><strong>只手动圈选</strong><small>自行圈选、放大和分组。此面板不读取已有检测结果。</small></button>
+<button id="peopleStart"><strong>允许使用已有检测框</strong><small>可查找相近位置，对比眼部与清晰度。每次关联都由你确认。</small></button>
+</div>
+<small>不提取身份特征，不更改判片、训练标注或交付清单。临时分组、框选、复核意见和历史记录在清除、关闭或离开页面后移除。</small>
+</div>
+<section id="peopleBoard" hidden>
+<div class="peopleAccess"><span id="peopleMode"></span><button id="peopleRevoke" type="button">停用检测并清空本次核查</button></div>
+<div class="pcRow peopleTools">
+<label>当前人物<select id="peopleFocus"></select></label>
+<button id="peopleLead" aria-pressed="false">设为临时主角</button>
+<button id="peopleAdd">新增人物</button><button id="peopleSplit">拆出当前框</button>
+<label>并入<select id="peopleTarget"></select></label><button id="peopleMerge">合并</button>
+</div>
+<details id="peopleCompare" class="pcPanel">
+<summary>合影对照板<span id="peopleCompareLabel"></span></summary>
+<p id="peopleGuide">选择格子查看局部。未关联可能是漏检或缺席，位置偏移也可能来自构图变化。请核实人物和表情，不会替换交付照片。</p>
+<div id="peopleOptions" aria-live="polite"></div>
+<div class="peoplePages"><button id="peopleEarlier">上一组</button><span id="peopleRange" role="status"></span><button id="peopleLater">下一组</button></div>
+<div class="peopleScroll" role="region" tabindex="0" aria-label="逐人逐帧对照" aria-describedby="peopleGuide">
+<table id="peopleMatrix" aria-label="已关联人物在各张照片中的状态"></table>
+</div>
+</details>
+<div class="peopleGrid">
+<div>
+<div class="peopleStage"><div id="peoplePhoto" tabindex="0" role="group" aria-label="圈选人物区域" aria-describedby="peopleHelp"></div>
+<div id="peopleFailure" hidden><p role="status">无法载入此帧。请确认原片仍在原位置。</p><button id="peopleRetry" type="button">重试预览</button></div></div>
+<div class="pcRow peopleNav"><button id="peoplePrev">上一张</button><strong id="peopleFrame" aria-live="polite"></strong><button id="peopleNext">下一张</button></div>
+<div id="peopleMatch" hidden role="group" aria-label="相近位置候选" tabindex="-1">
+<p id="peopleProposal" role="status"></p>
+<div id="peoplePair" hidden>
+<div><canvas id="peopleAnchor" width="220" height="220" aria-label="上一张已关联的局部"></canvas><small>已关联</small></div>
+<div><canvas id="peopleCandidate" width="220" height="220" aria-label="当前相近位置的局部"></canvas><small>待确认</small></div>
+</div>
+<div class="pcRow"><button id="peopleLink">确认是同一人</button><button id="peopleDismiss">保留未关联</button></div>
+</div>
+<small id="peopleHelp">点按面部或拖动框选。键盘聚焦照片后按回车居中，方向键移动，+ / − 调整范围。Page Up / Down 切换照片，按住 Shift 切换人物。</small>
+</div>
+<div class="peopleInspector">
+<div id="peopleDetected"></div>
+<div id="peopleAssist" hidden>
+<button id="peopleSuggest" aria-describedby="peopleSuggestNote">在下一张找相近位置</button>
+<button id="peopleFind" aria-describedby="peopleSuggestNote" aria-controls="peopleMatches" aria-expanded="false">查找整个选区</button>
+<small id="peopleSuggestNote">仅比较相邻两张的检测框位置，不识别身份。需逐次确认。</small>
+</div>
+<details id="peopleMove" class="pcPanel" hidden>
+<summary>人物换位或转身</summary>
+<small id="peopleMoveHelp">仅在本机比对当前选区的衣着颜色。取样区碰到已知人物框会跳过该帧。同款服装或换装请手动核对。切到后台即停止，结束后清除颜色特征。</small>
+<button type="button" id="peopleMoveFind" aria-describedby="peopleMoveHelp" aria-expanded="false" aria-controls="peopleMatches">允许本次衣着对照</button>
+</details>
+<label>查看倍率<input id="peopleZoom" type="range" min="1" max="4" step="0.25" value="1"></label>
+<canvas width="320" height="320" id="peopleCrop" aria-label="当前人物局部放大"></canvas>
+<p id="peopleEvidence"></p>
+<label>拍摄意图与遮挡<select id="peopleIntent"><option>常规合影</option><option>浅景深陪体</option><option>刻意运动</option><option>闭目表演</option><option>侧脸</option><option>佩镜</option><option>遮挡</option><option>背影</option></select></label>
+<div class="pcRow"><button id="peopleRef">设为此人参考帧</button><button id="peopleRemove">移除此框</button></div>
+</div>
+</div>
+<section id="peopleMatches" class="pcPanel" tabindex="-1" aria-labelledby="peopleMatchesTitle" hidden>
+<div class="peopleMatchHeader"><strong id="peopleMatchesTitle">相近位置候选</strong><button id="peopleFindClose">收起候选</button></div>
+<small id="peopleMatchHint" role="status"></small>
+<progress id="peopleMoveProgress" aria-label="衣着对照进度" hidden></progress>
+<div id="peopleObstruction" hidden>
+<label for="peopleSkipped">跳过的照片</label>
+<div class="pcRow"><select id="peopleSkipped"></select><button type="button" id="peopleCheckSkipped">手动核对</button></div>
+</div>
+<div id="peopleMatchTiles"></div>
+<div class="peoplePages"><button id="peoplePageBack">上一组</button><span id="peoplePage" role="status"></span><button id="peoplePageNext">下一组</button></div>
+</section>
+<details id="peopleAudit" class="pcPanel" hidden>
+<summary>按题材复核<span id="peopleAuditBadge"></span></summary>
+<div class="peopleAuditEntry">
+<canvas id="peopleAuditCrop" width="192" height="192" aria-label="复核中的人物局部" hidden></canvas>
+<div class="peopleAuditContext">
+<strong id="peopleAuditTarget"></strong><small id="peopleAuditHint" role="status"></small>
+</div>
+<label>这张照片的题材<select id="peopleTopic"></select></label>
+<label>眼部状态<select id="peopleEyes" aria-describedby="peopleAuditHint"></select></label>
+<label>人物清晰度<select id="peopleBlur" aria-describedby="peopleAuditHint"></select></label>
+</div>
+<div class="peopleAuditTools">
+<label>汇总范围<select id="peopleAuditScope"><option value="all">全部人物</option><option value="lead">仅临时主角</option><option value="current">当前人物</option></select></label>
+<span id="peopleAuditCount" role="status"></span>
+<button type="button" id="peopleAuditNext">下一个待核</button>
+</div>
+<div id="peopleAuditReport"></div>
+<details id="peopleAuditHelp"><summary>如何计算这些比例</summary>
+<p>每人在每张照片的一个关联框计一次，未关联不计。未判比例为缺少明确检测结果的次数除以已关联人次，含手动框、未测、关闭和检测例外。</p>
+<p>误伤比例为检测提示风险的次数除以人工判为可用的次数。漏报比例为检测正常的次数除以人工判为有问题的次数。两项仅计入人工和检测均有明确结论的框。无可比较样本时显示横线。</p>
+<p>比较的是原始检测提示。拍摄意图不会自动当作人工结论。修改意图或重画框会清除该框的两项复核。统计仅限本次选区，不调整阈值，不写入训练标注。</p>
+</details>
+</details>
+<details id="peopleTone" class="pcPanel"><summary>参考光源与局部色调</summary>
+<p>仅比较同一人物、同一光源下手动指定的区域。请选择相近部位，避开头发、反光和背景。缩放不改变取样范围。</p>
+<div class="pcRow"><label>当前框的光源或造型<select id="peopleLight"><option value="">选择光源</option><option>日光</option><option>室内暖光</option><option>闪光</option><option>混光</option><option>彩灯</option><option>逆光</option><option>黑白</option></select></label>
+<button id="peopleMeasure">取样当前框</button><button id="peopleDevelop">比较已存调色</button></div>
+<div class="pcRow"><button id="peopleTonePin" aria-pressed="false">固定此光源参考</button><small id="peopleToneBasis"></small></div>
+<div id="peopleTonePins" role="group" aria-label="按光源定位参考帧"></div>
+<div id="peopleOutput" hidden>
+<div class="pcRow"><label>最近输出<select id="peopleOutputSize"></select></label><button id="peopleOutputCheck">回读成品</button></div>
+<small>核对本机 sRGB 或 Display P3 成品与原片摘要。裁切或旋转后按原图框换算，框不完整时请重新圈选。各帧选同一规格，水印会影响读数。</small>
+</div>
+<div id="peopleToneResult" role="status"></div>
+<small>原图取样使用 8 位预览。调色对比使用已存配方，按 16 位处理并换算到 0–255。不能据此认定传感器过曝。移动框或更换光源后请重新取样。</small></details>
+<details class="pcPanel" id="personSeries">
+<summary>同一人物 · 组内色调与剪切</summary>
+<p>在「参考光源与局部色调」中逐张框选同一部位。仅比较同光源、同一处理阶段的取样，成品还须同批次、同规格和色彩空间。</p>
+<div class="pcRow">
+<label>比较阶段<select id="personStage"><option value="delivered">已回读成品</option><option value="proof">已存调色</option><option value="measurement">原片预览</option></select></label>
+<label>通道或亮度差<input id="personDelta" type="number" min="1" max="255" step="1" value="16"></label>
+<label>剪切占比（%）<input id="personLimit" type="number" min="0.1" max="100" step="0.1" value="1"></label>
+</div>
+<small>阈值只用于提示。按已固定的同光源参考或同组中位数计算差异，通道读数折算至 0–255。边缘窗口可重叠，单列比例最高处，请放大检查发丝与遮挡。</small>
+<p id="personSeriesCount" role="status"></p>
+<div class="pcRow"><button id="personSeriesFilter" aria-pressed="false">仅看有提示的帧</button><button id="personSeriesVerify">逐张核对已读成品</button><button id="personSeriesCancel" hidden>停止核对</button></div>
+<small id="personSeriesMessage" role="status"></small>
+<div id="personSeriesRows"></div>
+</details>
+<div class="peopleReview"><label class="pcCheck"><input type="checkbox" id="peopleEdge">已放大核对肤色、发丝、眼镜与遮挡边缘</label>
+<label>本帧豁免说明<input type="text" id="peopleReason" maxlength="160" autocomplete="off" placeholder="例如现场彩灯，保留原有色偏"></label>
+<div class="pcRow"><button id="peopleAccept">记为已复核</button><button id="peopleWaive">本帧豁免</button><button id="peoplePending">下一张待核</button></div>
+<small role="status" id="peopleCheck"></small></div>
+<p id="peopleCoverage"></p><div id="peopleStrip" aria-label="各人相邻帧对照"></div>
+<div class="pcRow"><button id="peopleUndo">撤销本次修改</button><button id="peopleClear">清除本次核查</button></div>
+</section>
+<p role="status" id="peopleStatus"></p>
+</dialog>
+<dialog id="fieldSheet" class="pcSheet">
+<div class="row split"><h2>现场核查</h2><button data-close>关闭</button></div>
+<small>按项目清单核对本机已到原片。不会推断机位是否传完，也不会把候选当成交付确认。</small>
+<div class="pcRow"><button class="primary" id="fieldScan">扫描项目原片</button><button id="fieldRetry" hidden aria-describedby="fieldMessage">重试待核原片</button><button id="fieldCancel" disabled>停止扫描</button><button id="fieldSave" disabled>导出核查记录</button></div>
+<div id="fieldRoster">
+<label for="fieldExpected">预计机身数</label>
+<input id="fieldExpected" type="text" inputmode="numeric" autocomplete="off" placeholder="选填" aria-describedby="fieldCount">
+<small role="status" id="fieldCount">只统计带机身编号的原片，同一机身的多张卡合并计算。</small>
+</div>
+<div id="fieldBaseline" hidden>
+<button type="button" id="fieldLock" aria-describedby="fieldIdentity" aria-pressed="false">锁定本批机身</button>
+<small role="status" id="fieldIdentity"></small>
+</div>
+<progress id="fieldProgress" value="0" max="1" aria-label="扫描进度"></progress><p role="status" id="fieldMessage"></p><div id="fieldReport"></div>
+<section id="fieldSources" hidden aria-label="机位与原片状态">
+<div id="fieldProblems" hidden></div><div id="fieldBodies"></div>
+</section>
+<details class="pcPanel" id="eventDesk">
+<summary>婚礼与赛事 · 核对候选</summary>
+<p>候选表只在此窗口保留。请使用本场专属任务代号和项目原片序号。赛事可向已配对的媒体席生成单人评片包，另存批次记录。核对本身不改变判片或授权。</p>
+<div class="pcPanel" id="eventProtection"><div class="pcRow">
+<strong>赛事输出保护</strong><button id="mediaGuard" type="button" aria-pressed="false" aria-describedby="mediaGuardNote">开启保护</button></div>
+<small id="mediaGuardNote"></small><p id="mediaGuardStatus" role="status"></p>
+</div>
+<div class="pcRow"><label>拍摄类型<select id="eventKind"><option value="wedding">婚礼流程</option><option value="sport">赛事名册</option></select></label>
+<button type="button" id="eventExample">填入示例</button></div>
+<div class="eventImport"><label>从本机导入任务表<input type="file" id="eventFile" accept=".csv,text/csv" aria-describedby="eventFileNote"></label>
+<small id="eventFileNote" role="status">UTF-8 CSV，最多 300 条。也可在下方粘贴。</small></div>
+<label>任务表 · 粘贴 CSV<textarea id="eventRoster" rows="4" autocomplete="off" spellcheck="false" aria-describedby="eventFormat"></textarea></label>
+<small id="eventFormat"></small>
+<details id="eventFamily"><summary>同名亲属与多人合影怎么填</summary>
+<p>一个组合一行。代号、称谓和状态按相同顺序用 + 连接。两位母亲可写 F1+F2 和 母亲+母亲。候选中填 在场+闭眼，表示第二位闭眼。姓名未确认时，代号写 ?，每次单列，确认后再计数。</p>
+<small>例　W3,合影,A,B,F1+F2,母亲+母亲,1,重要</small>
+<small>意见　W3,1,A,LEAD,入选,在场+闭眼,,,补拍</small></details>
+<label>候选意见 · 粘贴 CSV<textarea id="eventChoices" rows="4" autocomplete="off" spellcheck="false" aria-describedby="eventColumns eventStates"></textarea></label>
+<small id="eventColumns">任务,照片序号,机位,摄影师,意见,状态,动作,收件代号,备注</small>
+<small id="eventStates"></small>
+<button type="button" id="eventResetChoices" hidden>清除旧意见并重新填写</button>
+<details id="eventFlashDesk"><summary>分段校准共同闪光点</summary>
+<p>按拍摄顺序填入同一瞬间的两张照片，每段至少两对，间隔 10 秒以上。机身重置后另起一段。仅在锚点内按参考机时钟比对，重叠时段不推测，不改原片时间。</p>
+<label>段号,待校序号,参考序号<textarea id="eventFlashes" rows="3" placeholder="S1,1,2&#10;S1,3,4"></textarea></label></details>
+<div class="pcRow"><label>任务张数上限 · 0 表示不限<input type="number" id="eventLimit" min="0" max="100000" value="0"></label>
+<label id="eventWindowLabel" hidden>连拍时间窗（秒）<input type="number" id="eventWindow" min="1" max="60" value="3"></label>
+<button type="button" id="eventReview" class="primary">核对候选</button></div>
+<details id="eventReduction" hidden><summary>按选手调整最低张数</summary>
+<p>仅在已获同意后登记减配。保留原最低张数，每人至少一张。撤销时移除对应行并重新核对。</p>
+<label>任务,调整后最低,说明<textarea id="eventReductions" rows="2" placeholder="S1,1,已确认只需冲线照"></textarea></label></details>
+<p id="eventStatus" role="status" tabindex="-1"></p>
+<div id="eventSummary"></div><div id="eventResults"></div>
+</details>
+<details class="pcPanel" id="wildDesk">
+<summary>生态连拍与舞台 · 轨迹、局部和光色</summary>
+<p id="wildIntro" role="status"></p>
+<div id="wildWork" hidden>
+<div class="studyActions"><button id="wildPrev">上一帧</button><strong id="wildIndex"></strong><button id="wildNext">下一帧</button></div>
+<div id="wildStrip" aria-label="连拍前后帧" role="group"></div>
+<div id="wildView"></div>
+<p id="wildStatus" role="status"></p>
+<div class="studyActions" id="wildActions">
+<button data-track="enter">进入</button><button data-track="seen">在场</button>
+<button data-track="covered">被遮挡</button><button data-track="exit">离开</button>
+</div>
+<div class="studyActions"><button id="wildDivide">从此拆分</button><button id="wildJoin">并入前段</button><button id="wildUndo">撤销</button></div>
+<div id="wildSegments" class="studyActions" aria-label="跳到事件起点" role="group"></div>
+<details id="motionCompare" class="eventStudy">
+<summary>连续帧 · 长焦疑点与舞台光色</summary>
+<small>按选区序号展示前后帧。请先核对连拍顺序。点预览可切换当前帧，观察只保留到关闭现场。</small>
+<label class="stageZone">光色取样范围<select id="stageZone" aria-label="光色取样范围">
+<option value="full">全画面</option><option value="0">左上</option><option value="1">上方</option><option value="2">右上</option>
+<option value="3">左侧</option><option value="4">中央</option><option value="5">右侧</option>
+<option value="6">左下</option><option value="7">下方</option><option value="8">右下</option>
+</select></label>
+<div id="motionNeighbors" class="studyActions"></div>
+<small id="motionLight"></small>
+<div class="studyActions" id="motionNotes"></div>
+<p id="motionStatus" role="status"></p>
+<button id="motionRetry">重读相邻帧</button>
+<details id="stageClock"><summary>跨机位 · 同一动作对照</summary>
+<small>请选同场连拍。默认按带时区的拍摄时间查找。若两机有时差，填写同一瞬间的照片，至少两对，间隔 10 秒以上。只对照锚点之间的帧。</small>
+<label>段号，待校机位序号，参考机位序号<textarea id="stagePairs" rows="2" spellcheck="false" maxlength="20000" placeholder="A,1,2&#10;A,5,6"></textarea></label>
+<div class="stageLine"><label>时间窗（毫秒）<input type="number" id="stageWindow" min="1" max="1000" value="80"></label>
+<button id="stageAlign">核对选区时钟</button></div>
+<p id="stageStatus" role="status"></p>
+<div id="stageMatch"></div>
+</details>
+</details>
+<details id="wildDetail">
+<summary>眼部、翼尖与背景</summary>
+<small>在预览上依次点主体长边的两个端点，再点眼部、翼尖和背景。也可以用方向键移动取点位置，按住 Shift 粗调，回车落点。</small>
+<div id="wildPoints" class="studyActions" aria-label="选择取点位置" role="group"></div>
+<div id="wildCrops"></div>
+<div class="studyActions wildPixelTools">
+<button id="wildNativeRead" disabled>读取原尺寸局部</button>
+<button id="wildNativeBack" hidden>返回预览</button>
+</div>
+<small id="wildNativeHint" role="status"></small>
+<div id="wildNativeCard" hidden>
+<div id="wildNativeCrops"></div>
+<label><input type="checkbox" id="wildNativeConfirm">已对照上方预览，三处位置一致</label>
+</div>
+<p id="wildMeasure" role="status"></p>
+<div class="studyActions" id="wildVerdicts"><button>眼部清晰</button><button>翼尖完整</button><button>背景干扰</button></div>
+<small>仅记录本帧的人工观察。主体被遮挡或原尺寸仍不足时只保留取点。关闭现场窗口后清除本轮记录。</small>
+</details>
+</div>
+</details>
+<details class="pcPanel" id="castDesk">
+<summary>剧场与家庭同框 · 造型连续性</summary>
+<p id="castIntro"></p>
+<div id="castWork" hidden>
+<div class="pcRow">
+<label>复核任务<select id="castMode"><option value="stage">剧场节目单</option><option value="look">造型连续性</option><option value="family">家庭代际组合</option></select></label>
+<label>当前照片<select id="castPhoto"></select></label>
+</div>
+<div id="castPicture" class="studyFrame"></div>
+<div class="studyActions"><button id="castPrev">上一帧</button><button id="castNext">下一帧</button><button id="castUndo">撤销</button></div>
+<p id="castNow"></p>
+<div id="castPlan">
+<details id="castBatch">
+<summary id="castImportTitle">导入节目单</summary>
+<small id="castFormat"></small>
+<button id="castChoose" type="button">选择本机 CSV 文件</button><input id="castFile" hidden type="file" accept=".csv,text/csv,text/plain">
+<label>也可粘贴表格<textarea id="castText" spellcheck="false" autocomplete="off" rows="4" maxlength="48000"></textarea></label>
+<div class="studyActions"><button id="castCheck">预览清单</button><button id="castApply" disabled>加入必拍清单</button></div>
+<p id="castCheckInfo" role="status"></p>
+<div id="castPreview"></div>
+</details>
+<div class="pcRow">
+<label>场次编号<input type="number" min="1" max="999" step="1" id="castShow" value="1"></label>
+<label id="castActRow">幕次<input type="number" min="1" max="999" step="1" id="castAct" value="1"></label>
+<label id="castCueRow">动作<select id="castCue"><option>亮相</option><option>对戏</option><option>群舞</option><option>谢幕</option></select></label>
+</div>
+<p id="castHint"></p>
+<div class="pcRow" id="castExtra">
+<label id="castGenerationRow">代际<select id="castGeneration"><option>曾祖辈</option><option>祖辈</option><option>父母</option><option>子女</option><option>孙辈</option><option>曾孙辈</option><option>亲属</option></select></label>
+<button id="castAddRelative">增补同代角色</button>
+<label>最低同框张数<input type="number" id="castMinimum" min="1" max="500" value="1"></label>
+</div>
+<div id="castRoles" class="studyActions" role="group" aria-label="选择同框角色"></div>
+<div class="studyActions"><button id="castNeed">加入必拍</button><button id="castMatch" class="primary">记录当前帧</button></div>
+</div>
+<div id="castLook" hidden>
+<p>同一帧可分别记录多人。切换人物保留当前照片，每人单独分段与撤销。换背景不分段，未知帧不推断。</p>
+<div class="pcRow">
+<label>本场人物代号<select id="lookPerson"></select></label>
+<label>查看顺序<select id="lookView"><option value="shoot">选区顺序</option><option value="story">剧情顺序</option></select></label>
+<label>剧情序号<input type="number" min="1" max="9999" id="lookOrder" value="1"></label>
+</div>
+<div class="pcRow">
+<label>服装编号<input id="lookOutfit" type="number" min="1" max="999" value="1"></label>
+<label>妆面编号<input id="lookMakeup" type="number" min="1" max="999" value="1"></label>
+<label>背景编号<input id="lookSet" type="number" min="1" max="999" value="1"></label>
+</div>
+<div class="studyActions"><button id="lookSave" class="primary">记录造型</button><button id="lookCut">从此分段</button></div>
+</div>
+<div class="studyActions"><button id="castRemove">移除本帧记录</button><button id="castRetry" hidden>重试预览</button></div>
+<p id="castNote" role="status"></p>
+<div id="castResults">
+<div id="castScope" class="pcRow"><label>清单范围<select id="castFilter"><option value="all">全部必拍</option><option value="gap">仅看缺口</option><option value="met">数量已足</option></select></label></div>
+<div id="castReport" tabindex="0" aria-label="本场核对结果"></div>
+<div id="lookPair" hidden></div>
+</div>
+</div>
+</details>
+<details class="pcPanel" id="fieldClock"><summary>机位时差与视频线索</summary>
+<p>选择同一瞬间的两张照片，每行先填待校准机位的序号，再填参考机位的序号。至少两行，间隔 10 秒以上。</p>
+<small>仅调整本次预览。字幕只匹配 UTC 时间、同一已知机身或已对齐的本地时钟。</small>
+<div id="cameraTracks"></div>
+<label>照片序号对<textarea id="fieldAnchors" rows="2" placeholder="1 2&#10;23 24"></textarea></label>
+<div class="pcRow"><label>同步原片序号<input id="fieldStart" type="number" min="1" placeholder="例如 24"></label>
+<label>对应视频位置（秒）<input id="fieldAt" type="number" min="0" step="0.001" placeholder="0.000"></label>
+<label>导入转录字幕<input id="fieldSrt" type="file" accept=".srt,text/plain"></label></div>
+<div class="pcRow"><label>视频帧率<select id="fieldFps"><option value="">仅按时间</option><option value="vfr">可变帧率 · 可导入时间表</option>
+<option>23.976</option><option>24</option><option>25</option><option>29.97</option><option>30</option><option>48</option><option>50</option><option>59.94</option><option>60</option><option>100</option><option>120</option></select></label>
+<label>字幕音频偏移 · 毫秒<input id="fieldOffset" type="number" min="-3600000" max="3600000" step="1" placeholder="正数延后，负数提前"></label></div>
+<details id="fieldFrames" hidden><summary>逐帧时间表 · 可选</summary>
+<small>粘贴连续的显示帧号和视频时间（微秒），最后一行填 end 与结束微秒。最多 2 万帧。缺表或超出范围时只按时间定位。</small>
+<label>帧号与时间<textarea id="fieldPts" rows="4" maxlength="500000" spellcheck="false" placeholder="0 0&#10;1 41667&#10;2 79000&#10;end 121000"></textarea></label>
+</details>
+<details id="fieldRange"><summary>手选片段或校正视频漂移</summary>
+<small>没有字幕也可查片段。起点计入，终点不计。长视频可再给一对同步点，间隔至少 10 秒。</small>
+<div class="pcRow"><label>起点（秒）<input id="fieldFrom" type="number" min="0" step="0.001"></label>
+<label>终点（秒）<input id="fieldTo" type="number" min="0" step="0.001"></label></div>
+<div class="pcRow"><label>第二张同步原片序号<input id="fieldEnd" type="number" min="1"></label>
+<label>对应视频位置（秒）<input id="fieldUntil" type="number" min="0" step="0.001"></label></div>
+<label>后续同步点 · 每行填原片序号与视频秒数<textarea id="fieldVideoPoints" rows="2" maxlength="1200" placeholder="可选，例如 421 3600.125"></textarea></label>
+<small>用同一时间线的照片，按先后顺序每隔至少 10 秒设点。多点分段校准，首尾以外的片段会标出。</small>
+</details>
+<div class="pcRow"><button id="fieldPreview" disabled>预览对齐</button><button id="fieldReset">清除对齐与字幕</button></div><small id="fieldClockNote" role="status"></small><div id="fieldMatches"></div>
+<div id="fieldTimeReview" hidden></div>
+<div id="fieldTimes" aria-label="拍摄时间线" role="region"></div></details>
+<div class="pcPanel"><label>拍摄阶段 · 每行一个要求<textarea id="fieldNotes" rows="3" placeholder="敬茶 1张&#10;全家福 2张"></textarea></label>
+<div class="fieldRevision"><small id="fieldReviewNote" role="status"></small><button type="button" id="fieldRestore" hidden>恢复上次清单</button></div>
+<div id="fieldCueControls">
+<label class="pcCheck"><input type="checkbox" id="fieldLinks" aria-describedby="fieldLinkNote">使用清单中的人物与拍摄对象关联</label>
+<small id="fieldLinkNote">默认只查文件名和相机拍摄时段。不会识别人脸。</small>
+</div>
+<label class="pcCheck"><input id="fieldDone" type="checkbox">我已核实全部机位与存储卡传输完成</label>
+<label class="pcCheck"><input type="checkbox" id="fieldPin" aria-describedby="fieldPinHelp">在工作台显示现场静默条</label>
+<small id="fieldPinHelp">关闭核查窗口后显示。不会主动收音或播报。可在助手中说“延后补拍提醒”，确认后延后 5 分钟。</small>
+<div class="pcRow"><button id="fieldRefresh">检查当前阶段</button><small>现场记录只保留在当前项目窗口，交接前可导出。</small></div>
+<details id="fieldHandoff">
+<summary>交接核对</summary>
+<small>同一项目版本可对照机身、阶段和提醒。摘要不含照片、文件名、阶段原文或备注。仅供人工核对，不会合并或发送记录。</small>
+<div class="pcRow">
+<button type="button" id="fieldShare" disabled>导出交接摘要</button>
+<button type="button" id="fieldChoose" disabled>核对对方摘要</button>
+<input id="fieldPeer" type="file" accept=".json,application/json" aria-label="选择交接摘要" hidden>
+</div>
+<small id="fieldShareHelp">请先完成原片扫描，并检查至少一项必拍要求。</small>
+<small id="fieldComparison" role="status"></small><div id="fieldDifferences"></div>
+</details>
+<div id="fieldReminder" role="status" hidden></div><div id="fieldStages"></div></div>
+</dialog>
+<dialog id="briefSheet" class="pcSheet">
+<div class="row split"><h2>拍摄与交付清单</h2><button data-close>关闭</button></div>
+<small id="briefGuide">每行一个要求。时间用 24 小时制，数量用数字。禁发照片也需关联，备选不占必交名额。确认后仅可按整套清单输出。</small>
+<details id="orderDesk" class="pcPanel" hidden>
+<summary id="orderTitle">商品输出与交付核对</summary>
+<small id="orderGuide">按 SKU、色号、规格、角度及渠道命名。保留原比例，只缩小，不放大。输出 sRGB 并移除定位。</small>
+<fieldset id="siteScope" hidden>
+<div class="pcRow">
+<label>客户代号<input id="orderAudience" maxlength="32" autocomplete="off" placeholder="使用英数代号"></label>
+<label>交付用途<select id="orderPurpose"></select></label>
+<label>输出顺序<select id="orderSequence"><option value="sheet">按清单行</option><option value="room">按楼层与房间</option><option value="period">按拍摄时段</option></select></label>
+</div>
+<small>先生成本地待审文件。打开目录逐张检查镜面、门牌、屏幕和其他隐私区域。仅在确认全部项目后生成独立的已复核副本。更改客户或用途须重新复核。</small>
+</fieldset>
+<fieldset id="orderChannels" aria-label="渠道规格"></fieldset>
+<small id="orderWhiteNote">勾选白底后，核对四角各 5% 区域的最低通道均值是否达到 245。主体、色号与角度仍需人工复核。</small>
+<div class="pcRow"><button id="orderPreview">预演输出</button><span role="status" id="orderNote"></span></div>
+<progress hidden id="orderProgress" aria-label="已完成照片"></progress>
+<div id="orderRows" role="region" aria-label="原片与成品对应表" tabindex="0"></div>
+<section id="orderLoupe" class="pcPanel" hidden aria-labelledby="orderLoupeTitle">
+<div class="pcRow"><b id="orderLoupeTitle"></b><button id="orderLoupeClose">收起预览</button></div>
+<p role="status" id="orderLoupeNote"></p>
+<div id="orderLoupeBody" hidden>
+<canvas id="orderLoupeCanvas" tabindex="0" aria-label="成品预览。点按标记，或方向键移动十字线并按回车标记"></canvas>
+<small>虚线是候选，琥珀色实线表示待核。按方向键移动十字线，回车或点按画面标记。请在待审目录核对原尺寸文件。</small>
+<div id="orderLoupeEdit">
+<div class="pcRow">
+<label>标记类型<select id="orderCategory"><option value="mirror">镜中人物</option><option value="number">门牌</option><option value="screen">屏幕</option><option value="private">其他隐私</option></select></label>
+<label>范围<select id="orderZoneSize"><option value="0.1">小</option><option value="0.22" selected>中</option><option value="0.4">大</option></select></label></div>
+<label id="orderGuideToggle" class="pcCheck"><input id="orderGuides" type="checkbox" checked>显示候选位置</label>
+<div id="orderHints" class="pcRow"></div></div>
+<div id="orderZoneList" aria-label="成品隐私区域"></div>
+</div></section>
+<div class="pcRow"><button hidden id="orderHistory">对照过往交付</button><small id="orderHistoryInfo" role="status"></small></div>
+<section id="orderDiff" class="pcPanel" hidden aria-label="交付修订对照">
+<label>本客户同用途的历史批次<select id="orderEditions"></select></label>
+<small id="orderEditionId"></small><div id="orderDelta"></div><small>仅比对本机历史记录。更改用途或客户后需重新复核，未复查历史目录及内容。</small></section>
+<details id="orderPath" hidden><summary id="orderPathLabel">查看成品目录</summary><small id="orderLocation"></small></details>
+<label class="pcCheck" id="orderConsentBox" hidden><input type="checkbox" id="orderConsent">名称、原片和渠道规格已核对</label>
+<label class="pcCheck" id="orderApproveBox" hidden><input type="checkbox" id="orderReview"><span id="orderReviewText">已逐张核对实际成品的商品、色号、规格与角度</span></label>
+<div class="pcRow"><button hidden id="orderRun" class="primary">开始输出</button><button hidden id="orderPause">写完此张暂停</button>
+<button hidden id="orderCheck">回读成品</button><button hidden class="primary" id="orderApprove">批准此批成品</button><button hidden id="orderDownload">下载核对表</button></div>
+</details>
+<div class="pcRow"><label>任务模板<select id="briefType"><option value="blank">自定义</option><option value="client">客户清单</option><option value="wedding">婚礼</option><option value="conference">会议</option><option value="travel">旅行</option></select></label>
+<label>目标张数<input id="briefLimit" type="number" min="1" step="1"></label>
+<label>导入 UTF-8 文本<input type="file" id="briefFile" accept=".txt,.md,text/plain"></label></div>
+<details id="shotImport" class="pcPanel"><summary>按题材导入镜头表</summary>
+<div class="pcRow"><label>表格类型<select id="shotKind"><option value="portrait">人像与合影</option><option value="product">商品与静物</option><option value="space">建筑与空间</option></select></label>
+<label>文件编码<select id="shotEncoding"><option value="utf-8">UTF-8</option><option value="gb18030">GB18030 / GBK</option><option value="big5">Big5</option><option value="utf-16le">UTF-16 LE</option><option value="utf-16be">UTF-16 BE</option></select></label>
+<label>读取表格<input type="file" id="shotFile" accept=".csv,.tsv"></label><button id="shotExample">填入示例</button></div>
+<textarea id="shotData" rows="4" aria-label="镜头表数据" placeholder="粘贴 CSV 或从电子表格复制，首行为列名"></textarea>
+<small>每行一个镜头。留空状态默认为必拍，备选、暂缓、豁免不计入最低数量，禁止交付的照片需明确标为禁发。</small>
+<small id="shotPeopleHint">同一角色有多人时，可加“人物代号”列。用 001、002 等本场代号区分。检查后可在导入前换人。</small>
+<div id="shotMap" class="pcRow"></div><div id="shotPeople"></div><button id="shotPreview">检查字段与行号</button><div id="shotResult"></div>
+<button class="primary" id="shotUse" disabled>加入当前清单</button></details>
+<button id="briefShow" hidden>编辑清单原文</button><textarea id="briefText" rows="4" maxlength="16000" aria-label="客户要求或议程" aria-describedby="briefGuide" placeholder="14:00–14:30 敬茶 1张&#10;双方父母合影 2张&#10;禁发 后台花絮"></textarea>
+<div class="pcRow"><button id="briefParse" data-pc-icon="check">拆分要求</button><button id="briefRemove">移除已确认清单</button><button id="briefResume">使用已确认方案输出</button></div>
+<details class="pcPanel"><summary>客户改选与取消</summary>
+<div class="pcRow"><label>客户确认 · 必交<textarea id="clientKeep" rows="3" placeholder="每行一个项目内原片名"></textarea></label>
+<label>客户取消 · 禁发<textarea id="clientDrop" rows="3" placeholder="每行一个项目内原片名"></textarea></label></div><small>需与当前项目相对路径完全一致。改动后须重新预览整组。</small></details>
+<details id="siteBoard" class="pcPanel" hidden>
+<summary>空间与机位 · 缺拍检查</summary>
+<small>平面图仅在本次清单窗口内使用，关闭或重读清单后清除。选择对应楼层，再在图上点按放置机位。未加载平面图时可用空白网格。</small>
+<div class="pcRow"><label>楼层<select id="siteFloor"></select></label><label>客户用途<select id="siteUse"></select></label>
+<button id="siteLoadPlan">选择本层平面图</button><input id="sitePlan" type="file" accept="image/png,image/jpeg,image/webp" hidden></div>
+<div id="siteFilters" class="pcRow">
+<label>房间<select id="siteRoom"></select></label>
+<label>拍摄时段<select id="sitePeriod"></select></label>
+<label>核对范围<select id="siteState">
+<option value="">全部视角</option><option value="gap">缺候选</option><option value="held">暂缓</option>
+<option value="waived">豁免</option><option value="ban">禁发</option><option value="ready">必拍候选已齐</option>
+</select></label>
+<button id="siteReset">清除本层筛选</button>
+</div>
+<div class="pcRow" id="siteSummary">
+<progress id="siteCoverage" max="1" value="0" aria-label="当前范围必拍视角候选齐备进度"></progress>
+<small id="siteCoverageText"></small>
+<button id="siteNextGap">下一缺口</button></div>
+<details id="siteSchedule" class="pcPanel">
+<summary>按机位核对昼夜与交付用途</summary>
+<small>按当前筛选范围分组。未列入清单的时段留空，暂缓和豁免保留原说明。候选齐备仍需确认方案。</small>
+<div id="siteScheduleRows" role="region" tabindex="0" aria-label="当前楼层时段对照"></div></details>
+<div id="siteSplit"><div>
+<div id="siteMap"><canvas id="siteCanvas" width="840" height="540" tabindex="0" aria-label="机位位置。方向键移动，回车放置，按住 Shift 加快"></canvas><div id="sitePins"></div></div>
+<div class="pcRow"><label>朝向 · 正上方为 0°<input id="siteHeading" type="number" min="0" max="359" step="1"></label><button id="sitePlace">放置或移动</button><button id="siteUndo">撤销机位</button></div>
+<small id="siteHint" role="status"></small>
+</div>
+<div><div id="siteTotal" role="status"></div><div id="siteViews" role="group" aria-label="本层机位，方向键选择，Home 和 End 跳至首尾"></div></div></div>
+<div id="siteNearby" class="pcRow"></div>
+<details id="revisit" class="pcPanel" hidden><summary>复拍对齐与日夜窗景</summary>
+<small>选择两张同机位候选，或从本机载入历史参考与一张新片对照。仅在预览重合范围内比较亮度变化。</small>
+<details id="visitLibrary">
+<summary>本机历史机位库</summary>
+<small>用相同场地代号查找同楼层、房间、机位和朝向的记录。仅在来源项目保存索引。引用需要旧项目和原片在线，撤回不删原片。</small>
+<div class="pcRow">
+<label>场地代号<input id="viewName" type="text" maxlength="32" placeholder="例如 展馆 03" autocomplete="off"></label>
+<button id="viewFind">查找记录</button>
+</div>
+<div class="pcRow">
+<label>本次候选<select id="viewPhoto"></select></label>
+<label>本次灯光<select id="viewLight"></select></label>
+<button id="viewSave">登记为参考</button>
+</div>
+<div class="pcRow"><label>同机位记录<select id="viewHistory" aria-describedby="viewDetail" disabled></select><small id="viewDetail"></small></label>
+<button id="viewUse" class="primary" disabled>载入对照</button><button id="viewForget" disabled>撤回引用</button></div>
+<p id="viewNote" role="status"></p>
+</details>
+<div id="viewBar" class="pcRow" hidden><strong id="viewCaption"></strong><button id="viewBack">退出历史对照</button></div>
+<div id="visitImages"></div>
+<div class="pcRow"><label>标记方式<select id="visitMode"><option value="manual">三对控制点</option><option value="window">窗景两角</option></select></label>
+<button id="visitUndo">撤销最后一点</button><button id="visitReset">清除标记</button></div>
+<small>点击两张图中相同的建筑细节，交替标记三对分散的点。窗景只需在历史图上标记两个对角。可用方向键移动，回车放置。</small>
+<div class="pcRow"><button id="visitRun">对齐复拍</button>
+<label>窗景复核<select id="visitVerdict"><option value="pending">待核对</option><option value="reflection">反光</option><option value="fixtures">灯光变化</option><option value="view">窗外变化</option><option value="redo">需补拍</option></select></label>
+<button id="visitSave" disabled>下载复拍记录</button></div><p id="visitStatus" role="status"></p>
+</details>
+<details id="roomLayers" class="pcPanel" hidden>
+<summary>当前视角 · 曝光分层与墙面检查</summary>
+<small id="roomGuide"></small>
+<div class="pcRow" id="roomRoles"></div>
+<label class="pcCheck"><input type="checkbox" id="roomSkip">确认此视角无需窗景层</label>
+<div class="pcRow">
+<label>参考材质<select id="roomSurface"><option value="unknown">待核</option><option value="matte">哑光墙面</option><option value="glass">玻璃</option><option value="mirror">镜面</option></select></label>
+<label>色调意图<select id="roomLight"><option value="unset">待核</option><option value="neutral">中性墙面</option><option value="warm">保留暖灯</option><option value="natural">保留自然光</option><option value="mixed">混合光源</option></select></label>
+<button id="roomRun">检查本视角</button></div>
+<p id="roomStatus" role="status"></p>
+<div id="roomProof" hidden>
+<small>在室内层上点按墙面，或聚焦后用方向键移动观察点，再按回车取样。RGB 来自预览，不自动调整白平衡。高反光区域请以原片为准。</small>
+<div id="roomPairs"></div>
+<section id="roomWall" class="roomDetail" aria-label="同空间墙面参考">
+<b>墙面参考</b><p id="roomWallHint" role="status"></p>
+<div class="pcRow"><button id="roomPinWall">以此处为参考</button><button id="roomUnpinWall">移除参考</button></div>
+</section>
+<section id="roomChanges" class="roomDetail" aria-label="局部差异复核">
+<b>局部差异</b><p id="roomCount"></p>
+<div id="roomFindings" class="pcRow"></div>
+<div id="roomSpot" hidden>
+<div id="roomCrops"></div>
+<div class="pcRow">
+<label>这处差异<select id="roomObservation"><option value="">待判断</option><option value="halo">疑似光晕</option><option value="reflection">玻璃反射</option><option value="movement">移动物</option><option value="dismiss">排除误报</option><option value="uncertain">无法确认</option></select></label>
+<label>判断依据<select id="roomExplain"><option value="">未选择</option><option value="normal">正常反射</option><option value="intent">刻意布光</option><option value="curtain">窗帘或树影</option><option value="people">人物移动</option><option value="parallax">视差或错位</option><option value="exposure">曝光变化</option></select></label>
+<button id="roomRecord">记录判断</button><button id="roomRemove">撤回判断</button></div>
+</div>
+<small id="roomSpotHint" role="status"></small>
+</section>
+<div class="pcRow"><label>人工复核<select id="roomJudgment"><option value="pending">待复核</option><option value="reflection">正常反射</option><option value="lighting">刻意布光</option><option value="movement">移动物</option><option value="halo">光晕需返修</option><option value="uncertain">无法确认</option></select></label>
+<button id="roomSave">下载本视角复核记录</button></div>
+</div></details>
+<div class="pcRow"><button id="siteAssign">关联当前视角照片</button><button id="siteShare">下载去定位统计</button></div>
+<small>统计仅含行号、状态和候选数量，不含楼层、房间、平面图、坐标、照片或文件名。候选不等于确认交付。</small>
+</details>
+<details id="productBoard" class="pcPanel" hidden><summary>商品必拍矩阵与扫码分段</summary>
+<p id="productCount" role="status"></p>
+<div class="pcRow"><label>角度<select id="productAngle"></select></label><label>色号<select id="productColor"></select></label>
+<label class="pcCheck"><input id="productMissing" type="checkbox">只看缺口</label></div>
+<small>按行选择拍摄目标。可将下方候选照片拖入目标，或用帧号加入。本次只改候选，最终交付仍按清单独立核对。</small>
+<div id="productGrid"></div>
+<div class="pcRow"><label>候选帧号<input id="productPhoto" type="number" step="1" min="1"></label>
+<button id="productAdd">加入当前行</button><button id="productUndo" disabled>撤销上次关联</button></div>
+<details class="pcPanel" id="productTransfer">
+<summary>移动候选或跨角度复用</summary>
+<small>只在当前商品与色号的同规格行之间操作。移动会移出原行，复用会保留原行。已有候选和指定帧不会被替换。</small>
+<div class="pcRow">
+<label>当前行已关联帧<select id="transferFrame"></select></label>
+<label>目标角度与渠道<select id="transferTarget"></select></label>
+<label>处理方式<select id="transferMethod"><option value="move">移动</option><option value="copy">保留两处</option></select></label>
+<button id="transferPreview">预览变化</button></div>
+<div id="transferResult" hidden>
+<div id="transferViews"></div>
+<label class="pcCheck"><input type="checkbox" id="transferConsent">已核对原行缺口和目标中的已有候选</label>
+<div class="pcRow"><button id="transferApply" disabled>确认移动</button><button id="transferReset">取消</button></div>
+</div>
+<p id="transferStatus" role="status"></p>
+</details>
+<details id="seriesPanel" class="pcPanel">
+<summary>多光位与摆盘阶段</summary>
+<small>仅使用本行已关联候选。每帧只分配一个位置，同位置的其他照片保留为替代。关闭清单前请下载记录。</small>
+<div class="pcRow"><label>拍摄内容<select id="seriesType"><option value="light">透明与反光商品</option><option value="food">菜单与摆盘</option></select></label>
+<label>候选帧<select id="seriesPick"></select></label></div>
+<div id="seriesFood" class="pcRow" hidden><label>菜名<input id="seriesDish" maxlength="64" autocomplete="off"></label>
+<label>菜单版本<input id="seriesMenu" maxlength="64" autocomplete="off" placeholder="例如 冬季版 2"></label></div>
+<div class="pcRow"><label>拍摄位置<select id="seriesRole"></select></label>
+<button id="seriesAssign">记录位置</button><button id="seriesRemove">撤销此帧</button></div>
+<p id="seriesStatus" role="status"></p>
+<div id="seriesProof"></div>
+<div class="pcRow"><button id="seriesCheck">复查原片</button><button id="seriesSave" disabled>下载本行序列</button></div>
+<details id="seriesHistory">
+<summary>接续其他项目的菜单</summary>
+<small>只比对本行候选的文件内容。下载的记录含菜名、版本和原片摘要，请妥善保管。最多保留 48 次记录。</small>
+<div class="pcRow">
+<input id="menuFile" type="file" accept="application/json,.json" hidden>
+<button id="menuChoose">选择序列文件</button>
+<label>历史记录<select id="menuVersion" disabled></select></label>
+<button id="menuPreview" disabled>比对原片</button>
+</div>
+<p id="menuStatus" role="status"></p>
+<div id="menuMatches" role="region" aria-label="历史菜单与本行候选的比对结果"></div>
+<div class="pcRow">
+<button id="menuApply" class="primary" disabled>确认接续</button>
+<button id="menuUndo" disabled>撤销接续</button>
+<button id="menuForget" disabled>解除历史关联</button>
+</div>
+</details>
+</details>
+<details id="productCompare"><summary>同款比色与边界检查</summary>
+<p>先给同一 SKU、色号和规格的两个角度分别关联照片。点按画面选取同一材质，也可用方向键移动取样框。</p>
+<div class="skuPair"><label>参考角度<select id="skuRef"></select></label><label>对照角度<select id="skuFrame"></select></label></div>
+<div class="pcRow">
+<label>光源<select id="skuLight"><option value="mixed">混合或不确定</option><option value="day">同一自然光</option><option value="flash">同一闪光灯</option><option value="continuous">同一常亮灯</option></select></label>
+<label>材质<select id="skuMaterial"><option value="matte">哑光</option><option value="gloss">反光</option><option value="glass">透明</option></select></label>
+<label>取样对象<select id="skuTarget"><option value="surface">材质表面</option><option value="grey">中灰卡</option><option value="chart">同一色块</option></select></label>
+<label>取样框边长<select id="skuRadius"><option value="0.04">短边 8%</option><option value="0.08" selected>短边 16%</option><option value="0.16">短边 32%</option></select></label>
+</div>
+<div class="pcRow"><button id="skuRun" disabled>并排对照</button><button id="skuPin" aria-pressed="false" disabled>固定参考</button><button id="skuReset">取样回中</button></div>
+<details id="skuCard" class="pcPanel">
+<summary>保存与恢复商品参考</summary>
+<p>固定后可保存一张本地参考卡。卡片包含商品行和取样条件，不含图像、文件名、路径或目测意见。</p>
+<div class="pcRow">
+<button id="skuCardSave" disabled>保存参考卡</button>
+<button id="skuCardChoose" disabled>读取参考卡</button>
+<input type="file" id="skuCardFile" accept=".json,application/json" hidden>
+</div>
+<small>恢复时先选好原参考和本次对照照片。相同货号、色号、规格、角度和渠道可重新核对。更换原片或调色后请重新取样。</small>
+<div id="skuCardPreview" hidden><p id="skuCardSettings"></p>
+<div class="pcRow"><button id="skuCardApply">复核并固定参考</button><button id="skuCardCancel">取消</button></div></div>
+<p id="skuCardStatus" role="status"></p></details>
+<p role="status" id="skuStatus"></p>
+<div id="skuDisplayBar" hidden>
+<div class="pcRow"><label>并排预览色域<select id="skuDisplay"><option value="srgb">sRGB</option><option value="display-p3">Display P3 画布</option></select></label>
+<small role="status" id="skuDisplayState"></small></div>
+<small>只转换两张 sRGB 预览的显示，不扩展原色域。色差、放大细节与原取样保持不变。切换后需重新目测。</small></div>
+<div id="skuViews" class="skuPair"></div>
+<div id="skuMeasure"></div>
+<div id="skuDetailTools" hidden>
+<div class="pcRow"><button type="button" id="skuDetail">放大检查取样点</button><label>显示倍率<select id="skuScale"><option value="1">100%</option><option value="2">200%</option><option value="4">400%</option></select></label></div>
+<small id="skuPatchHelp">点按细节可移动检查点。方向键平移，Shift 加方向键移动一个像素，Home 回到取样点。两张同步登记时各自使用当前检查点。</small>
+<div id="skuPatches" class="skuPair"></div>
+<div id="skuMarkTools" hidden>
+<small>用上方照片选择检查点，圆圈标出实际位置。只记录人工判断，不改动照片。当前比色记录只含这两张照片。需要汇总其他角度时，暂存检查点并单独下载。</small>
+<div class="pcRow"><label>标记范围<select id="skuWhich"><option value="1">对照图</option><option value="0">参考图</option><option value="both">两张各自的检查点</option></select></label>
+<label>处理意见<select id="skuReason"><option>返工 · 划痕</option><option>返工 · 灰尘</option><option>返工 · 反射</option><option>核对 · 包装文字</option><option>保留 · 材质纹理</option><option>保留 · 印刷纹理</option></select></label>
+<button type="button" id="skuMark">记录标记</button><button id="skuStageMark">暂存到跨角度清单</button></div>
+</div>
+<ul id="skuAnnotations"></ul>
+</div>
+<details id="skuBatch" class="pcPanel" hidden>
+<summary>跨角度检查点 <span id="skuBatchCount"></span></summary>
+<small>一次核对同款同色同规格的最多 24 个检查点。已取样的位置不随倍率改变。处理意见将用于本次清单中的全部位置，关闭拍摄清单后清空。</small>
+<ol id="skuBatchRows"></ol>
+<div class="pcRow"><label>统一处理意见<select id="skuBatchReason"></select></label>
+<button id="skuBatchExport">复核并下载清单</button><button id="skuBatchClear">清空暂存</button></div>
+<p id="skuBatchStatus" role="status"></p></details>
+<details id="skuComposition" hidden><summary>按渠道设置构图范围</summary>
+<small>仅在本次清单中保留，同名渠道共用范围。留空不检查。玻璃、浅色主体、反光和阴影请目测。拖动两个端点的滑杆，让参考线与画面中的水平边重合。不会自动裁切。</small>
+<div id="skuThresholds"></div><p id="skuValidation" role="alert"></p>
+<div id="skuLimitTools" class="pcRow">
+<button id="skuLimitsSave">保存当前渠道范围</button><button id="skuLimitsLoad">读取范围文件</button>
+<input id="skuLimitsFile" type="file" hidden accept=".json,application/json">
+<button id="skuLimitsRestore" hidden>应用以上范围</button><button id="skuLimitsUndo" hidden>撤销范围导入</button>
+</div><p id="skuLimitsStatus" role="status"></p>
+</details>
+<div class="pcRow"><label>摄影师目测<select id="skuOpinion" disabled><option value="">尚未核对</option><option>一致</option><option>需要调整</option><option>保留刻意差异</option><option>无法确认</option></select></label>
+<button id="skuSave" disabled>下载核查记录</button></div>
+<small>按已保存调整生成 sRGB 预览。虚线为白底主体估计。色差仅比较取样框，不代表整件商品。固定参考并完成目测后可下载，不改变交付许可。</small>
+</details>
+<details id="productSegment"><summary>录入场记板或扫码文本</summary>
+<p id="productLabel"></p>
+<details id="slatePanel" class="pcPanel">
+<summary>连续场记 · 检查漏扫和换卡</summary>
+<label for="slateInput">每行填写首帧、尾帧、SKU，用空格或制表符隔开</label>
+<textarea rows="4" id="slateInput" spellcheck="false" autocomplete="off" maxlength="16000" placeholder="1 3 0001&#10;4 4 #换卡&#10;5 7 0002" aria-describedby="slateHint"></textarea>
+<small id="slateHint">首尾都计入。场记板或换卡测试帧用 #跳过 或 #换卡，不加入候选。漏扫可先填 ?，补全前整批暂停。范围外不作推断。</small>
+<div class="pcRow"><button id="slateCheck">核对连续记录</button><button id="slateClear">清空记录</button></div>
+<p role="status" id="slateState"></p><div id="slateRows" aria-label="场记各段与边界" role="group"></div>
+</details>
+<small id="slateSelection"></small>
+<div class="pcRow"><label>SKU 原文<input type="text" autocomplete="off" maxlength="70" id="productCode" placeholder="保留前导零"></label>
+<label>首帧<input id="productFirst" type="number" min="1" step="1"></label><label>尾帧<input id="productLast" type="number" min="1" step="1"></label>
+<button id="productPreview">核对边界</button></div>
+<div id="productRange"></div>
+<div id="productDecision" hidden>
+<label class="pcCheck"><input type="checkbox" id="productConfirm">我已逐张核对货号、颜色、角度和换卡边界</label>
+<button id="productBind" disabled>关联本段候选</button>
+</div>
+</details><p id="productStatus" role="status"></p></details>
+<div id="briefRows" role="group" aria-label="逐行核对要求"></div>
+<div class="pcPanel" id="briefChoose" hidden>
+<div class="row split briefOrigin"><div><small id="briefLine"></small><b id="briefSource"></b></div><button type="button" id="briefJump" data-pc-icon="search">定位原文</button></div>
+<p id="briefIssue" role="status" hidden></p>
+<div id="briefAssign">
+<details id="briefPins"><summary>指定不可替代照片 <span id="briefPinCount"></span></summary>
+<small id="briefPinHelp">先关联照片，再指定必须用于这一项的原片。每张只能指定给一项。</small>
+<div class="pcRow"><label>已关联照片<select id="briefPinChoice" aria-describedby="briefPinHelp"></select></label><button type="button" id="briefPin">指定此片</button></div>
+</details>
+<div class="pcRow briefSearch">
+<label>搜索全部原片<input type="search" id="briefQuery" placeholder="文件名、路径或项目标记"></label>
+<button id="briefUse">从图库加入</button><button id="briefReset">清空关联</button><button type="button" id="briefLinkUndo" data-pc-icon="undo" aria-label="撤销本项上次关联或指定调整" disabled>撤销</button></div>
+<div id="briefFacets" role="group" aria-label="按候选线索筛选"></div>
+<p id="briefBlocked" role="status" hidden></p>
+<div class="pcRow"><small id="briefHint" role="status"></small><button type="button" id="briefRecallAction" hidden>重试线索</button></div><div id="briefEmpty" hidden><span id="briefEmptyHint"></span><button type="button" id="briefShowAll">查看全部原片</button></div>
+<div id="briefPhotos" class="pcPhotos" role="group" aria-label="候选照片"></div></div></div>
+<section id="briefConflict" tabindex="-1" aria-labelledby="briefConflictTitle" hidden>
+<h3 id="briefConflictTitle">需要调整清单</h3><p id="briefConflictReason"></p>
+<p id="briefConflictFiles"></p><div id="briefFixes"></div>
+</section>
+<div id="briefResult" hidden><div class="row split"><h3>逐项检查</h3><button type="button" id="briefGridView" aria-pressed="false">九宫格简览</button></div>
+<div id="briefDetails">
+<div id="briefTotals" aria-label="整组检查结果"></div>
+<small id="briefTight"></small><div id="briefLedger"></div>
+<div id="briefReceipt" class="row split" hidden><small id="briefReceiptNote" role="status"></small><button type="button" id="briefVerify">核对成品</button></div>
+<div id="briefTable" role="table" aria-label="入选、客户确认与交付核对"></div>
+<div class="pcRow"><label>移出<select id="briefOut"></select></label><label>换入<select id="briefIn"></select></label><button id="briefSwap">预览替换</button><button type="button" id="briefSwapUndo" data-pc-icon="undo" hidden>撤销替换</button></div>
+<div id="briefCompare" class="pcCompare"></div><p id="briefDelta" role="status" hidden></p></div>
+<div id="briefCards" class="pcPhotos"></div>
+<div id="briefPages" class="row split" hidden><button type="button" id="briefPrev" data-pc-icon="left">上一组</button><b id="briefPage" aria-live="polite"></b><button type="button" id="briefNext" data-pc-icon="right">下一组</button></div></div>
+<div class="pcActions"><span id="briefStatus" role="status"></span><button id="briefPlan" disabled>预览整组</button><button id="briefApply" class="primary" disabled>确认清单</button></div>
+</dialog>
+<dialog id="tasteSheet">
+<div class="row split"><h2>选片偏好</h2><button data-close>关闭</button></div>
+<p>按意见来源分开记录人工判片与比片。记录仅存于本项目，不上传照片，也不会自动调整排序。</p>
+<section class="tasteRecorder" aria-label="项目记录设置">
+<div class="row split"><label>记录来源 <select id="tasteRole"><option value="photographer">摄影师</option><option value="lead">主摄</option><option value="client">客户</option><option value="delivery">交付审核</option></select></label><button id="tasteToggle" class="primary">开启记录</button></div>
+<p id="tasteSummary" role="status"></p>
+</section>
+<details id="holdoutDesk" class="pcPanel">
+<summary data-pc-icon="check">五题材偏好验证</summary>
+<p>用已获授权的匿名评估副本检查新排序。每次留出整位摄影师或整场拍摄，只用其余场次计算。不会读取本项目的判片记录或自动更换规则。</p>
+<label>匿名快照 · JSON，最多 2 MB、80 场<input id="holdoutFile" type="file" accept=".json,application/json"></label>
+<small>仅使用 pixcull.holdout.v1，不含照片。未完成、未授权、有争议、撤回或重复使用素材的记录将被隔离。</small>
+<label>本次额外排除的场次编号<textarea id="holdoutOmit" rows="2" autocomplete="off" maxlength="7800" spellcheck="false" placeholder="可选，每行一个匿名编号"></textarea></label>
+<small>只影响本次计算。清空输入再计算可恢复，快照中原有的撤回始终有效。</small>
+<div class="pcRow"><button id="holdoutRun" type="button" class="primary" disabled>在本机验证</button>
+<button id="holdoutStop" type="button" hidden>停止验证</button><button id="holdoutClear" type="button" disabled>清除副本</button></div>
+<p role="status" id="holdoutStatus">请选择单独导出的评估副本。</p>
+<section id="holdoutReport" hidden aria-label="五题材验证结果">
+<small id="holdoutSources"></small>
+<small id="holdoutExcluded"></small>
+<label>复核题材<select id="holdoutGenre"></select></label>
+<div id="holdoutAxes"></div>
+<small>比较基础排序和候选排序。F1 综合考虑选中率与找回率，越高越好。只要原本保留的关键照片新增漏选，就保留基础排序。</small>
+<button type="button" id="holdoutSave" data-pc-icon="download">下载五题材匿名报告</button>
+</section>
+</details>
+<details id="tasteReview" class="pcPanel">
+<summary data-pc-icon="history">回看偏好记录</summary>
+<div class="pcRow tasteBrowse"><label>查看来源<select id="tasteBrowseRole"></select></label><small>仅切换回看内容，不改变记录来源。</small></div>
+<p id="tasteReviewStatus" role="status"></p>
+<button type="button" id="tasteRetry" data-pc-icon="refresh" hidden>重新读取</button>
+<section id="tasteRecordBody" hidden aria-label="当前来源的偏好记录">
+<dl id="tasteMetrics">
+<div><dt>保留</dt><dd id="tasteKept"></dd></div>
+<div><dt>淘汰</dt><dd id="tasteRejected"></dd></div>
+<div><dt>相对偏好</dt><dd id="tasteCompared"></dd></div>
+<div><dt>已撤销</dt><dd id="tasteRevoked"></dd></div>
+</dl>
+<small id="tasteExplanation"></small>
+<ol id="tasteTimeline" aria-label="判片与比片历史，最新在前"></ol>
+<div class="row split" id="tastePager"><button type="button" id="tasteNewer" data-pc-icon="left">较新</button><span id="tastePage" aria-live="polite"></span><button type="button" id="tasteOlder" data-pc-icon="right">较早</button></div>
+</section>
+</details>
+<details id="styleLab" class="pcPanel">
+<summary>个人版本对照与静默时段</summary>
+<p>仅使用摄影师个人记录。对照会读取当前选区的评分，不修改判片、输出或团队模板。</p>
+<div class="pcRow"><label>基线<select id="styleA"></select></label><label>试用<select id="styleB"></select></label>
+<button id="styleAB">同组对照</button><button id="styleBaseline">切回基线</button></div>
+<div id="styleMatch" aria-live="polite"></div>
+<div class="pcRow"><button id="styleSnapshot">保存个人版本</button><button id="stylePortable">导出试用版</button><button id="styleRemove">移除试用版</button></div>
+<p>保存下方「排序偏好与对照」中此项目的四项手动调节。导出只含权重。</p>
+<div class="pcRow"><label>导入为独立版本<span class="styleFile"><span>选择个人规则文件</span><input type="file" accept=".json" id="styleImport"></span></label></div>
+<details id="styleHistory">
+<summary data-pc-icon="history">历史比片与个人偏好迁移</summary>
+<p>只用同题材的个人首选。按比片先后回放上方两个版本，保留最近的独立组做验证。不会改写历史交付或替换当前规则。</p>
+<section id="historyOrigin">
+<label>历史来源<select id="historySource"></select></label>
+<label id="historyFileRow">旧项目比片 · JSON ≤ 512 KiB<span class="styleFile"><span id="historyFileName">选择比片文件</span><input id="historyFile" type="file" accept=".json,application/json"></span></label>
+<small id="historyHint"></small>
+<div class="historyActions">
+<button id="historyRun" class="primary">只读回放</button>
+<button id="historyRank">试排当前选区</button>
+<button id="historyStop" hidden>停止回放</button>
+</div>
+<p id="historyStatus" role="status"></p>
+</section>
+<section id="historyReview" hidden aria-label="历史回放结果">
+<div id="historyWindows"></div>
+<section id="historyDecision"></section>
+<div id="historyOrder" class="pcCompare"></div>
+<button id="historySave" hidden>将此来源保存在本项目</button>
+</section>
+<div class="historyActions">
+<button id="historyForget" hidden>忘记这个来源</button>
+<button id="historyClear">清空预览</button>
+</div>
+<section id="historyShare">
+<strong>从本项目带走个人偏好</strong>
+<small>仅导出当前题材已评分的个人比片、先后顺序、来源代号和数值特征。不含照片、路径、人名、团队意见或已导入副本。文件含个人选择，请妥善保存。</small>
+<button id="historyExport">导出本项目比片</button>
+</section>
+<section id="historyConfirm" tabindex="-1" hidden>
+<p id="historyImpact"></p><div class="historyActions"><button id="historyYes">确认</button><button id="historyNo">取消</button></div>
+</section>
+</details>
+<div class="pcRow"><label>每轮最多<select id="askCap"><option value="1">1 组</option><option value="2">2 组</option><option value="3">3 组</option></select></label>
+<label>静默开始<input type="time" id="askBegin"></label><label>结束<input type="time" id="askEnd"></label></div>
+<small>本机时间，开始与结束相同时不限制时段。每个来源仍只询问一轮。</small>
+<div class="pcRow"><label class="pcCheck"><input type="checkbox" id="askMute">此项目不再询问</label>
+<button id="askSave">保存提问偏好</button></div>
+<p id="styleLabNote" role="status"></p></details>
+<details id="styleEditor" class="pcPanel">
+<summary data-pc-icon="sliders">排序偏好与对照</summary>
+<div class="pcRow"><label>规则范围<select id="styleScope"><option value="project">此项目</option><option value="group">仅此组 · 当前选区</option><option value="purpose">指定用途</option><option value="personal">个人默认模板</option><option value="team">团队模板 · 仅本机</option></select></label>
+<label id="styleLibrary" hidden>已存模板<select id="styleTemplate"></select></label>
+<label id="styleContextField" hidden>名称<input id="styleContext" maxlength="40" placeholder="如 画册初选"></label>
+<button id="styleRead">读取规则</button></div>
+<small id="styleHelp"></small>
+<div class="pcAxes" id="styleAxes"></div>
+<label class="pcCheck"><input id="styleLearn" type="checkbox" aria-describedby="stylePrivacy">用本项目的比片记录优化预览</label>
+<small id="stylePrivacy">在本机计算，保存与导出仅含手动调整。</small>
+<div class="pcRow styleActions"><button id="styleSave">保存规则</button><button id="styleRestore">撤销保存</button><button id="styleClear">清除此范围</button><button id="styleExport">导出已存规则</button><button id="stylePreview" class="primary" aria-controls="styleResults">对照排序</button><button id="styleCancel" data-pc-icon="close" hidden>取消计算</button></div>
+<p id="styleStatus" role="status"></p>
+<section id="styleModel" hidden aria-labelledby="styleCheckTitle">
+<div class="row split"><b id="styleCheckTitle">近期比片复核</b><button type="button" id="styleReturn" data-pc-icon="undo">仅看手动规则</button></div>
+<dl id="styleStats"><div><dt>手动命中</dt><dd id="styleBase"></dd></div><div><dt>叠加后命中</dt><dd id="styleProposed"></dd></div><div><dt>新增失误</dt><dd id="styleLoss"></dd></div></dl>
+<small id="styleMeaning"></small>
+</section>
+<div class="row" id="stylePrompt" hidden><button id="styleClarify" aria-describedby="styleOnce" hidden>比较分歧照片</button><small id="styleOnce">每个来源在本项目只问一轮，跳过或退出后不再问。</small></div>
+<div id="styleResults"></div>
+</details>
+<div id="tastePractice" class="row split">
+<label>试选上限<select id="tasteLimit"><option value="3">3 组</option><option value="4">4 组</option><option value="5">5 组</option></select></label>
+<button id="tasteStart" class="primary">开始试选</button>
+</div>
+<p id="tastePracticeHint" role="status"></p>
+<div id="tasteTraining" hidden>
+<div class="row split"><b id="tasteStep" aria-live="polite"></b><button id="tasteFinish">结束试选</button></div>
+<p id="tasteLoad" role="status"></p>
+<div id="tasteCards"></div>
+<div class="row end"><button type="button" id="tasteReload" data-pc-icon="refresh" hidden>重新加载</button><button id="tasteSkip">跳过这组</button></div>
+</div>
+<div class="row split tasteFoot"><button id="tasteForget">忘记偏好</button><button id="tasteExport" data-pc-icon="download">导出全部记录</button></div>
+</dialog>
+<dialog id="copilot"><div class="row split"><b id="assistantTitle">选片助手</b><span class="grow"></span><button id="setupModel">个人模型</button><button id="voice" aria-controls="audioActivity audioOptions" aria-pressed="false">开启语音</button><button data-close>关闭</button></div><div id="promptArea"><h2>想对哪些照片做什么？</h2><section id="assistantProgress" aria-label="照片检测" hidden>
+<div><span id="analysisState" role="status"></span><span id="analysisCount"></span>
+<progress id="analysisMeter" aria-label="照片检测进度"></progress>
+<small id="analysisHint">可以继续改口，检测结束后再确认。</small></div>
+<button id="pauseFromAssistant" type="button" aria-describedby="analysisHint">暂停检测</button>
+</section><aside class="stepReceipt" id="stepReceipt" aria-label="上次操作" hidden><span id="stepSummary" role="status"></span><button type="button" id="resumeOutput">继续设置输出</button></aside><p id="voiceNotice" role="status" hidden></p><textarea id="promptText" autocomplete="off" spellcheck="false" aria-label="自然语言指令" placeholder="例如，找出闭眼或过曝的照片"></textarea><div class="bundle" id="examples"></div><div class="assistantMode"><small id="modelMode" role="status">本机规则 · 中英日常用表达 · 修改须确认</small>
+<button type="button" id="endModelSessions" hidden title="结束本页全部模型授权，保留已保存的配置和密钥">结束本页授权</button></div><details id="taskModel" class="pcPanel" hidden>
+<summary>本次任务的模型与发送范围</summary>
+<div class="pcRow"><label>任务<select id="routeTask"><option value="pick">选片</option><option value="edit">调整</option><option value="deliver">交付</option></select></label>
+<label>处理方式<select id="routeModel"></select></label></div>
+<section class="routePane" id="routeDisclosure">
+<p id="routePreview"></p>
+<button type="button" id="routeInspect" aria-controls="routePacket" data-pc-icon="check">查看请求字段</button>
+<p id="routeNotice" role="status"></p>
+<section id="routePacket" hidden>
+<strong id="routeProtocol"></strong>
+<code id="routeDestination"></code>
+<p id="routeFields"></p>
+<details id="routeBody"><summary>完整请求正文</summary><pre tabindex="0" id="routeJSON"></pre></details>
+<small>只在本机组装。请求头中的认证信息不显示。预览本身不会连接模型或占用额度。</small>
+</section></section>
+<section class="routePane" id="routeSession">
+<strong>本次授权</strong>
+<p id="routeUsage" role="status"></p>
+<p id="routeDaily"></p>
+<div class="routeControls"><label>授权令牌上限<input id="routeLimit" type="number" min="1" max="10000000" inputmode="numeric"></label>
+<label>每次预留<input id="routeReserve" type="number" min="1" max="10000000" inputmode="numeric"></label>
+<button type="button" id="routeApply">限定预留</button></div>
+<small>本次授权只计操作指令。实际令牌可能超过预留，超出后拦截下一次请求。</small>
+</section>
+<section id="routeLedger" class="routePane" hidden>
+<div class="routeTitle"><strong>本项目共享用量</strong>
+<button type="button" id="routeRefresh" data-pc-icon="refresh">刷新用量</button></div>
+<small id="routeOrigin"></small>
+<div id="routeFigures"></div>
+<p id="poolLimits" role="status"></p>
+<details id="routeParts"><summary>按任务核对</summary>
+<div id="routeTaskRows"></div>
+<small>令牌总数来自服务商报告。未报告的请求单列，失败也占预留。金额来自个人配置的每次预留，不代表账单。不同币种分开统计。</small>
+</details>
+<details id="routePlan"><summary>设置共享上限</summary>
+<p>覆盖本项目中发往同一服务地址的多项授权、模型和检测。相同协议、主机与端口归为一组。工作台服务重启或 30 分钟无请求后重置，撤销单项授权不会清空。不同工作台服务进程各自计数。</p>
+<div class="routeControls"><label>共享令牌上限<input id="poolCap" type="number" min="1" max="100000000" inputmode="numeric"></label>
+<label>每次预留<input id="poolReserve" type="number" min="1" max="100000000" inputmode="numeric"></label>
+<label><span id="poolCurrency">预留费用上限</span><input id="poolMoney" type="text" inputmode="decimal" autocomplete="off" maxlength="12"></label></div>
+<small id="poolCostHelp"></small>
+<small>可单独设置令牌或费用。已设置的上限只能收紧。每日估算额度仍按原设置独立生效。</small>
+<button id="poolApply" type="button">应用共享上限</button>
+<p id="poolNote" role="status"></p>
+</details>
+</section></details>
+<details id="compoundDesk" class="pcPanel">
+<summary>分步预览与撤销</summary>
+<small>按图库显示顺序编号，用分号分隔 2–8 步。可保留、待定或调整曝光。<span class="stepExample">保留第二张；把它调亮半档；不要修改第三张</span></small>
+<div class="pcRow"><button type="button" id="splitCommand">拆分当前指令</button><button type="button" id="stepHistory">本窗口记录</button></div>
+<div id="stepChoices" role="group" aria-label="分步预览和本窗口记录"></div>
+<p id="stepStatus" role="status"></p>
+<button type="button" id="stepAccept" aria-describedby="stepStatus" hidden disabled>应用勾选步骤</button></details>
+<section id="voiceDesk" aria-label="语音与字幕">
+<div class="voicePrivacy">
+<div><small id="captureState" role="status">本机收音已关闭 · 云端音频未启用</small>
+<small id="audioScope">暂停后，本页助手和反馈查找都将停止收音与识别。</small></div>
+<button id="audioFence" type="button" aria-describedby="audioScope" aria-pressed="false">暂停音频发送</button>
+</div>
+<div id="audioActivity" hidden>
+ <div class="voiceRail"><span>收音 <time id="captureClock">00:00</time></span><span>朗读 <time id="speechClock">00:00</time></span>
+ <button type="button" id="listenPause" disabled>暂停收音</button></div>
+ <div class="voiceSignal"><small id="echoState"></small><small id="stopHint"><kbd>Esc</kbd> 停止</small><small id="inputRate" title="浏览器采样率"></small></div>
+ <small id="voiceIssue" role="status" hidden></small>
+</div>
+<details id="audioOptions" class="pcPanel">
+<summary>语音与字幕 <span id="talkLabel">自动</span></summary>
+<div class="audioDevices"><label for="inputDevice">输入设备</label><div class="voiceDeviceSelect"><select id="inputDevice"><option value="">系统默认麦克风</option></select></div><button id="listDevices">刷新设备</button></div>
+<div id="switchOffer" hidden><small id="switchHint"></small><button id="switchInput" type="button" aria-describedby="switchHint">切换收音</button></div>
+<div class="voiceLanguages">
+ <label for="speechLanguage">识别语言</label>
+ <div class="voiceDeviceSelect"><select id="speechLanguage" aria-describedby="speechNote" disabled>
+  <option value="zh">中文</option><option value="mixed" disabled>中英混合</option>
+  <option value="ja" disabled>日本語</option><option value="en" disabled>English</option>
+ </select></div>
+ <small id="speechNote">开启后使用本机中文识别。</small>
+</div>
+<div class="voiceLanguages"><label for="talkMode">对话方式</label>
+<div class="voiceDeviceSelect"><select id="talkMode" aria-describedby="talkNote"><option value="auto">自动</option><option value="brake">插话即停</option><option value="turns">轮流说话</option><option value="field">现场单句</option></select></div>
+<small id="talkNote">设备开启回声消除时，可说话打断朗读。有回声时建议轮流说话。</small></div>
+<label class="pcCheck"><input id="wholePhrase" type="checkbox" aria-describedby="wholePhraseNote">仅识别整句</label>
+<small id="wholePhraseNote">本机繁忙或字幕反复超时时可开启。停止指令也要等说完才识别。急停请按 Esc，个人口令仍在本页实时匹配。</small>
+<section id="stopSetup" aria-labelledby="stopName">
+<div class="stopHeading"><b id="stopName">个人停止口令</b><small id="stopState" role="status">未录入</small></div>
+<small id="stopHelp" aria-live="polite">建议说两遍“停止收音”。单字或常用词容易误停。仅在本页匹配，关闭助手即清除。</small>
+<small id="stopShort" role="status" hidden></small>
+<div id="stopFallback" hidden>
+<label class="pcCheck"><input id="stopThrough" type="checkbox" aria-describedby="stopThroughNote">无回声消除时也能用口令打断朗读</label>
+<small id="stopThroughNote">自动模式下，朗读时只在本页匹配停止口令，不转写。扬声器回声也可能触发，建议戴耳机。</small>
+</div>
+<div class="stopActions"><button id="learnStop" type="button" aria-describedby="stopHelp">录入第一遍</button><button id="tryStop" type="button" aria-describedby="stopHelp" hidden>试说口令</button><button id="checkFalseStop" type="button" aria-describedby="stopHelp" hidden>检查误停</button><button id="forgetStop" type="button" hidden>清除口令</button></div>
+</section>
+<div id="voicePreparation"><button type="button" id="prepareVoice" aria-describedby="prepareStatus">预加载模型</button><span id="prepareElapsed" role="timer" hidden></span><small id="prepareStatus" role="status">首次使用可能较慢。可提前加载，不开启麦克风。</small></div>
+<div class="audioPlayback"><label class="pcCheck"><input type="checkbox" id="readVoice" checked>自动朗读本机预览</label><button id="readPlan" disabled>朗读</button><button id="stopRead" disabled>停止朗读</button></div>
+<small>开启语音、录入或试说口令时才会申请麦克风权限。语音片段和转写只在本机处理，不写入项目。多人交谈时建议选“现场单句”。说“停止”可能被背景声盖住，按 Esc 或点“停止语音”可立即结束。操作仍需手动确认。</small>
+<small id="audioNote" role="status"></small>
+</details></section>
+<div id="voiceReceipt" hidden><small role="status" id="voiceReceiptLabel"></small>
+<button type="button" id="voiceRetryCancel" hidden>重试取消</button></div>
+<div id="voiceWait" hidden><span id="voiceWaitLabel" role="status">本机识别中</span><small id="voiceElapsed"></small><button type="button" id="voiceKeyboard">改用文字</button></div>
+<p id="partialSpeech" role="status"></p><p id="listening" role="status"></p><p id="answer" role="status"></p><div id="countChoices" role="group" aria-labelledby="answer" hidden></div><button type="button" id="reloadPlan" hidden data-pc-icon="refresh">刷新项目</button>
+<section id="countRecovery" aria-labelledby="recoveryTitle" hidden>
+ <strong id="recoveryTitle" role="status"></strong>
+ <label for="recoveryCount" id="recoveryHint"></label>
+ <div><input id="recoveryCount" type="text" inputmode="numeric" autocomplete="off" spellcheck="false" enterkeyhint="go" aria-describedby="recoveryError">
+ <button type="button" id="previewCount">预览新数量</button></div>
+ <small id="recoveryError" role="alert"></small>
+ <button type="button" id="leaveCount">输入其他指令</button>
+</section>
+<section id="planTargets" aria-label="操作对象预览" hidden></section>
+<div id="planChecking" hidden><span role="status" id="planCheckingLabel"></span>
+<button id="cancelPlanCheck" type="button" aria-keyshortcuts="Escape">取消核对</button></div>
+<div id="planCard" hidden><span id="planScope"></span><select id="planLanguage" aria-label="预览语言"><option value="zh">中文</option><option value="en">English</option><option value="ja">日本語</option></select></div><div class="row end"><small id="actionScope"></small><span class="grow"></span><button id="interpret">预览操作</button><button class="primary" id="execute" disabled>确认执行</button></div></div></dialog>
+<dialog id="service" aria-labelledby="modelTitle">
+<header class="modelHead"><div><h2 id="modelTitle">个人模型</h2><small id="activeModel">本机规则</small></div>
+<button data-close aria-label="关闭个人模型" data-pc-icon="close"></button></header>
+<div class="modelLayout">
+<aside><div class="modelGroup"><b>我的配置</b><small id="profileCount"></small></div>
+<button id="newModel" data-pc-icon="plus">新建配置</button><div id="modelList"></div>
+<button id="offline">返回本机规则</button></aside>
+<section id="modelPanel">
+<section id="keyCleanup" hidden aria-labelledby="cleanupTitle">
+<div class="modelIssueHeading"><strong id="cleanupTitle">有一项密钥清理尚未完成</strong></div>
+<p id="cleanupHelp">旧密钥可能仍在系统密钥库。清理只移除当前配置未使用的密钥，不会联系服务商。</p>
+<button id="finishKeyCleanup" type="button" data-pc-icon="key" aria-describedby="cleanupHelp">继续清理</button>
+</section>
+<section id="modelRecovery" hidden aria-labelledby="modelIssue">
+<div class="modelIssueHeading"><span id="issueSymbol"></span><strong id="modelIssue"></strong></div>
+<p id="modelGuidance"></p>
+<div class="modelIssueActions">
+<button id="reviewProfile" type="button" data-pc-icon="refresh" aria-describedby="modelGuidance">载入最新配置</button>
+<button id="copyProfileDraft" type="button" aria-describedby="modelGuidance">保留为新草稿</button>
+<button id="retryVault" type="button" data-pc-icon="refresh" aria-describedby="modelGuidance">重新检查密钥库</button>
+<button id="manualKey" type="button" aria-describedby="modelGuidance">本次手动输入</button>
+</div></section>
+<fieldset id="modelFields">
+<div class="modelPair"><label>服务商<select id="vendor"></select></label>
+<label>接口协议<select id="wire"></select></label></div>
+<label>API 根地址<input type="url" autocomplete="off" id="endpoint" spellcheck="false" placeholder="https://…/v1"></label>
+<div><div class="modelGroup"><label for="secret">API Key</label><small id="keyStatus"></small></div>
+<div class="modelInput"><input type="password" id="secret" autocomplete="off" spellcheck="false" maxlength="4096" placeholder="仅本次使用 · 本机服务可留空"><button id="eraseInput">清空</button></div>
+<div class="modelGroup modelKeyLine"><label class="storeLine"><input type="checkbox" id="storeKey"><span id="storeHint">保存到系统密钥库</span></label>
+<div id="storedKeyActions" hidden><button type="button" id="verifyModelKey" title="仅在本机检查能否读取已存密钥" data-pc-icon="key">检查密钥库</button><button type="button" id="removeKey">移除密钥</button></div></div></div>
+<div><div class="modelGroup"><label for="model">模型 ID</label><small id="listHint">可直接填写</small></div>
+<div class="modelInput"><input autocomplete="off" spellcheck="false" maxlength="160" id="model" placeholder="选择或输入模型 ID"><button id="getModels">获取模型</button></div>
+<input id="modelFilter" autocomplete="off" type="search" aria-label="搜索模型列表" placeholder="搜索模型列表" hidden><select id="modelChoices" aria-label="可用模型" hidden></select></div>
+<div class="modelPair">
+<label>模型分工<select id="modelRole"><option value="commands">指令翻译</option><option value="both">指令翻译与识图检测</option><option value="vision">仅识图检测</option></select></label>
+<label id="quotaField">每次授权的指令上限<input type="number" min="1" max="20" step="1" id="requestLimit" value="20"></label>
+</div>
+<section id="budgetControl" aria-label="本机估算预算">
+<label class="storeLine"><input id="budgetOn" type="checkbox">限制每日估算费用</label>
+<div id="budgetInputs" hidden>
+<div id="budgetAmounts"><label>币种<select id="budgetUnit"><option value="CNY">CNY</option><option value="USD">USD</option></select></label>
+<label>每日上限<input id="budgetMax" type="number" inputmode="decimal" min="0.0001" max="1000000" step="0.0001" placeholder="0.00"></label>
+<label>每次预留<input id="budgetCall" type="number" inputmode="decimal" min="0.0001" max="1000000" step="0.0001" placeholder="0.00"></label></div>
+<p id="budgetUsage" role="status"></p>
+<small>请按单次最高预计费用填写。文字、识图和失败请求均预留，获取列表除外。同账号下相同地址、模型和币种共用记录，每日 UTC 零点重置。仅限制本机估算，实际费用以服务商账单为准。</small>
+</div></section>
+<div><label for="modelLabel">配置名称</label>
+<div class="modelInput"><input id="modelLabel" maxlength="64" autocomplete="off" placeholder="默认使用模型 ID"><button id="saveModel">保存配置</button><button id="dropModel" hidden>删除</button></div></div>
+</fieldset>
+<section id="modelReport" aria-label="能力检测结果"><div class="modelGroup"><b>指令能力检测</b><span id="testScore">未检测</span></div><div id="modelChecks"></div>
+<small>检测最多发送 4 条合成指令，服务商可能计费。检测不计入指令上限。</small></section>
+<section id="visionReport" hidden><div class="modelGroup"><b>识图兼容性</b><button id="probeVision" type="button">检测识图</button></div>
+<small>仅验证图像输入和位置判断。最多发送 2 张程序生成的色块图，可能计费。不会上传照片，也不授权后续传图。</small>
+<div id="visionChecks"></div><div role="status" id="visionResult">未检测</div></section>
+<div id="modelPrivacy"><small>启用后只发送指令文字，含本机语音转写。照片、项目和录音留在本机。<br>授权限当前项目，30 分钟或达到指令上限后失效。执行操作前仍需确认。</small></div>
+</section></div>
+<footer class="modelFooter"><div class="modelFeedback"><span id="probeState" role="status" aria-live="polite"></span>
+<span id="modelCooldown" role="timer" hidden data-pc-icon="time"><span id="waitRemaining"></span></span></div><button id="checkOnly">仅检测</button><button id="testModel" class="primary">检测并启用</button></footer>
+</dialog>
+<dialog id="recipeSync" aria-labelledby="syncTitle">
+<div class="row split"><h2 id="syncTitle">同步调整</h2><button type="button" data-close aria-label="关闭同步预览">关闭</button></div>
+<p id="syncSource"></p>
+<div class="syncLayout">
+<div><fieldset id="syncFields"><legend>同步到其他照片</legend></fieldset>
+<small id="syncHelp">参考帧保存完整配方。其他帧只更新勾选参数。默认保留原蒙版，复制前检查尺寸、方向、裁切和已有蒙版。</small>
+<fieldset id="syncProtection"><legend>创作例外</legend>
+<label class="pcCheck" id="syncMaskLabel"><input type="checkbox" id="syncMaskCopy">复制参考蒙版</label>
+<div class="pcRow"><label>锁定帧号<input type="number" min="1" step="1" id="syncLockNumber"></label>
+<button id="syncLock">锁定</button></div>
+<small id="syncLockHint" role="status"></small>
+<div id="syncLocked"></div></fieldset></div>
+<section aria-label="批次抽样">
+<div id="syncScan" hidden><label for="syncProgress"><span id="scanStage">读取照片信息</span> <span id="scanCount"></span></label>
+<progress id="syncProgress" value="0" max="1"></progress>
+<div class="scanActions"><small id="scanHint" role="status">预检只读，可继续调整参数。</small>
+<button type="button" id="pauseSyncRead">暂停预检</button></div></div>
+<div class="syncReviewLine" id="syncReview" hidden>
+<strong>样片对比</strong><small id="syncViewed" role="status"></small>
+</div>
+<div id="syncStrip" class="row" role="group" aria-label="代表性照片，可使用左右方向键切换"></div>
+<div id="syncUnavailable" role="status" hidden></div>
+<div id="syncPair"><figure><figcaption>已保存</figcaption><img id="syncBefore" alt="同步前"></figure><figure><figcaption>同步后</figcaption><img id="syncAfter" alt="同步后"></figure></div>
+<small id="syncCaption" role="status"></small>
+<div id="syncFailed" hidden>
+<small id="syncFailedReason" role="alert"></small>
+<button id="syncRetrySample" type="button" aria-describedby="syncFailedReason">重试样片</button>
+</div>
+</section></div>
+<p id="syncStats" aria-live="polite"></p>
+<section id="syncRecovery" aria-label="同步范围复核" hidden>
+<p id="syncProblem" role="alert"></p>
+<details id="syncSkipped" hidden><summary></summary><ul></ul></details>
+<label id="syncPartial" hidden><input id="acceptSkips" type="checkbox" aria-describedby="syncProblem"><span id="skipConsent"></span></label>
+</section>
+<div class="row end"><button type="button" id="retrySync" hidden>重新预检</button><button data-close>取消</button><button class="primary" id="applySync" disabled>确认同步</button></div>
+</dialog>
+<dialog id="renderOut">
+<div class="row split"><h2>输出副本</h2><button type="button" id="lastBatch" hidden>核对上次输出</button></div>
+<div class="stepReceipt" id="outputReceipt" role="status" hidden></div>
+<p>只输出已应用的配方。每批建立独立目录，原片不会被覆盖。</p>
+<div class="fields">
+<label>文件格式<select id="format"><option>JPEG</option><option>PNG</option><option>TIFF</option><option value="TIFF16">TIFF · 16 位</option></select></label>
+<label>输出色域<select id="spaceOut"><option value="sRGB">sRGB</option><option value="P3">Display P3</option></select></label>
+<label>长边上限<select id="side"><option value="2048">2,048 px</option><option value="4096">4,096 px</option><option value="65535">保持原始尺寸</option></select></label>
+<label>自定义长边（px）<input id="customSide" type="number" min="64" max="65535" placeholder="留空使用左侧设置"></label>
+<label>第二套长边（px）<input id="secondSide" type="number" min="64" max="65535" placeholder="留空仅输出一套"></label>
+<label>JPEG 质量<input type="number" min="60" max="100" value="96" id="jpegQuality"></label>
+<label>文字水印<input id="credit" placeholder="可选"></label>
+</div>
+<label class="wildPolicy">生态位置保护
+<select id="wildPolicy" aria-describedby="wildPolicyNote"><option value="off">常规输出</option><option value="habitat">隐去地点 · 连续编号</option><option value="sensitive">敏感物种或保护地 · 随机编号</option></select></label>
+<small id="wildPolicyNote" role="status" hidden></small>
+<label class="checkline"><input type="checkbox" id="keepGPS">保留原片定位信息（仅 JPEG）</label>
+<details id="locationSheet" class="pcPanel"><summary>定位与描述信息检查</summary>
+<p>默认隐藏具体位置。单张查看仅在本机展示，收起面板即清除。公开交付还需检查水印、文件名、地标及画面中的人物与门牌。</p>
+<div class="pcRow"><button id="locationCheck">检查选区</button><button id="locationStrip">按公开用途移除</button></div>
+<p role="status" id="locationNote"></p><div id="locationRows"></div><div id="locationDetail" hidden>
+<button id="locationHide">隐藏详情</button><div id="locationValues" role="status"></div>
+<small>显示可读的 EXIF 坐标、描述、部分 IPTC 地点与 EXIF 缩略图。未显示的字段仍可能含位置信息。</small></div></details>
+<p id="outputSummary"></p>
+<div id="outputRetry" class="pcPanel" hidden><strong>上次输出尚未确认</strong>
+<p>沿用原选区和输出参数重试。若成品已写完，将重新核对并恢复目录。若尚未开始写出，将继续输出。</p>
+<button id="outputAgain" type="button">已核对，改为另存一份</button></div>
+<p id="destination" role="status"></p><div id="variantPaths" hidden></div><button id="retouchGo" type="button" hidden>用这批成品交接精修</button><div class="row end"><button data-close>关闭</button><button class="primary" id="writeOut">输出副本</button></div></dialog>
+<dialog id="finished">
+<header class="row split"><h2>独立成品核对</h2><button type="button" data-close>关闭</button></header>
+<div id="deliveryBody">
+<form id="deliveryForm">
+<section id="batchPicker" hidden aria-labelledby="batchTitle"><strong id="batchTitle"></strong>
+<div id="batchSizes" role="group" aria-label="选择输出尺寸"></div>
+<small id="batchHint" role="status"></small></section>
+<div class="fields"><label>项目<input required id="deliveryName" placeholder="项目名称"></label><label>清单版号<input type="number" min="1" value="1" id="releaseNumber" required></label></div>
+<label>成品目录<input required class="wide" id="deliveryPath" placeholder="精修成品目录的绝对路径"></label>
+<label>原片目录<input class="wide" id="originalPath" placeholder="可选，留空只核对文件名"></label>
+<div id="lists"></div>
+<small>使用相对文件名。映射可附已验收成品的 SHA-256 摘要。照片和清单留在本机。</small>
+<div class="row end"><button type="button" disabled id="saveCheck">保存报告</button><button type="submit" class="primary">核对文件</button></div></form>
+<section id="proofResults" aria-label="核对结果" tabindex="-1"><h3>核对结果</h3>
+<p id="checkSummary" role="status"></p>
+<div id="proofBlank"><b>等待核对</b><p>填入项目和成品目录，再粘贴或导入客户确认的文件清单。</p><small>可识别缺片、清单外文件和取消后仍在的照片。添加原片目录后可进一步核对画面内容。</small></div>
+<div id="riskTabs" class="bundle"></div><div id="matches"></div></section>
+</div></dialog>
+<dialog id="commands"><div class="row split"><h2>工作台命令</h2><small>↑ ↓ 选择　↵ 执行</small></div><input id="command" class="wide" role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls="cmdList" aria-label="搜索工作台命令" placeholder="查找命令或快捷键"><div id="cmdList" role="listbox" aria-label="匹配的命令"></div><p id="cmdEmpty" role="status" hidden>没有匹配的命令。试试「助手」或「图库」。</p><button data-close>关闭</button></dialog>
 <dialog id="audit"><h2>交付核对</h2><p id="auditStatus"></p><div id="auditRows"></div><div class="row end"><button data-close>关闭</button><button id="auditSave" class="primary">保存复核清单</button></div></dialog>
 <div id="notice" hidden role="alert"></div>
-<script>const defaults=__STUDIO_DEFAULTS__;
+<script>const studioSymbol=window.PixCullUI.icon;const defaults=__STUDIO_DEFAULTS__;
 /*__studio.js__*/
-/*__studio_tools.js__*/</script></body></html>
+/*__studio_stop.js__*/
+/*__studio_tools.js__*/
+/*__studio_models.js__*/
+/*__studio_preferences.js__*/
+/*__studio_field.js__*/
+/*__studio_people.js__*/
+/*__studio_session.js__*/
+/*__studio_plans.js__*/
+/*__studio_inspect.js__*/
+/*__studio_color.js__*/
+/*__studio_dispatch.js__*/
+/*__studio_surface.js__*/</script></body></html>

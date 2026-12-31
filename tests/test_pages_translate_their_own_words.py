@@ -82,7 +82,7 @@ def test_disagreement_keeps_the_run_name_and_translates_the_page(live):
 def test_chinese_is_still_the_template_unchanged(live):
     status, html = _get(live, "/history?lang=zh_CN")
     assert status == 200
-    assert f"/results/{RUN}" in html and "个 run" in html
+    assert f"/results/{RUN}" in html and "次拍摄" in html
 
 
 def test_the_bulk_classifier_is_translated_before_it_is_filled_in(live):

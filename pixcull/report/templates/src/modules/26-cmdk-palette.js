@@ -26,80 +26,80 @@
     function _cmdkStaticActions() {
       return [
         // Decisions
-        { id: "dec.all",   label: "筛选: 全部", group: "筛选",
-          hint: "all", icon: "○",
+        { id: "dec.all",   label: _t("cmd.all", "全部照片"), group: _uiText("buckets.action.filter", "筛选"),
+          hint: "", icon: "filter",
           run: () => _cmdkPickDecision("all") },
-        { id: "dec.keep",  label: "筛选: 仅 keep", group: "筛选",
-          hint: "1", icon: "●",
+        { id: "dec.keep",  label: _t("cmd.keep", "只看保留"), group: _uiText("buckets.action.filter", "筛选"),
+          hint: "1", icon: "check",
           run: () => _cmdkPickDecision("keep") },
-        { id: "dec.maybe", label: "筛选: 仅 maybe", group: "筛选",
-          hint: "2", icon: "●",
+        { id: "dec.maybe", label: _t("cmd.maybe", "只看待定"), group: _uiText("buckets.action.filter", "筛选"),
+          hint: "2", icon: "time",
           run: () => _cmdkPickDecision("maybe") },
-        { id: "dec.cull",  label: "筛选: 仅 cull", group: "筛选",
-          hint: "3", icon: "●",
+        { id: "dec.cull",  label: _t("cmd.cull", "只看淘汰"), group: _uiText("buckets.action.filter", "筛选"),
+          hint: "3", icon: "close",
           run: () => _cmdkPickDecision("cull") },
-        { id: "filter.reset", label: "重置所有筛选", group: "筛选",
-          hint: "", icon: "↺",
+        { id: "filter.reset", label: _uiText("library.filter.reset", "重置所有筛选"), group: _uiText("buckets.action.filter", "筛选"),
+          hint: "", icon: "undo",
           run: () => _cmdkResetFilters() },
         // Sort
-        { id: "sort.default",     label: "排序: 默认",          group: "排序",
-          hint: "", icon: "≡", run: () => _cmdkPickSort("default") },
-        { id: "sort.score_desc",  label: "排序: 总分高 → 低",    group: "排序",
-          hint: "", icon: "↓", run: () => _cmdkPickSort("score_desc") },
-        { id: "sort.score_asc",   label: "排序: 总分低 → 高",    group: "排序",
-          hint: "", icon: "↑", run: () => _cmdkPickSort("score_asc") },
-        { id: "sort.cluster",     label: "排序: 按连拍聚类",      group: "排序",
-          hint: "", icon: "⫶", run: () => _cmdkPickSort("cluster") },
-        { id: "sort.style_dist",  label: "排序: 🎨 像我风格的优先", group: "排序",
-          hint: "", icon: "🎨", run: () => _cmdkPickSort("style_distance_asc") },
+        { id: "sort.default",     label: _uiText("sort.default", "默认顺序"),          group: _uiText("cmd.sort", "排序"),
+          hint: "", icon: "sliders", run: () => _cmdkPickSort("default") },
+        { id: "sort.score_desc",  label: _uiText("sort.score_desc", "总分从高到低"),    group: _uiText("cmd.sort", "排序"),
+          hint: "", icon: "down", run: () => _cmdkPickSort("score_desc") },
+        { id: "sort.score_asc",   label: _uiText("sort.score_asc", "总分从低到高"),    group: _uiText("cmd.sort", "排序"),
+          hint: "", icon: "up", run: () => _cmdkPickSort("score_asc") },
+        { id: "sort.cluster",     label: _uiText("sort.cluster", "按连拍分组"),      group: _uiText("cmd.sort", "排序"),
+          hint: "", icon: "layers", run: () => _cmdkPickSort("cluster") },
+        { id: "sort.style_dist",  label: _uiText("sort.style_distance_asc", "优先显示相近风格"), group: _uiText("cmd.sort", "排序"),
+          hint: "", icon: "palette", run: () => _cmdkPickSort("style_distance_asc") },
         // Language
-        { id: "lang.zh", label: "切换语言: 中文",   group: "语言",
-          hint: "", icon: "中", run: () => _cmdkApplyLang("zh_CN") },
-        { id: "lang.en", label: "Switch language: English", group: "语言",
-          hint: "", icon: "EN", run: () => _cmdkApplyLang("en_US") },
-        { id: "lang.ja", label: "言語切替: 日本語",   group: "语言",
-          hint: "", icon: "あ", run: () => _cmdkApplyLang("ja_JP") },
+        { id: "lang.zh", label: "中文",   group: _uiText("lang.switcher.aria", "语言"),
+          hint: "", icon: "globe", run: () => _cmdkApplyLang("zh_CN") },
+        { id: "lang.en", label: "English", group: _uiText("lang.switcher.aria", "语言"),
+          hint: "", icon: "globe", run: () => _cmdkApplyLang("en_US") },
+        { id: "lang.ja", label: "日本語",   group: _uiText("lang.switcher.aria", "语言"),
+          hint: "", icon: "globe", run: () => _cmdkApplyLang("ja_JP") },
         // Actions
-        { id: "act.train_style", label: "🎨 训练风格模型", group: "操作",
-          hint: "", icon: "🎨",
+        { id: "act.train_style", label: _uiText("export.style_train", "训练风格模型"), group: _uiText("card.actions", "操作"),
+          hint: "", icon: "palette",
           run: () => document.getElementById("styleTrainBtn")?.click() },
-        { id: "act.share_link",  label: "🔗 生成客户分享链接", group: "操作",
-          hint: "", icon: "🔗",
+        { id: "act.share_link",  label: _uiText("export.share_link", "生成客户分享链接"), group: _uiText("card.actions", "操作"),
+          hint: "", icon: "link",
           run: () => document.getElementById("shareLinkBtn")?.click() },
-        { id: "act.sync_event",  label: "📡 生成协作会话", group: "操作",
-          hint: "", icon: "📡",
+        { id: "act.sync_event",  label: _uiText("export.sync_event", "生成协作会话"), group: _uiText("card.actions", "操作"),
+          hint: "", icon: "people",
           run: () => document.getElementById("syncEventBtn")?.click() },
-        { id: "act.toggle_library", label: "切换 Library 侧栏", group: "操作",
-          hint: "B", icon: "▣",
+        { id: "act.toggle_library", label: _uiText("library.title", "切换图库侧栏"), group: _uiText("card.actions", "操作"),
+          hint: "B", icon: "panel",
           run: () => document.getElementById("lpCollapseBtn")?.click() },
-        { id: "act.toggle_buckets", label: "打开 / 关闭 桶面板", group: "操作",
-          hint: "", icon: "🪣",
+        { id: "act.toggle_buckets", label: _uiText("buckets.title", "切换交付桶"), group: _uiText("card.actions", "操作"),
+          hint: "", icon: "folder",
           run: () => document.getElementById("bucketsToggleBtn")?.click() },
-        { id: "act.shortcuts",   label: "显示所有快捷键", group: "操作",
-          hint: "?", icon: "⌨",
+        { id: "act.shortcuts",   label: _uiText("shortcuts.title", "显示所有快捷键"), group: _uiText("card.actions", "操作"),
+          hint: "?", icon: "command",
           run: () => showShortcuts() },
         // Export
-        { id: "exp.xmp",   label: "导出: 下载 XMP zip", group: "导出",
-          hint: "", icon: "↓",
+        { id: "exp.xmp",   label: _uiText("export.xmp_zip", "下载 XMP zip"), group: _uiText("export.menu", "导出"),
+          hint: "", icon: "download",
           run: () => document.getElementById("exportZipBtn")?.click() },
-        { id: "exp.csv",   label: "导出: 下载 CSV",     group: "导出",
-          hint: "", icon: "↓",
+        { id: "exp.csv",   label: _uiText("export.csv", "下载 CSV"),     group: _uiText("export.menu", "导出"),
+          hint: "", icon: "download",
           run: () => document.getElementById("csvBtn")?.click() },
-        { id: "exp.json",  label: "导出: 结构化 JSON",  group: "导出",
-          hint: "", icon: "↓",
+        { id: "exp.json",  label: _uiText("export.json", "导出结构化 JSON"),  group: _uiText("export.menu", "导出"),
+          hint: "", icon: "download",
           run: () => document.getElementById("jsonStructuredBtn")?.click() },
-        { id: "exp.gallery", label: "导出: HTML 相册",   group: "导出",
-          hint: "", icon: "📔",
+        { id: "exp.gallery", label: _uiText("export.gallery", "导出HTML 相册"),   group: _uiText("export.menu", "导出"),
+          hint: "", icon: "library",
           run: () => document.getElementById("galleryBtn")?.click() },
         // Navigation
-        { id: "nav.history", label: "去: 🕒 历史时间线", group: "导航",
-          hint: "", icon: "↗", run: () => { location.href = "/history"; } },
-        { id: "nav.tether",  label: "去: 📡 Tethered Live", group: "导航",
-          hint: "", icon: "↗", run: () => { location.href = "/tether"; } },
-        { id: "nav.upload",  label: "去: 上传新一批",  group: "导航",
-          hint: "", icon: "↗", run: () => { location.href = "/"; } },
-        { id: "nav.admin",   label: "去: 存储管理",     group: "导航",
-          hint: "", icon: "↗", run: () => { location.href = "/admin"; } },
+        { id: "nav.history", label: _uiText("footer.history", "打开历史时间线"), group: _uiText("shortcuts.section.browse", "导航"),
+          hint: "", icon: "history", run: () => { location.href = "/history"; } },
+        { id: "nav.tether",  label: _uiText("footer.tether", "打开Tethered Live"), group: _uiText("shortcuts.section.browse", "导航"),
+          hint: "", icon: "camera", run: () => { location.href = "/tether"; } },
+        { id: "nav.upload",  label: _uiText("workspace.crumb.upload_again", "打开上传新一批"),  group: _uiText("shortcuts.section.browse", "导航"),
+          hint: "", icon: "import", run: () => { location.href = "/"; } },
+        { id: "nav.admin",   label: _uiText("footer.admin", "打开存储管理"),     group: _uiText("shortcuts.section.browse", "导航"),
+          hint: "", icon: "disk", run: () => { location.href = "/admin"; } },
       ];
     }
 
@@ -114,13 +114,13 @@
         Object.keys(presets).sort().forEach(name => {
           out.push({
             id: "preset." + name,
-            label: "应用视图预设: " + name,
-            group: "视图预设",
+            label: _uiText("view_preset.dropdown", "视图预设") + " · " + name,
+            group: _uiText("view_preset.dropdown", "视图预设"),
             hint: "",
-            icon: "★",
+            icon: "star",
             run: () => {
               if (typeof _applyView === "function") _applyView(presets[name]);
-              else showToast("视图预设应用失败 — _applyView 未定义", "error");
+              else showToast(_t("cmd.failed", "操作失败"), "error");
             },
           });
         });
@@ -133,20 +133,20 @@
           const n = (buckets[name] || []).length;
           out.push({
             id: "bucket." + name,
-            label: `筛选: 桶 “${name}” (${n} 张)`,
-            group: "桶",
+            label: _bucketLabel(name) + " · " + n,
+            group: _uiText("buckets.title", "桶"),
             hint: "",
-            icon: "🪣",
+            icon: "folder",
             run: () => {
               // Reuse the existing "filter by bucket" handler logic
               if (typeof filterState !== "undefined") {
                 filterState.semSearch = {
-                  q: `🪣 ${name}`,
+                  q: _bucketLabel(name),
                   filenames: new Set(buckets[name] || []),
                 };
                 const sin = document.getElementById("semSearchInput");
                 const sclr = document.getElementById("semSearchClearBtn");
-                if (sin) sin.value = `🪣 ${name}`;
+                if (sin) sin.value = _bucketLabel(name);
                 if (sclr) sclr.style.display = "";
                 render();
               }
@@ -213,13 +213,14 @@
         items = recentObjs.concat(all.filter(a => !recentIds.has(a.id)));
       } else {
         items = all
-          .map(a => Object.assign({}, a, { _s: _cmdkScore(query, a.label) }))
+          .map(a => Object.assign({}, a, { _s: _cmdkScore(query, [a.group, a.label, a.hint, a.id].join(" ")) }))
           .filter(a => a._s > 0)
           .sort((a, b) => b._s - a._s);
       }
       _cmdkItems = items;
       if (!items.length) {
-        cmdkResults.innerHTML = `<div class="cmdk-empty">无匹配的操作 · 试试 “导出” / “排序” / “风格”</div>`;
+        cmdkInput.removeAttribute("aria-activedescendant");
+        cmdkResults.innerHTML = `<div class="cmdk-empty" role="option" aria-disabled="true">${esc(_t("cmd.empty", "没有匹配的操作，试试其他关键词"))}</div>`;
         _cmdkActiveIdx = 0;
         return;
       }
@@ -229,7 +230,7 @@
       if (!query || !query.trim()) {
         let lastGroup = null;
         items.forEach((it, i) => {
-          const g = it._recent ? "最近" : it.group;
+          const g = it._recent ? _t("cmd.recent", "最近使用") : it.group;
           if (g !== lastGroup) {
             rows.push(`<div class="cmdk-group">${esc(g)}</div>`);
             lastGroup = g;
@@ -240,15 +241,23 @@
         items.forEach((it, i) => rows.push(_cmdkItemHtml(it, i)));
       }
       cmdkResults.innerHTML = rows.join("");
+      cmdkResults.querySelectorAll(".cmdk-item-icon").forEach((el, i) => {
+        const svg = window.PixCullUI?.icon(items[i].icon);
+        if (svg) el.append(svg);
+      });
       _cmdkActiveIdx = 0;
       _cmdkApplyActive();
     }
 
+    const cmdkVerdicts = new Map([["dec.keep", "keep"], ["dec.maybe", "maybe"], ["dec.cull", "cull"]]);
     function _cmdkItemHtml(it, i) {
+      const verdict = cmdkVerdicts.get(it.id);
+      const alias = verdict && I18N_CURRENT === "zh_CN" ? `<small lang="en">${verdict}</small>` : "";
+      const prefix = I18N_CURRENT === "zh_CN" && /^(dec|sort)\./.test(it.id) ? esc(it.group) + " · " : "";
       const hint = it.hint ? `<span class="cmdk-item-hint">${esc(it.hint)}</span>` : "";
-      return `<div class="cmdk-item" data-idx="${i}" role="option">
-        <span class="cmdk-item-icon">${esc(it.icon || "•")}</span>
-        <span class="cmdk-item-label">${esc(it.label)}</span>
+      return `<div class="cmdk-item" id="cmdkOption${i}" data-idx="${i}" data-verdict="${verdict || ""}" role="option">
+        <span class="cmdk-item-icon" aria-hidden="true"></span>
+        <span class="cmdk-item-label" dir="auto">${prefix}${esc(it.label)}${alias}</span>
         ${hint}
       </div>`;
     }
@@ -260,21 +269,29 @@
       });
       // Scroll active into view
       const a = cmdkResults.querySelector(".cmdk-item.active");
-      if (a) a.scrollIntoView({ block: "nearest" });
+      if (a) {
+        cmdkInput.setAttribute("aria-activedescendant", a.id);
+        a.scrollIntoView({ block: "nearest" });
+      }
+      cmdkResults.querySelectorAll(".cmdk-item").forEach(el =>
+        el.setAttribute("aria-selected", String(el === a)));
     }
 
+    let commandOrigin;
     function openCmdk() {
+      commandOrigin = document.activeElement;
       _cmdkOpen = true;
       cmdkModal.classList.add("show");
       cmdkModal.setAttribute("aria-hidden", "false");
       cmdkInput.value = "";
       _cmdkRender("");
       // Defer focus so the keydown that triggered ⌘K doesn't leak in
-      setTimeout(() => cmdkInput.focus(), 30);
+      cmdkInput.focus({preventScroll:true});
     }
     function closeCmdk() {
       _cmdkOpen = false;
       cmdkModal.classList.remove("show");
+      commandOrigin?.focus({preventScroll:true});
       cmdkModal.setAttribute("aria-hidden", "true");
     }
     function _cmdkFire(idx) {
@@ -283,7 +300,7 @@
       _cmdkPushRecent(it.id);
       closeCmdk();
       try { it.run(); }
-      catch (e) { showToast("执行失败: " + e.message, "error"); }
+      catch (e) { showToast(_t("cmd.failed", "操作失败") + " · " + e.message, "error"); }
     }
 
     // --- Helper closures used by the registered actions ---
@@ -298,8 +315,9 @@
         sortSel.dispatchEvent(new Event("change", { bubbles: true }));
       }
     }
-    function _cmdkApplyLang(lang) {
-      if (typeof _applyLang === "function") _applyLang(lang);
+    async function _cmdkApplyLang(lang) {
+      if (await _applyLang(lang)) _rememberCookieLang(lang);
+      else showToast(_t("cmd.failed", "操作失败"), "error");
     }
     function _cmdkResetFilters() {
       if (typeof filterState !== "undefined") {
@@ -322,8 +340,16 @@
     }
 
     // --- Wiring ---
+    document.addEventListener("pixcull:locale", () => { if (_cmdkOpen) _cmdkRender(cmdkInput.value); });
     cmdkInput?.addEventListener("input", () => _cmdkRender(cmdkInput.value));
-    cmdkInput?.addEventListener("keydown", e => {
+    cmdkModal?.addEventListener("keydown", e => {
+      if (e.isComposing) return;
+      if (e.key === "Tab") {
+        e.preventDefault();
+        (e.target === cmdkInput ? cmdkResults : cmdkInput).focus({preventScroll:true});
+        return;
+      }
+      if (["ArrowDown", "ArrowUp", "Enter", "Escape"].includes(e.key)) e.stopPropagation();
       if (e.key === "ArrowDown") {
         e.preventDefault();
         if (_cmdkItems.length) {

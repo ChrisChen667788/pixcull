@@ -98,6 +98,10 @@ def build(src_dir: Path = SRC_DIR) -> str:
         shell = shell.replace(marker, parts[name])
     if "@@INLINE:" in shell:
         raise SystemExit("[build-results] unresolved @@INLINE marker left")
+    for file in ("interface.css", "interface.js"):
+        marker = f"/*__{file}__*/"
+        if marker in shell:
+            shell = shell.replace(marker, (src_dir.parent / file).read_text("utf-8"))
     return shell
 
 

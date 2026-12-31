@@ -111,7 +111,7 @@ def measure(path, detector):
     from pixcull.detectors.exposure import ExposureDetector
     from pixcull.io.studio_preview import load_preview
 
-    photo = load_preview(path, max_side=1600)
+    photo = load_preview(path, max_side=1600, raise_io=True)
     if photo is None:
         return {"error": "无法解码"}
     from pixcull.scoring.studio_groups import features
@@ -127,6 +127,9 @@ def measure(path, detector):
         "detail": float(cv2.Laplacian(gray, cv2.CV_64F).var()),
         "people": None,
     }
+    if detector is None:
+        metrics["face_error"] = True
+        return metrics
     try:
         result = detector.analyze(photo)
         if "face_count" in result.metrics:
@@ -147,6 +150,9 @@ def rank(rows, settings, levels=LEVELS):
         r.update(report)
         r["selected"] = False
         r["label"] = r.get("original") or ""
+        if r.get("darkFrame"):
+            r["score"] = None
+            continue
         if metrics.get("error") or not metrics:
             r["score"] = None
             if r.get("manual") == "keep":

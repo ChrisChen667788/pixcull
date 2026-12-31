@@ -387,11 +387,10 @@ public struct PhotoGridView: View {
     @State private var errorMessage: String? = nil
     @State private var openIndex: Int? = nil
 
-    // Three-column grid scales well from iPhone SE to iPad Mini.
-    // Wider iPads benefit from 4 columns but that's V0.2.1.
-    private let columns = Array(repeating: GridItem(.flexible(),
-                                                       spacing: 2),
-                                 count: 3)
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var columns: [GridItem] {
+        [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 240 : 106), spacing: 2)]
+    }
 
     public var body: some View {
         Group {
@@ -412,8 +411,12 @@ public struct PhotoGridView: View {
                     LazyVGrid(columns: columns, spacing: 2) {
                         ForEach(Array(rows.enumerated()), id: \.element.id) {
                             (idx, row) in
-                            PhotoCard(row: row, runID: runID)
-                                .onTapGesture { openIndex = idx }
+                            Button { openIndex = idx } label: {
+                                PhotoCard(row: row, runID: runID)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(row.filename)
+                            .accessibilityValue(PhotoCard.summary(row))
                         }
                     }
                     .padding(.horizontal, 2)
@@ -504,23 +507,21 @@ struct PhotoCard: View {
                     decisionDot
                     if let s = row.score_final {
                         Text(String(format: "%.2f", s))
-                            .font(.system(size: 9, design: .monospaced))
+                            .font(.caption2.monospacedDigit())
                             .foregroundColor(.white)
                     }
                     if row.is_burst_peak == true {
-                        Text("🏆")
-                            .font(.system(size: 9))
+                        Image(systemName: "trophy.fill").foregroundColor(.yellow)
                     }
                     if row.rubric_human_labeled == true {
-                        Text("✓")
-                            .font(.system(size: 9))
-                            .foregroundColor(.green)
+                        Image(systemName: "person.fill.checkmark").foregroundColor(.white)
                     }
                     Spacer()
                 }
-                .padding(.horizontal, 4)
-                .padding(.vertical, 2)
-                .background(Color.black.opacity(0.5))
+                .font(.caption2)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 5)
+                .background(Color.black.opacity(0.74))
             }
         }
         .contentShape(Rectangle())
@@ -536,8 +537,18 @@ struct PhotoCard: View {
             default:      return .gray
             }
         }()
-        Circle().fill(color)
-            .frame(width: 8, height: 8)
+        let symbols = ["keep": "checkmark.circle.fill", "maybe": "minus.circle.fill",
+                       "cull": "xmark.circle.fill"]
+        Image(systemName: symbols[row.decision ?? ""] ?? "circle")
+            .foregroundColor(color)
+    }
+
+    static func summary(_ row: RowEntry) -> String {
+        var parts = [row.decision ?? "Unrated"]
+        if let score = row.score_final { parts.append(String(format: "Score %.2f", score)) }
+        if row.is_burst_peak == true { parts.append("Best in burst") }
+        if row.rubric_human_labeled == true { parts.append("Reviewed") }
+        return parts.joined(separator: ", ")
     }
 }
 
@@ -574,7 +585,9 @@ public struct PhotoLightboxView: View {
                             Image(systemName: "xmark.circle.fill")
                                 .font(.title2)
                                 .foregroundColor(.white.opacity(0.8))
+                                .frame(minWidth: 44, minHeight: 44)
                         }
+                        .accessibilityLabel("Close preview")
                         Spacer()
                         Text("\(index + 1) / \(rows.count)")
                             .font(.caption)
@@ -592,7 +605,9 @@ public struct PhotoLightboxView: View {
                             Image(systemName: "info.circle.fill")
                                 .font(.title3)
                                 .foregroundColor(.white.opacity(0.8))
+                                .frame(minWidth: 44, minHeight: 44)
                         }
+                        .accessibilityLabel("Photo details")
                         .padding(.leading, 8)
                     }
                     .padding()
@@ -622,6 +637,16 @@ public struct PhotoLightboxView: View {
                         }
                         .offset(dragOffset)
                         .gesture(makeDragGesture())
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(row.filename)
+                        .accessibilityValue(PhotoCard.summary(row))
+                        .accessibilityAdjustableAction { direction in
+                            switch direction {
+                            case .increment: step(1)
+                            case .decrement: step(-1)
+                            @unknown default: break
+                            }
+                        }
                     }
 
                     Spacer()
@@ -658,9 +683,9 @@ public struct PhotoLightboxView: View {
             // (no chip on non-peak rows or pre-P-AI-5.1 runs).
             if row.is_burst_peak == true, let reason = row.burst_peak_reason {
                 HStack(spacing: 6) {
-                    Text("🏆")
+                    Image(systemName: "trophy.fill").foregroundColor(.yellow)
                     Text(reason)
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.caption.weight(.medium))
                         .foregroundColor(Color(red: 0.85, green: 0.69, blue: 0.27))
                 }
                 .padding(.horizontal, 10)
@@ -668,23 +693,30 @@ public struct PhotoLightboxView: View {
                 .background(Color.white.opacity(0.08))
                 .clipShape(Capsule())
             }
-            HStack(spacing: 12) {
-                decisionPill("keep", color: .green, current: row.decision)
-                decisionPill("maybe", color: .yellow, current: row.decision)
-                decisionPill("cull", color: .red, current: row.decision)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) { decisionControls(row) }.fixedSize()
+                VStack(spacing: 4) { decisionControls(row) }
             }
+            .disabled(savingDecision != nil)
             if let err = lastError {
                 Text(err).font(.caption2).foregroundColor(.red)
             } else if let d = savingDecision {
                 Text("Saving \(d)…").font(.caption2)
-                    .foregroundColor(.white.opacity(0.6))
+                    .foregroundColor(.white.opacity(0.8))
             } else {
-                Text("← → 翻页 · ↑ keep · ↓ cull · 点 → maybe")
+                Text("左右滑动翻页 · 上滑保留 · 下滑淘汰")
                     .font(.caption2)
-                    .foregroundColor(.white.opacity(0.4))
+                    .foregroundColor(.white.opacity(0.75))
             }
         }
-        .padding(.bottom, 24)
+        .padding(.bottom, 16)
+    }
+
+    @ViewBuilder
+    private func decisionControls(_ row: RowEntry) -> some View {
+        decisionPill("keep", color: .green, current: row.decision)
+        decisionPill("maybe", color: .yellow, current: row.decision)
+        decisionPill("cull", color: .red, current: row.decision)
     }
 
     private func decisionPill(_ label: String, color: Color,
@@ -693,16 +725,22 @@ public struct PhotoLightboxView: View {
         return Button {
             Task { await annotate(label) }
         } label: {
-            Text(label.uppercased())
+            HStack(spacing: 4) {
+                if active { Image(systemName: "checkmark") }
+                Text(label.uppercased())
+            }
                 .font(.caption.bold())
-                .padding(.horizontal, 16).padding(.vertical, 6)
+                .padding(.horizontal, 12)
+                .frame(minWidth: 72, minHeight: 44)
                 .background(active ? color : Color.clear)
                 .foregroundColor(active ? .black : color)
                 .overlay(
                     RoundedRectangle(cornerRadius: 6)
                         .stroke(color, lineWidth: 1.5)
                 )
+                .clipShape(RoundedRectangle(cornerRadius: 6))
         }
+        .accessibilityAddTraits(active ? .isSelected : [])
     }
 
     @ViewBuilder
@@ -710,17 +748,9 @@ public struct PhotoLightboxView: View {
         let dx = dragOffset.width
         let dy = dragOffset.height
         if abs(dx) > swipeThreshold || abs(dy) > swipeThreshold {
-            let label: String
-            let color: Color
-            if dx > swipeThreshold {
-                label = "→ NEXT"; color = .blue
-            } else if dx < -swipeThreshold {
-                label = "← PREV"; color = .blue
-            } else if dy < -swipeThreshold {
-                label = "↑ KEEP"; color = .green
-            } else {
-                label = "↓ CULL"; color = .red
-            }
+            let horizontal = abs(dx) >= abs(dy)
+            let label = horizontal ? (dx > 0 ? "→ NEXT" : "← PREV") : (dy < 0 ? "↑ KEEP" : "↓ CULL")
+            let color: Color = horizontal ? .blue : (dy < 0 ? .green : .red)
             Text(label)
                 .font(.system(size: 56, weight: .black))
                 .foregroundColor(color)
@@ -736,20 +766,21 @@ public struct PhotoLightboxView: View {
             .onEnded { value in
                 let dx = value.translation.width
                 let dy = value.translation.height
-                if dx > swipeThreshold && abs(dx) > abs(dy) {
+                if dx > swipeThreshold && abs(dx) >= abs(dy) {
                     step(1)
-                } else if dx < -swipeThreshold && abs(dx) > abs(dy) {
+                } else if dx < -swipeThreshold && abs(dx) >= abs(dy) {
                     step(-1)
                 } else if dy < -swipeThreshold && abs(dy) > abs(dx) {
-                    Task { await annotate("keep"); step(1) }
+                    Task { await annotate("keep", advance: true) }
                 } else if dy > swipeThreshold && abs(dy) > abs(dx) {
-                    Task { await annotate("cull"); step(1) }
+                    Task { await annotate("cull", advance: true) }
                 }
                 withAnimation(.spring()) { dragOffset = .zero }
             }
     }
 
     private func step(_ delta: Int) {
+        guard savingDecision == nil else { return }
         let next = max(0, min(rows.count - 1, index + delta))
         if next != index { index = next }
     }
@@ -776,8 +807,8 @@ public struct PhotoLightboxView: View {
         }
     }
 
-    private func annotate(_ decision: String) async {
-        guard index >= 0 && index < rows.count else { return }
+    private func annotate(_ decision: String, advance: Bool = false) async {
+        guard savingDecision == nil, index >= 0 && index < rows.count else { return }
         let row = rows[index]
         savingDecision = decision
         lastError = nil
@@ -816,7 +847,10 @@ public struct PhotoLightboxView: View {
                 burst_peak_reason: row.burst_peak_reason,
                 rubric_human_labeled: true,
             )
-            rows[index] = updated
+            if let target = rows.firstIndex(where: { $0.filename == row.filename }) {
+                rows[target] = updated
+                if advance && index == target { index = min(rows.count - 1, target + 1) }
+            }
         } catch {
             lastError = (error as? APIError)?.localizedDescription
                 ?? error.localizedDescription

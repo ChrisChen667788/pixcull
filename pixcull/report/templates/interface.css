@@ -1,0 +1,3154 @@
+/* PixCull · interface primitives. The image plane and histogram samples must remain untinted. */
+:root {
+  --pc-unit: 4px;
+  --pc-inset: 4px;
+  --pc-control: 6px;
+  --pc-group: 9px;
+  --pc-panel: 12px;
+  --pc-dialog: 16px;
+  --pc-line: color-mix(in srgb, var(--fg) 13%, transparent);
+  --pc-strong: color-mix(in srgb, var(--fg) 25%, transparent);
+  --pc-muted: color-mix(in srgb, var(--fg) 70%, var(--bg));
+  --pc-hover: color-mix(in srgb, var(--fg) 9%, var(--bg-card));
+  --pc-select: color-mix(in srgb, var(--accent) 14%, var(--bg-card));
+  --pc-content: color-mix(in srgb, var(--bg-card) 89%, var(--fg));
+  --pc-stroke: color-mix(in srgb, var(--accent) 60%, transparent);
+  --pc-field: color-mix(in srgb, var(--bg) 55%, var(--bg-card));
+  --pc-keep: color-mix(in srgb, var(--keep) 69%, var(--fg));
+  --pc-cull: color-mix(in srgb, var(--cull) 65%, var(--fg));
+  --pc-top: inset 0 1px 0 color-mix(in srgb, white 4%, transparent);
+  --pc-surface: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--bg-card) 97%, white),
+    var(--bg-card) 90px
+  );
+  --pc-sheen: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent) 84%, var(--fg) 16%),
+    var(--accent)
+  );
+  --pc-float: 0 16px 54px rgb(0 0 0 / 0.29), 0 3px 10px rgb(0 0 0 / 0.12);
+  --pc-fast: 115ms cubic-bezier(0.2, 0, 0, 1);
+}
+html[data-theme='light'] {
+  --pc-content: color-mix(in srgb, var(--bg-card) 95%, var(--fg));
+  --pc-float: 0 16px 46px rgb(0 0 0 / 0.12), 0 2px 6px rgb(0 0 0 / 0.06);
+}
+body[data-surface] {
+  color-scheme: dark;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+html[data-theme='light'] body[data-surface] {
+  color-scheme: light;
+}
+.pcIcon {
+  width: 16px;
+  height: 16px;
+  vertical-align: -0.21em;
+  display: inline-block;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+body[data-surface] :is(button, a, .pcHeading) > .pcIcon:first-child:not(:last-child) {
+  margin-inline-end: 6px;
+}
+body[data-surface] :is(button, a) > .studioIcon:not(:only-child):first-child {
+  margin-inline-end: 0;
+}
+body[data-surface] :is(.pcHeading, h2) > .pcIcon {
+  color: var(--accent);
+  width: 1.08em;
+  height: 1.08em;
+  vertical-align: -0.15em;
+}
+body[data-surface] :is(button, a, select, input, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+body[data-surface] :where(button, a, select) {
+  touch-action: manipulation;
+}
+@media (prefers-reduced-motion: no-preference) {
+  body[data-surface] :where(button, a, select, input:not([type='range']), textarea) {
+    transition:
+      background-color var(--pc-fast),
+      border-color var(--pc-fast),
+      color var(--pc-fast),
+      box-shadow var(--pc-fast);
+  }
+}
+body[data-surface] :is(button, select):enabled:active:not([role='option']) {
+  box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.16);
+}
+body[data-surface] button:disabled {
+  cursor: default;
+}
+body[data-surface] :is(input[type='text'], input[type='search'], textarea)::placeholder {
+  color: var(--pc-muted);
+}
+body[data-surface] :is(button, select, input) {
+  font-variant-numeric: tabular-nums;
+}
+body[data-surface] :is(input[type='checkbox'], input[type='radio']) {
+  accent-color: var(--accent);
+}
+body[data-surface] :is(.pc-theme-fab, #pixcullLangSwitch) {
+  border-radius: var(--pc-group) !important;
+  background: var(--bg-card) !important;
+  border: 1px solid var(--pc-line) !important;
+  color: var(--fg-2) !important;
+  box-shadow:
+    var(--pc-top),
+    0 2px 6px rgb(0 0 0 / 0.09);
+  min-height: 34px;
+  bottom: 12px;
+}
+body[data-surface] #pixcullLangSwitch button {
+  font-size: 12px;
+  min-height: 28px;
+  border-radius: var(--pc-control);
+  color: var(--pc-muted) !important;
+}
+body[data-surface] #pixcullLangSwitch button:is(:hover, [aria-pressed='true']) {
+  color: var(--fg) !important;
+  background: var(--pc-hover) !important;
+}
+body[data-surface='studio'] :is(dialog, #settings, #service, #copilot) {
+  border-radius: var(--pc-dialog);
+  box-shadow: var(--pc-top), var(--pc-float);
+  border-color: var(--pc-line);
+}
+body[data-surface='studio']
+  :is(dialog, #inspector, #toolbar, #top)
+  :is(button, select, input:not([type='range'], [type='radio'], [type='checkbox']), textarea) {
+  border-radius: var(--pc-control);
+}
+body[data-surface='studio'] :is(#settingsBody, #inspector) button[role='switch'] {
+  border-radius: 100px;
+}
+body[data-surface='studio']
+  :is(#settingsHead, #service, #copilot)
+  button[data-close]:has(svg:only-child),
+body[data-surface='studio'] #closePanel {
+  display: inline-grid;
+  place-content: center;
+  color: var(--fg-2);
+  padding: 0;
+  min-width: 32px;
+  min-height: 32px;
+}
+body[data-surface='studio'] #settingsHead button[data-close] .pcIcon,
+body[data-surface='studio'] #service button[data-close] .pcIcon {
+  width: 20px;
+  height: 20px;
+}
+body[data-surface='studio']
+  :is(#toolbar, #top, #service, #renderOut, #inspector)
+  button:enabled:not(.primary):hover {
+  background-color: var(--pc-hover);
+  border-color: var(--pc-strong);
+}
+body[data-surface='studio']
+  :is(#toolbar, #top, #inspector)
+  button[aria-pressed='true']:not(.primary, .switch) {
+  box-shadow: inset 0 0 0 1px var(--pc-stroke);
+}
+body[data-surface='studio']
+  :is(#proofBlank, #outputSummary, #resultBar, #testReport, #modelPanel fieldset) {
+  border-radius: var(--pc-group);
+}
+body[data-surface='studio'] #inspector :is(#exportEdit, #saveEdit, #restoreEdit) {
+  white-space: nowrap;
+}
+body[data-surface='studio'] #inspector :is(#exportEdit, #saveEdit, #restoreEdit) svg,
+body[data-surface='studio'] :is(#openFolder, #writeOut, #getModels) svg {
+  margin-inline-end: 5px;
+}
+body[data-surface='studio'] :is(#sliders label, #styles button) {
+  border-radius: var(--pc-control);
+}
+body[data-surface='studio'] #sliders label:focus-within {
+  background-color: var(--pc-select);
+}
+body[data-surface='studio'] #sliders output {
+  font-variant-numeric: tabular-nums;
+}
+body[data-surface='studio']
+  :is(#service, #renderOut, #finished, #copilot)
+  :is(input:not([type='checkbox'], [type='radio']), textarea, select):focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--pc-select);
+  outline: none;
+}
+body[data-surface='studio'] :is(#renderOut, #finished, #service, #copilot) textarea {
+  line-height: 1.55;
+}
+body[data-surface='studio'] dialog::backdrop {
+  background: rgb(0 0 0 / 0.48);
+}
+body[data-surface='studio'] dialog:has(~ dialog[open]) {
+  box-shadow: none;
+}
+body[data-surface='studio'] :is(#modelsList, #cmdList) button {
+  border-radius: var(--pc-control);
+}
+body[data-surface='studio'] #matches .reviewLine p {
+  border-radius: var(--pc-inset);
+}
+body[data-surface='studio'] #service :is(#modelPanel, #probeState) {
+  scrollbar-gutter: stable;
+}
+@media (max-width: 1280px) {
+  body[data-surface='studio'] :is(#getModels, #restoreEdit, #rescan, #undo) svg {
+    display: none;
+  }
+}
+@media (max-width: 480px) {
+  body[data-surface='studio'] :is(#openFolder, #writeOut) svg {
+    display: none;
+  }
+}
+@media (forced-colors: active) {
+  body[data-surface] [aria-pressed='true'] {
+    outline: 2px solid Highlight;
+  }
+  body[data-surface] :focus-visible {
+    outline: 2px solid Highlight;
+  }
+}
+
+/* Inspectors and data tables. Keep rarely used controls out of the scan path. */
+body:is(
+    [data-surface='admin'],
+    [data-surface='admin_perf'],
+    [data-surface='verticals'],
+    [data-surface='vertical_bulk'],
+    [data-surface='tether'],
+    [data-surface='library'],
+    [data-surface='privacy'],
+    [data-surface='disagreement'],
+    [data-surface='history'],
+    [data-surface='timeline'],
+    [data-surface='video_review']
+  )
+  header {
+  background: var(--bg-card);
+  min-height: 60px;
+  padding-block: 12px;
+  gap: 14px;
+  border-bottom: 1px solid var(--pc-line);
+}
+body[data-surface]:not([data-surface='review'], [data-surface='studio']) header h1.pcHeading {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--fg);
+  margin: 0;
+}
+body:is(
+    [data-surface^='admin'],
+    [data-surface^='vertical'],
+    [data-surface='first_run'],
+    [data-surface='tether'],
+    [data-surface='library'],
+    [data-surface='disagreement'],
+    [data-surface='history']
+  )
+  :is(.panel, .card, .vcard, .stat-grid, .guide-card, .tune-card) {
+  background: var(--pc-surface);
+  border: 1px solid var(--pc-line);
+  border-radius: var(--pc-panel);
+  box-shadow: var(--pc-top);
+}
+body:is(
+    [data-surface^='admin'],
+    [data-surface^='vertical'],
+    [data-surface='tether'],
+    [data-surface='library'],
+    [data-surface='disagreement'],
+    [data-surface='timeline'],
+    [data-surface='video_review'],
+    [data-surface='first_run']
+  )
+  :is(select, input[type='text'], input[type='search'], textarea) {
+  color: var(--fg);
+  background-color: var(--pc-field);
+  border-radius: var(--pc-control);
+  border: 1px solid var(--pc-strong);
+}
+body:is(
+    [data-surface^='admin'],
+    [data-surface^='vertical'],
+    [data-surface='disagreement'],
+    [data-surface$='_audit'],
+    [data-surface='bias']
+  )
+  :is(th, td) {
+  font-variant-numeric: tabular-nums;
+  border-color: var(--pc-line);
+  line-height: 1.5;
+}
+body:is(
+    [data-surface^='admin'],
+    [data-surface='disagreement'],
+    [data-surface$='_audit'],
+    [data-surface='bias']
+  )
+  :is(th, thead tr) {
+  color: var(--pc-muted);
+  background: var(--pc-field);
+  font-weight: 500;
+  letter-spacing: 0;
+}
+body:is(
+    [data-surface^='admin'],
+    [data-surface='disagreement'],
+    [data-surface$='_audit'],
+    [data-surface='bias']
+  )
+  tbody
+  tr:hover {
+  background: var(--pc-select);
+}
+body[data-surface='admin_perf'] {
+  margin: auto;
+  max-width: 1160px;
+  padding: 28px clamp(16px, 4vw, 44px) 90px;
+}
+body[data-surface='admin_perf'] h1 {
+  margin: 20px 0 8px;
+  font-size: 25px;
+  line-height: 1.35;
+  letter-spacing: -0.02em;
+}
+body[data-surface='admin_perf'] .lead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--pc-muted);
+  margin-bottom: 22px;
+  font-size: 13px;
+}
+body[data-surface='admin_perf'] .lead .dot {
+  background: var(--pc-keep);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+body[data-surface='admin_perf'] .lead.stale .dot {
+  background: var(--pc-cull);
+}
+body[data-surface='admin_perf'] .panel {
+  min-width: 0;
+  margin-bottom: 16px;
+  padding: 20px;
+}
+body[data-surface='admin_perf'] .panel h2 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: var(--fg);
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0 0 16px;
+  letter-spacing: 0;
+}
+body[data-surface='admin_perf'] .panel .stat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+body[data-surface='admin_perf'] .stat-grid .stat {
+  padding: 0 18px;
+  background: none;
+  border-radius: 0;
+  min-width: 0;
+}
+body[data-surface='admin_perf'] .stat:first-child {
+  padding-left: 0;
+  border-right: 1px solid var(--pc-line);
+}
+body[data-surface='admin_perf'] .stat:last-child {
+  padding-right: 0;
+}
+body[data-surface='admin_perf'] .stat .label {
+  letter-spacing: 0;
+  text-transform: none;
+  font-size: 12px;
+  color: var(--pc-muted);
+}
+body[data-surface='admin_perf'] .stat .val {
+  color: var(--fg);
+  letter-spacing: -0.025em;
+  font:
+    550 clamp(20px, 2.05vw, 28px)/1.25 system-ui,
+    sans-serif;
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+}
+body[data-surface='admin_perf'] .stat .sub {
+  font-family: inherit;
+  color: var(--pc-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+body[data-surface='admin_perf'] .stat .gauge {
+  height: 4px;
+  background: var(--pc-line);
+  margin-top: 12px;
+}
+body[data-surface='admin_perf'] .dt-bar {
+  margin-bottom: 14px;
+  row-gap: 10px;
+  flex-wrap: wrap;
+}
+body[data-surface='admin_perf'] .dt-bar .dt-meta {
+  font-size: 12px;
+  color: var(--pc-muted);
+}
+body[data-surface='admin_perf'] .dt-bar .dt-btn {
+  font:
+    500 13px/1.3 system-ui,
+    sans-serif;
+  border: 1px solid var(--pc-line);
+  background: var(--pc-content);
+  color: var(--fg);
+  padding: 6px 11px;
+  border-radius: var(--pc-control);
+}
+body[data-surface='admin_perf'] .dt-bar .dt-btn:hover {
+  border-color: var(--pc-strong);
+  background: var(--pc-hover);
+}
+body[data-surface='admin_perf'] .dt-btn[aria-expanded='true'] {
+  color: var(--accent);
+  border-color: var(--pc-stroke);
+  background: var(--pc-select);
+}
+body[data-surface='admin_perf'] .dt-pop-menu {
+  z-index: 12;
+  background: var(--bg-card);
+  box-shadow: var(--pc-top), var(--pc-float);
+  padding: 5px;
+  right: 0;
+  top: calc(100% + 6px);
+  min-width: 185px;
+  border-radius: var(--pc-group);
+  border: 1px solid var(--pc-strong);
+}
+body[data-surface='admin_perf'] .dt-pop-menu label {
+  color: var(--fg);
+  padding: 10px;
+  gap: 10px;
+  display: flex;
+  align-items: center;
+  border-radius: var(--pc-control);
+  font-size: 13px;
+}
+body[data-surface='admin_perf'] .dt-pop-menu label:is(:hover, :focus-within) {
+  background: var(--pc-hover);
+}
+body[data-surface='admin_perf'] .dt-pop-menu input {
+  margin: 0;
+  width: 16px;
+  height: 16px;
+}
+body[data-surface='admin_perf'] .dt-scroll {
+  border: 1px solid var(--pc-line);
+  border-radius: var(--pc-group);
+  overflow: auto;
+}
+body[data-surface='admin_perf'] .dt-table {
+  min-width: 540px;
+}
+body[data-surface='admin_perf'] .dt-table :is(th, td) {
+  padding: 12px 16px;
+  white-space: nowrap;
+  text-transform: none;
+  font-size: 13px;
+}
+body[data-surface='admin_perf'] .dt-table th {
+  padding-block: 4px;
+}
+body[data-surface='admin_perf'] .dt-table .sortColumn {
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  width: 100%;
+  text-align: inherit;
+  cursor: pointer;
+}
+body[data-surface='admin_perf'] .sortColumn:focus-visible {
+  outline-offset: 0;
+}
+body[data-surface='admin_perf'] th:is(.asc, .desc) .sortColumn,
+body[data-surface='admin_perf'] .sortColumn:hover {
+  color: var(--accent);
+}
+body[data-surface='admin_perf'] .dt-table .sz-chip {
+  font:
+    500 12px/1.5 ui-monospace,
+    monospace;
+  padding: 4px 8px;
+  border-radius: var(--pc-inset);
+}
+body[data-surface='admin_perf'] .dt-table :is(.sz-large, .sz-small, .sz-med, .sz-tiny) {
+  color: var(--fg);
+  background: var(--pc-content);
+}
+body[data-surface='admin_perf'] .dt-table .sz-large {
+  background: color-mix(in srgb, var(--pc-cull) 12%, var(--bg-card));
+  color: var(--pc-cull);
+}
+body[data-surface='admin_perf'] .dt-table .sz-med {
+  background: var(--pc-select);
+  color: var(--fg);
+}
+@media (min-width: 950px) {
+  body[data-surface='admin_perf'] {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 16px;
+  }
+  body[data-surface='admin_perf'] > :not(.panel),
+  body[data-surface='admin_perf'] .panel:has(.dt-bar) {
+    grid-column: 1/-1;
+  }
+  body[data-surface='admin_perf'] .lead {
+    grid-row: 2;
+    justify-self: end;
+    margin: 18px 0 8px;
+  }
+  body[data-surface='admin_perf'] h1 {
+    grid-row: 2;
+    padding-right: 160px;
+  }
+  body[data-surface='admin_perf'] .panel {
+    margin-top: 14px;
+    margin-bottom: 2px;
+  }
+}
+@media (max-width: 620px) {
+  body[data-surface='admin_perf'] .panel {
+    padding: 14px;
+  }
+  body[data-surface='admin_perf'] .dt-bar .dt-spacer {
+    flex-basis: 100%;
+  }
+  body[data-surface='admin_perf'] .dt-pop-menu {
+    left: 0;
+    right: auto;
+  }
+  body[data-surface='admin_perf'] .dt-bar {
+    gap: 6px;
+  }
+}
+/* Sample banks. A card always owns its two upload targets and its six secondary tools. */
+body[data-surface='verticals'] main {
+  max-width: 1220px;
+  margin-inline: auto;
+  padding-block: 22px 56px;
+}
+body[data-surface='verticals'] .intro {
+  font-size: 13px;
+  line-height: 1.8;
+  background: var(--pc-field);
+  color: var(--pc-muted);
+  border-radius: var(--pc-group);
+  border: 1px solid var(--pc-line);
+  padding: 14px 18px;
+  margin-bottom: 18px;
+  overflow-wrap: anywhere;
+}
+body[data-surface='verticals'] .intro span {
+  color: var(--fg) !important;
+}
+body[data-surface='verticals'] .vtoolbar {
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 0;
+  background: none;
+  border: none;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+body[data-surface='verticals'] .vtabs {
+  padding: 3px;
+  display: flex;
+  background: var(--pc-field);
+  border: 1px solid var(--pc-line);
+  border-radius: var(--pc-group);
+  gap: 2px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+body[data-surface='verticals'] .vtabs .vtab {
+  border-radius: var(--pc-control);
+  border: 1px solid transparent;
+  color: var(--pc-muted);
+  padding: 5px 12px;
+  min-height: 30px;
+  font-size: 13px;
+}
+body[data-surface='verticals'] .vtabs .vtab:hover {
+  color: var(--fg);
+  background: var(--pc-hover);
+}
+body[data-surface='verticals'] .vtabs .vtab.active {
+  color: var(--fg);
+  background: var(--pc-content);
+  border-color: var(--pc-line);
+  box-shadow: var(--pc-top);
+}
+body[data-surface='verticals'] .vtoolbar :is(#vsearch, #vsort) {
+  height: 36px;
+  border-radius: var(--pc-control);
+  min-width: 0;
+  padding-inline: 10px;
+}
+body[data-surface='verticals'] .vlist {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 344px), 1fr));
+  gap: 16px;
+  align-items: start;
+}
+body[data-surface='verticals'] .vcard {
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  transition: border-color var(--pc-fast);
+}
+body[data-surface='verticals'] .vcard:hover,
+body[data-surface='verticals'] .vcard:focus-within {
+  border-color: var(--pc-strong);
+  box-shadow: var(--pc-top);
+  transform: none;
+}
+body[data-surface='verticals'] .vcard .vhead {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin: 0;
+}
+body[data-surface='verticals'] .vcard .vname {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--fg);
+}
+body[data-surface='verticals'] .vcard .vicon {
+  display: grid;
+  place-items: center;
+  height: 34px;
+  width: 34px;
+  flex: none;
+  border-radius: var(--pc-group);
+  background: var(--pc-select);
+  color: var(--accent);
+}
+body[data-surface='verticals'] .vicon svg {
+  width: 21px;
+  height: 21px;
+}
+body[data-surface='verticals'] .vcard .vdesc {
+  color: var(--pc-muted);
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 12px 0;
+  min-height: 3.2em;
+}
+body[data-surface='verticals'] .vcard .progress-shell {
+  height: 4px;
+  border-radius: 4px;
+  margin: 0 0 10px;
+  background: var(--pc-line);
+}
+body[data-surface='verticals'] .progress-bar {
+  background: var(--accent);
+  border-radius: inherit;
+}
+body[data-surface='verticals'] .vcard .vstats {
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+body[data-surface='verticals'] .vcard .vstats .pill {
+  font:
+    500 12px/1.5 system-ui,
+    sans-serif;
+  border-radius: var(--pc-control);
+  border: 1px solid var(--pc-line);
+  background: var(--pc-field);
+  padding: 3px 8px;
+  color: var(--fg);
+  min-height: 28px;
+}
+body[data-surface='verticals'] .vstats .pill.clickable:hover {
+  background: var(--pc-hover);
+  border-color: var(--pc-strong);
+}
+body[data-surface='verticals'] .vstats .target-label {
+  font-size: 12px;
+  color: var(--pc-muted);
+}
+body[data-surface='verticals'] .vcard .empty-hint {
+  font-size: 12px;
+  line-height: 1.6;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--pc-line);
+  border-radius: 0;
+  padding: 10px 0 0;
+  margin: 0 0 14px;
+  color: var(--pc-muted);
+}
+body[data-surface='verticals'] .vcard .empty-hint b {
+  color: var(--fg);
+  font-weight: 500;
+}
+body[data-surface='verticals'] .vcard .vactions {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+body[data-surface='verticals'] .vcard .vactions .row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+body[data-surface='verticals'] .vcard .vactions .row.secondary {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+body[data-surface='verticals'] .vcard .vactions .row :is(button, .bulk-link) {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  padding: 6px 3px;
+  font:
+    500 12px/1.4 system-ui,
+    sans-serif;
+  color: var(--fg);
+  margin: 0;
+  border-radius: var(--pc-control);
+  border: 1px solid transparent;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  background: var(--pc-field);
+  text-decoration: none;
+  transform: none;
+}
+body[data-surface='verticals'] .vcard .vactions .row .ic {
+  display: inline-flex;
+  align-items: center;
+  color: inherit;
+}
+body[data-surface='verticals'] .row.secondary .ic svg {
+  width: 14px;
+  height: 14px;
+}
+body[data-surface='verticals'] .vcard .vactions .row.primary button {
+  min-height: 36px;
+  font-size: 13px;
+  background: var(--pc-content);
+  border-color: var(--pc-line);
+}
+body[data-surface='verticals'] .vcard .vactions .row.primary .good .ic {
+  color: var(--pc-keep);
+}
+body[data-surface='verticals'] .vcard .vactions .row.primary .bad .ic {
+  color: var(--pc-cull);
+}
+body[data-surface='verticals'] .vcard .vactions .row :is(button:enabled, .bulk-link):hover {
+  color: var(--fg);
+  background: var(--pc-hover);
+  border-color: var(--pc-strong);
+  transform: none;
+}
+body[data-surface='verticals'] .vcard .vactions .row.primary .good:hover {
+  border-color: var(--pc-keep);
+}
+body[data-surface='verticals'] .vcard .vactions .row.primary .bad:hover {
+  border-color: var(--pc-cull);
+}
+body[data-surface='verticals'] .vcard .vactions .row button:disabled {
+  color: var(--pc-muted);
+  opacity: 0.66;
+  background: transparent;
+  border-color: transparent;
+}
+body[data-surface='verticals'] .guide-card,
+body[data-surface='verticals'] .tune-card {
+  border-radius: var(--pc-dialog);
+  padding: 26px;
+  box-shadow: var(--pc-float);
+  max-height: 86dvh;
+  overflow-y: auto;
+}
+body[data-surface='verticals'] .guide-card .guide-body {
+  font-size: 14px;
+  line-height: 1.8;
+  color: var(--pc-muted);
+}
+body[data-surface='verticals'] :is(.guide-actions, .actions) button {
+  min-height: 36px;
+  padding: 7px 16px;
+  border-radius: var(--pc-control);
+}
+body[data-surface='verticals'] :is(.guide-actions, .actions) .primary {
+  background: var(--pc-sheen);
+  color: var(--on-accent);
+}
+body[data-surface='verticals'] .drop-zone {
+  border-radius: var(--pc-group);
+  padding: 18px;
+  border-color: var(--pc-strong);
+}
+@media (max-width: 620px) {
+  body[data-surface='verticals'] .vcard {
+    padding: 14px;
+  }
+  body[data-surface='verticals'] .vtoolbar #vsearch {
+    flex: 1 0 100%;
+    width: 100%;
+  }
+  body[data-surface='verticals'] .vcard .vactions .row.secondary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  body[data-surface='verticals'] .vcard .vactions .row button,
+  body[data-surface='verticals'] .vtabs .vtab {
+    min-height: 40px;
+  }
+  body[data-surface='verticals'] .vcard .vdesc {
+    min-height: 0;
+  }
+}
+/* Review stays dense. All buttons have a visible boundary on both colour schemes. */
+body[data-surface='review'] .workspace-bar {
+  background: var(--pc-field);
+  border-bottom: 1px solid var(--pc-line);
+  box-shadow: none;
+}
+body[data-surface='review'] #libraryPanel {
+  background: var(--pc-field);
+  border-color: var(--pc-line);
+}
+body[data-surface='review'] #libraryPanel .lp-group {
+  border-color: var(--pc-line);
+}
+body[data-surface='review'] #libraryPanel .lp-group > summary {
+  font-weight: 550;
+  letter-spacing: 0.005em;
+  color: var(--fg);
+}
+body[data-surface='review'] #filters.tools-bar {
+  background: var(--bg-card);
+  border-bottom: 1px solid var(--pc-line);
+  box-shadow: var(--pc-top);
+  gap: 7px;
+  padding: 10px 16px;
+}
+body[data-surface='review']
+  #filters
+  :is(.sort-select, .export-btn, #clientPresentBtn, #moreReviewTools, #semSearchInput),
+body[data-surface='review'] :is(.onboard-tip, #libraryPanel) button:not(.active) {
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.35;
+  min-height: 34px;
+  border-radius: var(--pc-control);
+  background-color: var(--pc-content);
+  color: var(--fg);
+  border: 1px solid var(--pc-line);
+  padding: 6px 10px;
+  box-shadow: var(--pc-top);
+  text-shadow: none;
+}
+body[data-surface='review'] #filters :is(.sort-select, #semSearchInput) {
+  background-color: var(--pc-field);
+  box-shadow: none;
+  min-width: 0;
+  max-width: 100%;
+  border-color: var(--pc-strong);
+}
+body[data-surface='review']
+  #filters
+  :is(#saveViewBtn, #exportPresetsBtn, #importPresetsBtn, #kbdHelpBtn, #tourBtn, #moreReviewTools) {
+  min-width: 34px;
+  padding: 6px;
+}
+body[data-surface='review'] #filters :is(.export-btn, .sort-select):enabled:hover {
+  color: var(--fg);
+  background-color: var(--pc-hover);
+  border-color: var(--pc-strong);
+  transform: none;
+}
+body[data-surface='review'] #filters button:is([aria-pressed='true'], [aria-expanded='true']) {
+  color: var(--accent);
+  background: var(--pc-select);
+  border-color: var(--pc-stroke);
+}
+body[data-surface='review'] #filters .density-toolbar {
+  background: var(--pc-field);
+  padding: 2px;
+  gap: 2px;
+  border-radius: var(--pc-group);
+  border: 1px solid var(--pc-line);
+  height: auto;
+}
+body[data-surface='review'] #filters .density-toolbar button {
+  border-radius: var(--pc-control);
+  min-height: 28px;
+  min-width: 30px;
+  font-size: 12px;
+  padding: 4px 8px;
+  color: var(--pc-muted);
+  border: 0;
+  background: transparent;
+}
+body[data-surface='review'] #filters .density-toolbar button:hover {
+  color: var(--fg);
+  background: var(--pc-hover);
+}
+body[data-surface='review'] #filters .density-toolbar button.active {
+  color: var(--fg);
+  background: var(--pc-content);
+  box-shadow: var(--pc-top);
+  font-weight: 600;
+}
+body[data-surface='review'] .grid .card {
+  border-radius: var(--pc-group);
+  box-shadow: none;
+  transition:
+    border-color var(--pc-fast),
+    box-shadow var(--pc-fast);
+}
+body[data-surface='review'] .grid .card:hover {
+  transform: none;
+  box-shadow: 0 0 0 1px var(--pc-strong);
+}
+body[data-surface='review'] .grid .card .thumb-wrap {
+  border-radius: var(--pc-control);
+  isolation: isolate;
+}
+body[data-surface='review'] .grid .card :is(.score, .score-badge) {
+  font-variant-numeric: tabular-nums;
+}
+body[data-surface='review'] #lightbox :is(#lbClose, #lbPrev, #lbNext, .zoom-btn, .rot-btn),
+body[data-surface='portfolio'] #phLb button {
+  padding: 0;
+  box-sizing: border-box;
+  color: white;
+  background: rgb(16 16 16 / 0.76);
+  border: 1px solid rgb(255 255 255 / 0.25);
+  border-radius: var(--pc-group);
+  min-width: 34px;
+  min-height: 34px;
+  box-shadow: none;
+  line-height: 1;
+}
+body[data-surface='review'] #lightbox :is(.zoom-btn, .rot-btn) {
+  padding: 6px 10px;
+}
+body[data-surface='review'] #lightbox :is(#lbClose, #lbPrev, #lbNext, .zoom-btn, .rot-btn):hover,
+body[data-surface='portfolio'] #phLb button:hover {
+  border-color: var(--accent);
+  color: var(--accent-hi);
+}
+body[data-surface='review'] #lightbox :is(.zoom-btn, .rot-btn):is([aria-pressed='true'], .on) {
+  border-color: var(--accent);
+  color: var(--accent-hi);
+  background: rgb(0 0 0 / 0.88);
+}
+body[data-surface='review'] :is(#lbPrev, #lbNext, #lbClose) svg,
+body[data-surface='portfolio'] #phLb button svg {
+  width: 21px;
+  height: 21px;
+  vertical-align: middle;
+}
+body[data-surface='review'] #lbInfo .deco .dec.keep {
+  background: var(--pc-keep);
+  color: var(--bg);
+}
+body[data-surface='review'] #lbInfo .deco .dec.cull {
+  background: var(--pc-cull);
+  color: var(--bg);
+}
+body[data-surface='review'] .filmstrip {
+  border-color: var(--pc-line);
+  background: var(--pc-field);
+}
+body[data-surface='review'] .filmstrip :is(button, .film-thumb) {
+  border-radius: var(--pc-inset);
+}
+@media (max-width: 700px) {
+  body[data-surface='review'] #filters.tools-bar {
+    padding: 8px;
+    gap: 6px;
+  }
+  body[data-surface='review']
+    #filters
+    :is(.sort-select, .export-btn, #clientPresentBtn, #moreReviewTools, #semSearchInput) {
+    min-height: 42px;
+  }
+  body[data-surface='review'] #filters .density-toolbar button {
+    min-height: 36px;
+  }
+  body[data-surface='review'] #filters #semSearchInput {
+    font-size: 16px;
+  }
+  body[data-surface='review'] #lightbox :is(#lbClose, #lbPrev, #lbNext) {
+    min-width: 40px;
+    min-height: 40px;
+  }
+}
+/* Motion review. A neutral frame preserves the image, colour belongs to actions. */
+body[data-surface='video_review'] header .meta {
+  font-size: 12px;
+  color: var(--pc-muted);
+}
+body[data-surface='video_review'] .gradewrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+body[data-surface='video_review'] .gradewrap #grade {
+  padding: 5px 10px;
+}
+body[data-surface='video_review'] .viewer-wrap {
+  background: black;
+  min-height: 0;
+}
+body[data-surface='video_review'] .hud {
+  left: 16px;
+  top: 16px;
+  padding: 14px;
+  min-width: 166px;
+  background: rgb(15 15 15 / 0.82);
+  border: 1px solid rgb(255 255 255 / 0.2);
+  border-radius: var(--pc-group);
+  box-shadow: none;
+  color: white;
+}
+body[data-surface='video_review'] .hud .t {
+  font:
+    550 19px/1.25 ui-monospace,
+    monospace;
+  letter-spacing: -0.03em;
+}
+body[data-surface='video_review'] .hud :is(.fid, .lbl, .val) {
+  color: rgb(255 255 255 / 0.82);
+  font-size: 11px;
+}
+body[data-surface='video_review'] .hud .bar {
+  margin-top: 6px;
+  gap: 8px;
+}
+body[data-surface='video_review'] .hud .bar .track {
+  height: 4px;
+  background: rgb(255 255 255 / 0.2);
+  overflow: hidden;
+}
+body[data-surface='video_review'] .badge {
+  border-radius: var(--pc-control);
+  background: rgb(20 20 20 / 0.86);
+  color: white;
+  border: 1px solid rgb(255 255 255 / 0.25);
+  padding: 6px 10px;
+}
+body[data-surface='video_review'] .transport {
+  padding: 10px 16px;
+  gap: 5px;
+  border-top: 1px solid var(--pc-line);
+  background: var(--bg-card);
+}
+body[data-surface='video_review'] .transport button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  height: 34px;
+  padding: 6px 10px;
+  background: var(--pc-content);
+  box-shadow: none;
+  color: var(--fg);
+  border-radius: var(--pc-control);
+  border: 1px solid var(--pc-line);
+  transform: none;
+}
+body[data-surface='video_review'] .transport #bPrev {
+  margin-left: 12px;
+}
+body[data-surface='video_review'] .transport kbd {
+  font:
+    500 12px/1.25 ui-monospace,
+    monospace;
+  padding: 0;
+  background: none;
+  color: inherit;
+  border: 0;
+}
+body[data-surface='video_review'] .transport button:hover {
+  border-color: var(--pc-strong);
+  transform: none;
+  background: var(--pc-hover);
+}
+body[data-surface='video_review'] .transport button.on {
+  color: var(--on-accent);
+  background: var(--pc-sheen);
+  border-color: var(--accent);
+  box-shadow: var(--pc-top);
+}
+body[data-surface='video_review'] .transport .count {
+  font-size: 13px;
+  color: var(--pc-muted);
+}
+body[data-surface='video_review'] .scrub {
+  padding: 4px 16px 12px;
+}
+body[data-surface='video_review'] .scrub #tl {
+  border: 1px solid var(--pc-line);
+  border-radius: var(--pc-control);
+  overflow: hidden;
+}
+body[data-surface='video_review'] .reel {
+  background: var(--pc-field);
+  border-color: var(--pc-line);
+}
+body[data-surface='video_review'] .reel h2 {
+  padding: 14px 16px;
+  font-size: 13px;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--fg);
+}
+body[data-surface='video_review'] .reel .cand {
+  padding: 15px 16px;
+  background: var(--bg-card);
+}
+body[data-surface='video_review'] .reel .cand:hover {
+  background: var(--pc-hover);
+}
+body[data-surface='video_review'] .reel .cand.active {
+  box-shadow: inset 2px 0 0 var(--accent);
+  background: var(--pc-select);
+}
+body[data-surface='video_review'] .cand .rank {
+  border-radius: var(--pc-inset);
+  font-size: 12px;
+}
+body[data-surface='video_review'] .cand .why {
+  color: var(--pc-muted);
+  margin: 7px 0;
+  font-size: 13px;
+}
+body[data-surface='video_review'] .cand .previewClip {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  width: 100%;
+  border-radius: var(--pc-control);
+}
+body[data-surface='video_review'] .cand img.thumb {
+  display: block;
+  aspect-ratio: 2.4/1;
+  width: 100%;
+  height: auto;
+  margin: 0;
+  border-radius: var(--pc-control);
+  object-fit: cover;
+}
+body[data-surface='video_review'] .cand .acts {
+  gap: 8px;
+  margin-top: 10px;
+}
+body[data-surface='video_review'] .cand .acts button {
+  border-radius: var(--pc-control);
+  background: var(--pc-field);
+  border: 1px solid var(--pc-strong);
+  color: var(--fg);
+  font-size: 13px;
+  min-height: 34px;
+}
+body[data-surface='video_review'] .cand .acts .keep:is(:hover, .on) {
+  color: var(--pc-keep);
+  border-color: var(--pc-keep);
+}
+body[data-surface='video_review'] .cand .acts .cull:is(:hover, .on) {
+  color: var(--pc-cull);
+  border-color: var(--pc-cull);
+}
+body[data-surface='video_review'] footer {
+  line-height: 1.8;
+  padding-inline: 16px;
+  color: var(--pc-muted);
+}
+@media (max-width: 650px) {
+  body[data-surface='video_review'] .hud {
+    padding: 8px;
+    left: 8px;
+    top: 8px;
+    min-width: 0;
+  }
+  body[data-surface='video_review'] .hud .bar {
+    display: none;
+  }
+  body[data-surface='video_review'] .transport {
+    padding: 8px;
+  }
+  body[data-surface='video_review'] .transport button {
+    padding: 4px 7px;
+    height: 40px;
+  }
+  body[data-surface='video_review'] .transport #bPrev {
+    margin-left: 2px;
+  }
+  body[data-surface='video_review'] .transport .count {
+    font-size: 11px;
+  }
+  body[data-surface='video_review'] .cand .acts button {
+    min-height: 42px;
+  }
+}
+/* Keep contextual tools in the header, away from image and scrubber hit targets. */
+body[data-surface] .pcHeading > svg.pcIcon,
+body[data-surface]
+  :is(
+    #dtColsBtn,
+    #dtResetBtn,
+    #exportMenuBtn,
+    #refreshBtn,
+    #goBtn,
+    #startBtn,
+    #scan,
+    [data-pc-icon]:not(h2)
+  )
+  > svg.pcIcon {
+  margin-inline-end: 8px;
+}
+body[data-surface] .pcPreferences {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  margin-inline-start: auto;
+}
+body[data-surface] .pcPreferences :is(#pixcullLangSwitch, .pc-theme-fab) {
+  position: static !important;
+  z-index: auto !important;
+  box-shadow: none;
+  box-sizing: border-box;
+  align-items: center;
+}
+body[data-surface] .pcPreferences #pixcullLangSwitch button {
+  padding: 2px 10px !important;
+  min-height: 28px;
+}
+body[data-surface='verticals'] .vcard .empty-hint {
+  min-height: 50px;
+}
+body[data-surface='admin_perf'] .stat-grid .stat {
+  border-block: 0;
+  box-shadow: none;
+  border-left: 0;
+}
+body[data-surface='admin_perf'] .stat-grid .stat:last-child {
+  border-right: 0;
+}
+body[data-surface='review'] #filters #exportMenuBtn {
+  background: var(--pc-sheen);
+  color: var(--on-accent);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+body[data-surface='review'] #filters #exportMenuBtn:hover {
+  border-color: var(--fg);
+}
+body[data-surface='review'] #filters #exportMenuBtn svg {
+  margin-right: 6px;
+}
+body[data-surface='review'] #libraryPanel button:not(.active) {
+  padding: 4px;
+  min-width: 30px;
+}
+body[data-surface='review'] #lightbox :is(.rot-btn, #lbZoomToggle, #lbCompanionToggle, #lbZenToggle) {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+}
+body[data-surface='review'] #lightbox .companion-grp {
+  left: 62px;
+}
+body[data-surface='review'] #lightbox .zen-grp {
+  left: 106px;
+}
+body[data-surface='review'] #lightbox .faces-grp {
+  left: 150px;
+}
+body[data-surface='review'] #lightbox .zoom-badge {
+  position: absolute;
+  top: 42px;
+  left: 0;
+}
+body[data-surface='review'] #lbFilmstrip:focus-visible {
+  outline-offset: -3px;
+}
+@media (max-width: 700px) {
+  body[data-surface='review']
+    #lightbox
+    :where(.companion-grp, .zoom-grp, .zen-grp, .rotate-grp, #lbClose) {
+    top: 12px;
+  }
+  body[data-surface='review'] #lightbox .zoom-grp {
+    left: 12px;
+  }
+  body[data-surface='review'] #lightbox .companion-grp {
+    left: 56px;
+  }
+  body[data-surface='review'] #lightbox .zen-grp {
+    left: 100px;
+  }
+  body[data-surface='review'] #lightbox #lbClose {
+    right: 12px;
+    left: auto;
+  }
+  body[data-surface='review'] #lightbox .rotate-grp {
+    right: 60px;
+    gap: 4px;
+  }
+  body[data-surface='review'] #lightbox :is(.rot-btn, #lbZoomToggle, #lbCompanionToggle, #lbZenToggle) {
+    width: 40px;
+    height: 40px;
+  }
+  body[data-surface] .pcPreferences :is(#pixcullLangSwitch button, .pc-theme-fab) {
+    min-height: 36px;
+  }
+}
+@media (max-width: 379px) {
+  body[data-surface='review'] #lightbox .rotate-grp {
+    top: 60px;
+    right: 12px;
+  }
+}
+/* Client presentation. Type, gutters and a single hairline carry the hierarchy. */
+body[data-surface='portfolio'] {
+  background: var(--bg);
+  color: var(--fg);
+}
+body[data-surface='portfolio'] .ph-bar {
+  border-color: var(--pc-line);
+  background: var(--pc-field);
+  padding: 12px clamp(18px, 4vw, 60px);
+}
+body[data-surface='portfolio'] .ph-hero {
+  background: none;
+  padding: clamp(32px, 5vw, 72px) 20px 32px;
+}
+body[data-surface='portfolio'] .ph-hero::before,
+body[data-surface='portfolio'] .ph-tile::before {
+  display: none;
+}
+body[data-surface='portfolio'] .ph-hero-event {
+  font-weight: 500;
+  letter-spacing: 0.045em;
+  line-height: 1.25;
+  font-size: clamp(32px, 4.2vw, 62px);
+  color: var(--fg);
+  -webkit-text-fill-color: currentColor;
+  background: none;
+  overflow-wrap: anywhere;
+}
+body[data-surface='portfolio'] .ph-hero-meta {
+  color: var(--pc-muted);
+  line-height: 1.7;
+  margin-top: 14px;
+}
+body[data-surface='portfolio'] .ph-tiles {
+  max-width: 880px;
+  margin: 0 auto 42px;
+  gap: 0;
+  padding-inline: 16px;
+}
+body[data-surface='portfolio'] .ph-tile {
+  padding: 8px 16px;
+  background: none;
+  box-shadow: none;
+  border: none;
+  border-radius: 0;
+  text-align: center;
+}
+body[data-surface='portfolio'] .ph-tile + .ph-tile {
+  border-left: 1px solid var(--pc-line);
+}
+body[data-surface='portfolio'] .ph-tile-v {
+  font:
+    500 clamp(20px, 2vw, 28px)/1.2 system-ui,
+    sans-serif;
+  letter-spacing: -0.02em;
+  color: var(--fg);
+  background: none;
+  -webkit-text-fill-color: currentColor;
+}
+body[data-surface='portfolio'] .ph-tile-k {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--pc-muted);
+}
+body[data-surface='portfolio'] .ph-ch-header {
+  border-color: var(--pc-line);
+  gap: 12px;
+  padding-bottom: 12px;
+}
+body[data-surface='portfolio'] .ph-ch-title {
+  font-size: 21px;
+  font-weight: 550;
+  letter-spacing: 0.02em;
+}
+body[data-surface='portfolio'] .ph-grid {
+  gap: 16px;
+}
+body[data-surface='portfolio'] .ph-card {
+  border: 0;
+  box-shadow: none;
+  border-radius: var(--pc-control);
+  background: transparent;
+  text-decoration: none;
+}
+body[data-surface='portfolio'] .ph-card img {
+  border-radius: var(--pc-control);
+}
+body[data-surface='portfolio'] .ph-card:hover,
+body[data-surface='portfolio'] .ph-card:focus-visible {
+  transform: none;
+  box-shadow: 0 0 0 2px var(--pc-strong);
+  background: var(--bg-card);
+}
+body[data-surface='portfolio'] .ph-card:hover img {
+  transform: none;
+}
+body[data-surface='portfolio'] .ph-card :is(div, span):not([class*='like']) {
+  color: var(--pc-muted);
+}
+body[data-surface='portfolio'] .ph-comment-form {
+  background: var(--pc-surface);
+  border: 1px solid var(--pc-line);
+  border-radius: var(--pc-panel);
+}
+body[data-surface='portfolio'] .ph-comment-form :is(input[name='author'], textarea) {
+  color: var(--fg);
+  background: var(--pc-field);
+  border: 1px solid var(--pc-strong);
+  border-radius: var(--pc-control);
+  line-height: 1.6;
+}
+body[data-surface='portfolio'] .ph-comment-form button {
+  border-radius: var(--pc-control);
+  background: var(--pc-sheen);
+  color: var(--on-accent);
+  min-height: 38px;
+}
+body[data-surface='portfolio'] .ph-comment-form button:hover {
+  transform: none;
+  filter: none;
+  box-shadow: 0 0 0 1px var(--pc-strong);
+}
+body[data-surface='portfolio'] #phLb .ph-lb-img {
+  border-radius: 0;
+  box-shadow: none;
+}
+body[data-surface='portfolio'] #phLb .ph-lb-caption {
+  font-size: 13px;
+  letter-spacing: 0.02em;
+  line-height: 1.5;
+  background: rgb(0 0 0 / 0.72);
+  color: white;
+  padding: 6px 12px;
+  border-radius: var(--pc-control);
+  max-width: 86vw;
+  overflow-wrap: anywhere;
+}
+body[data-surface='portfolio'] #phLb button {
+  min-height: 42px;
+  min-width: 42px;
+  display: grid;
+  place-items: center;
+}
+@media (max-width: 620px) {
+  body[data-surface='portfolio'] .ph-tiles {
+    margin-bottom: 26px;
+    row-gap: 14px;
+  }
+  body[data-surface='portfolio'] .ph-tile:nth-child(3) {
+    border: 0;
+  }
+  body[data-surface='portfolio'] .ph-grid {
+    gap: 10px;
+  }
+  body[data-surface='portfolio'] .ph-comment-form :is(input[name='author'], textarea) {
+    font-size: 16px;
+  }
+}
+/* A time rail is deliberately separate from the decision-coloured photo frames. */
+body[data-surface='timeline'] .wrap {
+  max-width: 1120px;
+  padding: 24px clamp(16px, 3.8vw, 40px) 70px;
+}
+body[data-surface='timeline'] .legend {
+  color: var(--pc-muted);
+  font-size: 13px;
+  gap: 18px;
+  margin-bottom: 22px;
+  flex-wrap: wrap;
+}
+body[data-surface='timeline'] #list .row {
+  border: 0;
+  gap: 16px;
+  padding: 0;
+}
+body[data-surface='timeline'] #list .time {
+  color: var(--pc-muted);
+  padding-top: 14px;
+  font-size: 12px;
+}
+body[data-surface='timeline'] #list .body {
+  position: relative;
+  border-left: 1px solid var(--pc-strong);
+  padding: 10px 0 26px 22px;
+}
+body[data-surface='timeline'] #list .body::before {
+  content: '';
+  position: absolute;
+  left: -5px;
+  top: 18px;
+  background: var(--bg);
+  width: 7px;
+  height: 7px;
+  border: 1px solid var(--accent);
+  border-radius: 50%;
+}
+body[data-surface='timeline'] .vcard {
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--pc-line);
+  background: var(--pc-surface);
+  border-radius: var(--pc-panel);
+  box-shadow: var(--pc-top);
+}
+body[data-surface='timeline'] .vcard .ic {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--pc-group);
+  background: var(--pc-select);
+  color: var(--accent);
+}
+body[data-surface='timeline'] .vcard .ic svg {
+  width: 20px;
+  height: 20px;
+}
+body[data-surface='timeline'] .vcard .t {
+  font-size: 15px;
+  color: var(--fg);
+  font-weight: 550;
+}
+body[data-surface='timeline'] .vcard .sub {
+  margin-top: 5px;
+  color: var(--pc-muted);
+}
+body[data-surface='timeline'] .vcard a {
+  border-radius: var(--pc-control);
+  padding: 8px 14px;
+  color: var(--on-accent);
+  background: var(--pc-sheen);
+}
+body[data-surface='timeline'] #list .count {
+  margin-bottom: 12px;
+  font-size: 13px;
+  color: var(--fg);
+}
+body[data-surface='timeline'] .photos {
+  gap: 8px;
+}
+body[data-surface='timeline'] .photos img {
+  width: 124px;
+  height: 96px;
+  object-fit: cover;
+  border-radius: var(--pc-control);
+  border-width: 1px;
+}
+body[data-surface='timeline'] .photos a:hover img {
+  transform: none;
+  box-shadow: 0 0 0 2px var(--accent);
+}
+@media (max-width: 620px) {
+  body[data-surface='timeline'] #list .row {
+    display: block;
+  }
+  body[data-surface='timeline'] #list .time {
+    padding-block: 8px;
+  }
+  body[data-surface='timeline'] .photos img {
+    width: 88px;
+    height: 70px;
+  }
+  body[data-surface='timeline'] .vcard {
+    flex-wrap: wrap;
+  }
+}
+/* Administration. Separate destructive actions from ordinary refresh. */
+body[data-surface='admin'] header {
+  align-items: center;
+}
+body[data-surface='admin'] #rootHint {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  color: var(--pc-muted);
+}
+body[data-surface='admin'] main {
+  margin: auto;
+  max-width: 1140px;
+  padding-block: 24px 64px;
+}
+body[data-surface='admin'] main .card {
+  padding: 22px;
+  margin-bottom: 18px;
+  overflow-x: auto;
+}
+body[data-surface='admin'] main .card h2 {
+  font-size: 16px;
+  margin: 0 0 14px;
+  color: var(--fg);
+  text-transform: none;
+  letter-spacing: -0.01em;
+  font-weight: 600;
+}
+body[data-surface='admin'] main .card h2 svg {
+  margin-right: 8px;
+}
+body[data-surface='admin'] .summary-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr));
+  gap: 10px;
+  margin: 14px 0 18px;
+}
+body[data-surface='admin'] .summary-row .stat {
+  padding: 14px 16px;
+  background: var(--pc-field);
+  border-radius: var(--pc-group);
+  border: 1px solid var(--pc-line);
+}
+body[data-surface='admin'] .summary-row .stat .v {
+  color: var(--fg);
+  font-size: 23px;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+body[data-surface='admin'] .summary-row .stat .k {
+  color: var(--pc-muted);
+  margin-top: 4px;
+  letter-spacing: 0;
+  font-size: 12px;
+}
+body[data-surface='admin'] .actions {
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+body[data-surface='admin'] .actions button {
+  border-radius: var(--pc-control);
+  padding: 7px 13px;
+  background: var(--pc-content);
+  color: var(--fg);
+  border: 1px solid var(--pc-line);
+  font-size: 13px;
+}
+body[data-surface='admin'] .actions button:hover {
+  border-color: var(--pc-strong);
+  background: var(--pc-hover);
+}
+body[data-surface='admin'] .actions #refresh {
+  margin-left: auto;
+}
+body[data-surface='admin'] .actions .danger {
+  border-color: color-mix(in srgb, var(--pc-cull) 55%, transparent);
+  background: transparent;
+  color: var(--pc-cull);
+}
+body[data-surface='admin'] .actions .danger:hover {
+  color: var(--bg);
+  background: var(--pc-cull);
+}
+body[data-surface='admin'] main .card table {
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid var(--pc-line);
+  border-radius: var(--pc-group);
+  overflow: hidden;
+}
+body[data-surface='admin'] main .card table :is(th, td) {
+  font-size: 13px;
+  text-transform: none;
+  padding: 10px 12px;
+  color: var(--fg);
+}
+body[data-surface='admin'] main .card table th {
+  color: var(--pc-muted);
+}
+body[data-surface='bias'] {
+  margin: auto;
+  padding: clamp(18px, 4vw, 48px);
+  max-width: 1060px;
+}
+body[data-surface='bias'] .meta {
+  font-size: 13px;
+  color: var(--pc-muted);
+}
+body[data-surface='bias'] .meta a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+body[data-surface='bias'] h2 {
+  border-top: 1px solid var(--pc-line);
+  padding-top: 22px;
+  font-weight: 550;
+}
+body[data-surface$='_audit'] {
+  font:
+    14px/1.65 system-ui,
+    sans-serif;
+  color: var(--fg);
+  background: var(--bg);
+}
+body[data-surface$='_audit'] :is(header, footer) {
+  background: var(--bg-card);
+  border-color: var(--pc-line);
+  padding: 16px clamp(16px, 4vw, 54px);
+  overflow-wrap: anywhere;
+  flex-wrap: wrap;
+}
+body[data-surface$='_audit'] :is(header h1, b, h2, th) {
+  color: var(--fg);
+}
+body[data-surface$='_audit'] :is(header a, header span.preset) {
+  color: var(--fg);
+  padding: 6px 12px;
+  display: inline-flex;
+  align-items: center;
+  background: var(--pc-field);
+  border-radius: var(--pc-control);
+  border: 1px solid var(--pc-line);
+  font-size: 13px;
+}
+body[data-surface$='_audit'] header a:hover {
+  background: var(--pc-hover);
+  border-color: var(--pc-strong);
+}
+body[data-surface$='_audit'] :is(i, .muted, .meta, footer) {
+  color: var(--pc-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+body[data-surface$='_audit'] main {
+  max-width: 1024px;
+  padding: 22px clamp(16px, 4vw, 44px) 56px;
+  margin: auto;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+body[data-surface$='_audit'] code {
+  color: var(--fg);
+  background: var(--pc-field);
+  padding: 3px 6px;
+  border-radius: var(--pc-inset);
+}
+body[data-surface$='_audit'] h2 {
+  font-size: 16px;
+  letter-spacing: 0;
+  font-weight: 600;
+  padding: 0 0 10px;
+  margin: 24px 0 14px;
+  border-bottom: 1px solid var(--pc-line);
+  text-transform: none;
+}
+body[data-surface$='_audit'] .kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  gap: 12px;
+}
+body[data-surface$='_audit'] .kpi {
+  border: 1px solid var(--pc-line);
+  background: var(--pc-surface);
+  border-radius: var(--pc-panel);
+  padding: 15px;
+  color: var(--pc-muted);
+  font-size: 13px;
+}
+body[data-surface$='_audit'] .kpi b {
+  font-size: 22px;
+  margin-top: 6px;
+  color: var(--fg);
+}
+body[data-surface$='_audit'] .kpi.bad b {
+  color: var(--pc-cull);
+}
+body[data-surface$='_audit'] .kpi.good b {
+  color: var(--pc-keep);
+}
+body[data-surface$='_audit'] table {
+  border: 1px solid var(--pc-line);
+  background: var(--bg-card);
+  border-radius: var(--pc-group);
+  border-collapse: separate;
+  border-spacing: 0;
+  overflow: hidden;
+  max-width: 100%;
+}
+body[data-surface$='_audit'] :is(td, th) {
+  padding: 12px;
+  font-size: 13px;
+  border-color: var(--pc-line);
+  text-transform: none;
+}
+body[data-surface$='_audit'] th {
+  background: var(--pc-field);
+}
+body[data-surface='first_run'] .stage {
+  background: var(--pc-surface);
+  border-radius: var(--pc-dialog);
+  box-shadow: var(--pc-top), var(--pc-float);
+  border: 1px solid var(--pc-line);
+}
+body[data-surface='first_run'] .stage h1 {
+  font-weight: 550;
+  font-size: 23px;
+  letter-spacing: -0.01em;
+}
+body[data-surface='first_run'] .stage .progress-shell {
+  background: var(--pc-content);
+  border-radius: var(--pc-control);
+  height: 6px;
+}
+body[data-surface='first_run'] .stage .progress-bar {
+  border-radius: inherit;
+  background-color: var(--accent);
+}
+body[data-surface='first_run'] .stage :is(.subtitle, .footnote, .meta) {
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--pc-muted);
+}
+body[data-surface='vertical_bulk'] .controls {
+  padding: 18px;
+  border: 1px solid var(--pc-line);
+  border-radius: var(--pc-panel);
+  background: var(--pc-surface);
+  gap: 12px;
+  flex-wrap: wrap;
+}
+body[data-surface='vertical_bulk'] #folder {
+  min-width: 0;
+}
+body[data-surface='vertical_bulk'] #limit {
+  width: 76px;
+  border-radius: var(--pc-control);
+  padding: 8px;
+}
+body:is(
+    [data-surface='tether'],
+    [data-surface='library'],
+    [data-surface='vertical_bulk'],
+    [data-surface='upload']
+  )
+  :is(#startBtn, #goBtn, #scan, #submitBtn) {
+  border-radius: var(--pc-control);
+  background: var(--pc-sheen);
+  color: var(--on-accent);
+  box-shadow: var(--pc-top);
+  min-height: 38px;
+}
+@media (max-width: 620px) {
+  body[data-surface='admin'] main .card {
+    padding: 16px;
+  }
+  body[data-surface='admin'] .summary-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  body[data-surface$='_audit'] :is(td, th) {
+    padding: 8px 5px;
+    font-size: 12px;
+  }
+  body[data-surface$='_audit'] header h1 {
+    flex: 1 0 100%;
+  }
+  body[data-surface='vertical_bulk'] #folder {
+    width: 100%;
+    flex-basis: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  body[data-surface]
+    :is(button, .vcard, .card, .ph-card, .ph-card img, .progress-bar:not(.indeterminate)) {
+    transition: none;
+    animation: none;
+  }
+}
+/* A media plane can be positioned above its siblings on touch layouts. */
+body[data-surface='review'] #lightbox #lbClose {
+  z-index: 12;
+}
+body[data-surface='review'] #lightbox #lbInfo .meta-line {
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  min-height: 28px;
+}
+body[data-surface='review'] #lightbox #lbInfo .score-radial.lg {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  line-height: 1.4;
+}
+body[data-surface='review'] #lightbox #lbInfo .score-radial.lg svg {
+  width: 23px;
+  height: 23px;
+  flex: 0 0 23px;
+}
+body[data-surface='review'] #lightbox #lbInfo .score-radial.lg .ai-num {
+  color: var(--accent);
+  background: none;
+  -webkit-text-fill-color: currentColor;
+  font-variant-numeric: tabular-nums;
+}
+body[data-surface='review'] #lightbox #lbInfo .pcKeyHint {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-block: 14px 0;
+  padding: 12px 0;
+  color: var(--pc-muted);
+  font-size: 12px;
+  border-top: 1px solid var(--pc-line);
+}
+body[data-surface='review'] .pcKeyHint span {
+  white-space: nowrap;
+  color: var(--fg);
+}
+body[data-surface='review'] .pcKeyHint kbd {
+  background: var(--pc-content);
+  padding: 2px 6px;
+  border: 1px solid var(--pc-line);
+  border-radius: var(--pc-inset);
+}
+body[data-surface='review']:has(#lightbox.show) .onboard-tip {
+  display: none;
+}
+body[data-surface='admin'] header {
+  display: flex;
+  align-items: center;
+  gap: 8px 18px;
+}
+body[data-surface='admin'] #rootHint {
+  order: 2;
+}
+body[data-surface='admin'] .pcPreferences {
+  margin-inline-start: auto;
+}
+body[data-surface='admin'] #refresh svg {
+  margin-right: 6px;
+}
+body[data-surface='timeline'] .vcard a svg {
+  margin-left: 5px;
+}
+body:is([data-surface='video_review'], [data-surface='timeline']) .pcPreferences {
+  margin-inline-start: 0;
+}
+@media (max-width: 700px) {
+  body:is([data-surface='video_review'], [data-surface='timeline']) .pcPreferences {
+    margin-inline-start: auto;
+  }
+  body[data-surface='video_review'] header {
+    gap: 8px;
+  }
+  body[data-surface='video_review'] .gradewrap {
+    margin-inline-start: 0;
+  }
+  body[data-surface='video_review'] .gradewrap select {
+    min-height: 36px;
+  }
+}
+/* All four choices stay in the compact drawer. A sticky decision row needs an opaque backing. */
+body[data-surface='review'] #lightbox #lbDecisionToolbar {
+  background: var(--bg-card);
+  gap: 6px;
+  border-top: 1px solid var(--pc-line);
+  padding: 12px 0;
+  margin: 16px 0 0;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+body[data-surface='review'] #lbDecisionToolbar .decision-btn {
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 2px;
+  gap: 4px;
+  border-radius: var(--pc-control);
+  transform: none;
+}
+body[data-surface='review'] #lbDecisionToolbar .decision-btn:not(.active) {
+  background: var(--pc-content);
+  color: var(--fg);
+  border-color: var(--pc-line);
+  opacity: 1;
+}
+body[data-surface='review'] #lbDecisionToolbar .decision-btn:hover {
+  border-color: var(--pc-strong);
+  box-shadow: var(--pc-top);
+  transform: none;
+}
+body[data-surface='review'] #lbDecisionToolbar .auto-adv.active {
+  color: var(--accent);
+  background: var(--pc-select);
+  border-color: var(--pc-stroke);
+}
+body[data-surface='review'] #lbDecisionToolbar .label {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}
+body[data-surface='review'] #lbDecisionToolbar .label svg {
+  width: 14px;
+  height: 14px;
+}
+body[data-surface='review'] #lbDecisionToolbar .decision-btn .label::before {
+  content: none;
+}
+body[data-surface='review'] #lbDecisionToolbar .decision-btn .hk {
+  font-variant-numeric: tabular-nums;
+}
+body[data-surface='review'] #lbDecisionToolbar .auto-adv span {
+  font-size: 12px;
+}
+@media (max-width: 640px) {
+  body[data-surface='review'] #lightbox:not(.info-expanded) #lbInfo .meta-line {
+    flex-wrap: nowrap;
+    gap: 8px;
+    margin: 0;
+    min-height: 23px;
+  }
+  body[data-surface='review'] #lightbox:not(.info-expanded) #lbInfo .meta-line > * {
+    flex: none;
+  }
+  body[data-surface='review'] #lightbox:not(.info-expanded) #lbDecisionToolbar {
+    position: static;
+    padding-block: 6px 0;
+    margin-top: 6px;
+  }
+  body[data-surface='review'] #lbDecisionToolbar .decision-btn .hk {
+    display: none;
+  }
+  body[data-surface='review'] #lbDecisionToolbar .decision-btn {
+    padding-inline: 2px;
+  }
+  body[data-surface='review'] #lightbox #lbInfo .pcKeyHint {
+    display: none;
+  }
+}
+@media (max-width: 360px) {
+  body[data-surface='review'] #lightbox #lbDecisionToolbar .label svg {
+    display: none;
+  }
+}
+html[data-theme='light'] body[data-surface='review'] #lbInfo .badge.keep {
+  color: var(--pc-keep);
+  border-color: currentColor;
+}
+html[data-theme='light'] body[data-surface='review'] #lbInfo .badge.cull {
+  color: var(--pc-cull);
+  border-color: currentColor;
+}
+html[data-theme='light'] body[data-surface='review'] #lbDecisionToolbar .decision-btn.keep.active {
+  background: var(--pc-keep);
+  color: var(--bg);
+  border-color: var(--pc-keep);
+}
+html[data-theme='light'] body[data-surface='review'] #lbDecisionToolbar .decision-btn.cull.active {
+  background: var(--pc-cull);
+  color: var(--bg);
+  border-color: var(--pc-cull);
+}
+body[data-surface='review'] #lbDecisionToolbar .decision-btn.active .hk {
+  color: inherit;
+  background: none;
+}
+body[data-surface='review'] #lbInfo .score-radial.lg svg {
+  overflow: visible;
+}
+body[data-surface='video_review'] #audNote svg.pcIcon {
+  width: 16px;
+  height: 16px;
+  display: inline-block;
+  vertical-align: -0.3em;
+}
+body[data-surface='video_review'] #audNote {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--pc-muted);
+}
+body[data-surface='review'] .shortcuts-modal .shortcuts-card {
+  background: var(--bg-card);
+  border: 1px solid var(--pc-strong);
+  border-radius: var(--pc-dialog);
+  box-shadow: var(--pc-top), var(--pc-float);
+  max-width: calc(100vw - 28px);
+  max-height: calc(100dvh - 36px);
+}
+body[data-surface='review'] .shortcuts-modal .shortcuts-header {
+  gap: 10px;
+  background: var(--pc-surface);
+  border-bottom: 1px solid var(--pc-line);
+}
+body[data-surface='review'] .shortcuts-modal .shortcuts-header .modal-title {
+  color: var(--fg);
+  font-weight: 600;
+  font-size: 16px;
+}
+body[data-surface='review'] .shortcuts-modal .shortcuts-header .close,
+body[data-surface='review'] :is(#presenceClose, #shareUrlClose) {
+  display: grid;
+  place-items: center;
+  color: var(--fg);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--pc-control);
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0;
+}
+body[data-surface='review'] .shortcuts-modal .shortcuts-header .close:hover,
+body[data-surface='review'] :is(#presenceClose, #shareUrlClose):hover {
+  background: var(--pc-hover);
+  border-color: var(--pc-line);
+}
+body[data-surface='review'] .shortcuts-modal kbd {
+  border: 1px solid var(--pc-strong);
+  border-bottom-width: 2px;
+  background: var(--pc-field);
+  border-radius: var(--pc-inset);
+  color: var(--fg);
+  font-size: 12px;
+  min-width: 22px;
+  text-align: center;
+}
+body[data-surface='review'] .shortcuts-modal .shortcuts-body {
+  overscroll-behavior: contain;
+}
+body[data-surface='review'] .shortcuts-modal .shortcuts-ctx-badge {
+  color: var(--fg);
+  border-radius: var(--pc-control);
+  background: var(--pc-select);
+}
+@media (max-width: 620px) {
+  body[data-surface='review'] .shortcuts-modal .shortcuts-header {
+    flex-wrap: wrap;
+  }
+  body[data-surface='review'] .shortcuts-modal .shortcuts-header .close {
+    min-width: 40px;
+    min-height: 40px;
+  }
+}
+body[data-surface='review'] .grid .card .row1 .fn {
+  opacity: 1;
+  color: var(--pc-muted);
+  font-size: 12px;
+}
+body[data-surface='review'] .shortcuts-modal .shortcuts-card {
+  width: min(780px, calc(100vw - 28px));
+}
+body[data-surface='review'] .shortcuts-modal .shortcuts-body {
+  padding: 16px 20px;
+}
+body[data-surface='review'] .shortcuts-modal .shortcuts-body:focus-visible {
+  outline-offset: -3px;
+}
+body[data-surface='review'] .shortcuts-modal .shortcut-row {
+  gap: 14px;
+  align-items: baseline;
+  padding-block: 6px;
+}
+body[data-surface='review'] .shortcuts-modal .shortcut-row .keys {
+  font-size: 12px;
+  color: var(--pc-muted);
+  flex-wrap: wrap;
+}
+body[data-surface='review'] .shortcuts-modal .shortcut-row .desc {
+  font-size: 13px;
+  line-height: 1.65;
+}
+body[data-surface='review'] .shortcuts-modal .shortcut-row .tag {
+  background: var(--pc-field);
+  color: var(--fg);
+  border: 1px solid var(--pc-strong);
+  padding: 2px 6px;
+  border-radius: var(--pc-inset);
+}
+body[data-surface='review'] #tourModal .shortcut-row {
+  display: grid;
+  grid-template-columns: 18px minmax(94px, 19%) minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--pc-line);
+}
+body[data-surface='review'] #tourModal .shortcut-row:last-child {
+  border: 0;
+}
+body[data-surface='review'] #tourModal .shortcut-row svg {
+  color: var(--accent);
+  margin-top: 3px;
+}
+body[data-surface='review'] #tourModal .shortcut-row .keys {
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--fg);
+  font-weight: 550;
+}
+body[data-surface='review'] #tourModal .shortcut-row .desc {
+  overflow-wrap: anywhere;
+  color: var(--pc-muted);
+}
+body[data-surface='review'] #tourModal .shortcut-row code {
+  word-break: break-word;
+}
+body[data-surface='review']:has(#tourModal.show, #shortcutsModal.show) .onboard-tip {
+  display: none;
+}
+@media (max-width: 620px) {
+  body[data-surface='review'] .shortcuts-modal .shortcuts-body {
+    padding: 12px;
+  }
+  body[data-surface='review'] .shortcuts-modal .shortcut-row .keys {
+    flex: 0 0 38%;
+  }
+  body[data-surface='review'] #tourModal .shortcut-row {
+    grid-template-columns: 18px minmax(0, 1fr);
+    gap: 8px;
+  }
+  body[data-surface='review'] #tourModal .shortcut-row .desc {
+    grid-column: 2;
+  }
+}
+/* Review tools share the workbench's control, panel and image-plane hierarchy. */
+body[data-surface='review']
+  :is(.pcForm, .cmdk-card, .ann-card, .share-url-card, .pp-card, #rubricIntroLayer > div) {
+  color: var(--fg);
+  background: var(--pc-surface);
+  border: 1px solid var(--pc-strong);
+  border-radius: var(--pc-dialog);
+  box-shadow: var(--pc-float), var(--pc-top);
+}
+body[data-surface='review'] #filters #exportMenuPanel {
+  width: min(260px, calc(100vw - 16px));
+  min-width: 0;
+  box-sizing: border-box;
+  border: 1px solid var(--pc-strong);
+  border-radius: var(--pc-panel);
+  background: var(--pc-surface);
+  color: var(--fg);
+  box-shadow: var(--pc-float);
+  padding: 6px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  transform-origin: top left;
+  left: 0;
+  right: auto;
+}
+body[data-surface='review'] #filters #exportMenuPanel[popover] {
+  position: fixed;
+  margin: 0;
+  bottom: auto;
+}
+body[data-surface='review'] #filters #exportMenuPanel :is(.export-btn, label) {
+  padding: 7px 10px;
+  min-height: 35px;
+  height: auto;
+  box-sizing: border-box;
+  flex: none;
+  text-align: start;
+  color: var(--fg);
+  font-weight: 500;
+  font-size: 13px;
+  line-height: 1.45;
+  background: none;
+  border: 1px solid transparent;
+  box-shadow: none;
+  border-radius: var(--pc-control);
+  white-space: normal;
+  cursor: pointer;
+}
+body[data-surface='review'] #filters #exportMenuPanel .export-btn:hover {
+  background: var(--pc-hover);
+}
+body[data-surface='review'] #filters #exportMenuPanel label {
+  color: var(--pc-muted);
+  font-size: 12px;
+}
+body[data-surface='review'] #filters #exportMenuPanel :is(label, #jsonStructuredBtn, #shareLinkBtn) {
+  border-bottom: 1px solid var(--pc-line);
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+  margin-bottom: 2px;
+  padding-bottom: 10px;
+}
+body[data-surface='review'] #filters #exportMenuPanel .pcIcon {
+  margin-inline-end: 10px;
+  color: var(--pc-muted);
+}
+body[data-surface='review'] #filters #exportMenuPanel #exportEmbeddedBtn {
+  color: var(--pc-cull);
+}
+body[data-surface='review'] .pcForm {
+  padding: 0;
+  width: min(500px, calc(100vw - 28px));
+  max-height: calc(100dvh - 32px);
+  overscroll-behavior: contain;
+}
+body[data-surface='review'] .pcForm::backdrop {
+  background: rgb(0 0 0 / 0.58);
+}
+body[data-surface='review'] .pcForm header {
+  display: block;
+  position: static;
+  background: none;
+  height: auto;
+  border: none;
+  padding: 22px 24px 0;
+  white-space: normal;
+}
+body[data-surface='review'] :is(.pcForm, #rubricIntroLayer) h2 {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+body[data-surface='review'] :is(.pcForm, #rubricIntroLayer) p {
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--pc-muted);
+  margin: 8px 0 0;
+}
+body[data-surface='review'] .pcFields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 20px 24px 24px;
+  gap: 16px;
+}
+body[data-surface='review'] .pcFields label {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  color: var(--fg);
+  font-size: 13px;
+}
+body[data-surface='review'] .pcFields input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 38px;
+  padding: 0 10px;
+  background: var(--pc-field);
+  border-radius: var(--pc-control);
+  color: var(--fg);
+  border: 1px solid var(--pc-strong);
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+}
+body[data-surface='review'] .pcFields input::placeholder {
+  color: var(--pc-muted);
+  font-size: 12px;
+}
+body[data-surface='review'] .pcFields .wide {
+  grid-column: 1/-1;
+}
+body[data-surface='review'] .pcFields output {
+  padding: 12px;
+  border-radius: var(--pc-group);
+  background: var(--pc-select);
+  line-height: 1.65;
+  font-size: 13px;
+  text-align: center;
+}
+body[data-surface='review'] .pcFields output[data-invalid='true'] {
+  color: var(--pc-cull);
+}
+body[data-surface='review'] .pcForm footer {
+  display: flex;
+  gap: 10px;
+  justify-content: end;
+  padding: 15px 24px;
+  border-top: 1px solid var(--pc-line);
+}
+body[data-surface='review'] :where(.pcForm, #rubricIntroLayer) button {
+  font: inherit;
+  font-weight: 550;
+  min-height: 36px;
+  padding: 0 16px;
+  color: var(--fg);
+  background: var(--pc-content);
+  border: 1px solid var(--pc-strong);
+  border-radius: var(--pc-control);
+  cursor: pointer;
+}
+body[data-surface='review'] :is(.pcForm .pcApply, #rubricIntroDismiss) {
+  background: var(--pc-sheen);
+  color: var(--on-accent);
+  border-color: transparent;
+}
+body[data-surface='review'] .pcForm button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+body[data-surface='review'] :where(.pcForm, #rubricIntroLayer) button:hover:not(:disabled) {
+  filter: brightness(1.09);
+}
+body[data-surface='review'] #rubricIntroLayer {
+  display: grid;
+  place-items: center;
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: rgb(0 0 0 / 0.66);
+}
+body[data-surface='review'] #rubricIntroLayer > div {
+  padding: 24px;
+  width: min(410px, calc(100vw - 36px));
+  box-sizing: border-box;
+}
+body[data-surface='review'] #rubricIntroLayer .rubricKeys {
+  margin: 18px 0 22px;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  color: var(--pc-muted);
+  font-size: 13px;
+}
+body[data-surface='review'] #rubricIntroLayer kbd {
+  color: var(--fg);
+  background: var(--pc-content);
+  padding: 4px 8px;
+  border: 1px solid var(--pc-strong);
+  border-radius: var(--pc-control);
+}
+body[data-surface='review'] #rubricIntroDismiss {
+  display: block;
+  margin-inline-start: auto;
+}
+body[data-surface='review'] .ann-card .axis-name .axis-en {
+  color: var(--pc-muted);
+  font-size: 12px;
+}
+body[data-surface='review'] #annModal :is(button, select, input) {
+  border-radius: var(--pc-control);
+  min-height: 32px;
+}
+body[data-surface='review'] #annModal .rubric-intro {
+  color: var(--pc-muted);
+  font-size: 13px;
+}
+body[data-surface='review'] #annModal .axis-row {
+  border-color: var(--pc-line);
+  border-radius: var(--pc-group);
+}
+body[data-surface='review'] #annModal .axis-row:focus-within {
+  border-color: var(--pc-stroke);
+  background: var(--pc-select);
+}
+body[data-surface='review'] #cmdkModal .cmdk-card {
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 52px);
+}
+body[data-surface='review'] #cmdkModal .cmdk-group {
+  color: var(--pc-muted);
+  font-size: 12px;
+  letter-spacing: 0.035em;
+}
+body[data-surface='review'] #cmdkModal .cmdk-results {
+  overscroll-behavior: contain;
+  min-height: 0;
+}
+body[data-surface='review'] #cmdkModal .cmdk-item {
+  display: flex;
+  align-items: center;
+  border-radius: var(--pc-control);
+  font-size: 14px;
+  min-height: 37px;
+  gap: 11px;
+}
+body[data-surface='review'] #cmdkModal .cmdk-item-icon {
+  display: grid;
+  place-items: center;
+  color: var(--pc-muted);
+}
+body[data-surface='review'] #cmdkModal .cmdk-item.active {
+  background: var(--pc-select);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 48%, transparent);
+  color: var(--fg);
+}
+body[data-surface='review'] #cmdkModal .cmdk-item.active .cmdk-item-icon {
+  color: var(--accent);
+}
+body[data-surface='review'] #cmdkModal .cmdk-item-hint {
+  border: 1px solid var(--pc-line);
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--pc-field);
+  color: var(--pc-muted);
+}
+body[data-surface='review'] #cmpModal .cmp-cell {
+  border-radius: var(--pc-group);
+}
+body[data-surface='review']
+  #cmpModal
+  :is(.cmp-best-btn, .cmp-pick-pill, .cmp-nav-btn, .cmp-zoom-btn, .close) {
+  font-size: 13px;
+  min-height: 32px;
+  padding: 6px 10px;
+  border-radius: var(--pc-control);
+  color: var(--fg);
+  background: var(--pc-content);
+  border: 1px solid var(--pc-line);
+  cursor: pointer;
+}
+body[data-surface='review'] #cmpModal .cmp-pick-pill.active {
+  background: var(--pc-select);
+  color: var(--fg);
+  border-color: var(--pc-stroke);
+}
+body[data-surface='review'] #cmpModal .cmp-pick-pill.keep.active {
+  background: color-mix(in srgb, var(--keep) 15%, var(--bg-card));
+  border-color: var(--keep);
+}
+body[data-surface='review'] #cmpModal .cmp-pick-pill.cull.active {
+  background: color-mix(in srgb, var(--cull) 15%, var(--bg-card));
+  border-color: var(--cull);
+}
+body[data-surface='review'] #cmpModal .cmp-pick-pill.active {
+  box-shadow: inset 0 -2px 0 currentColor;
+  font-weight: 650;
+}
+body[data-surface='review'] #cmpModal .cmp-cell.best .cmp-best-btn {
+  background: var(--pc-select);
+  color: var(--fg);
+  border-color: var(--pc-stroke);
+}
+body[data-surface='review']
+  #cmpModal
+  :is(.cmp-best-btn, .cmp-pick-pill, .cmp-nav-btn, .cmp-zoom-btn, .close):hover {
+  background: var(--pc-hover);
+  border-color: var(--pc-strong);
+}
+body[data-surface='review'] #cmpModal #cmpZoomToggle.active {
+  background: var(--pc-select);
+  border-color: var(--accent);
+}
+body[data-surface='review'] #cmpModal #cmpNext svg {
+  margin-inline-start: 6px;
+}
+body[data-surface='review'] #bucketsPanel {
+  background: var(--pc-surface);
+  box-shadow: var(--pc-float);
+  max-width: 100vw;
+}
+body[data-surface='review'] #bucketsPanel h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 16px;
+}
+body[data-surface='review'] #bucketsPanel :is(.bk-btn, .bk-close, input) {
+  border-radius: var(--pc-control);
+  min-height: 36px;
+  font-size: 13px;
+}
+body[data-surface='review'] #bucketsPanel .bk-foot {
+  padding: 16px;
+  gap: 8px;
+}
+body[data-surface='review'] #bucketsPanel .bk-foot input {
+  min-width: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  body[data-surface='review'] :is(.pcForm[open], #rubricIntroLayer > div) {
+    animation: pcReviewerIn 140ms cubic-bezier(0.2, 0, 0, 1);
+  }
+  @keyframes pcReviewerIn {
+    from {
+      opacity: 0.55;
+      translate: 0 5px;
+    }
+    to {
+      opacity: 1;
+      translate: 0 0;
+    }
+  }
+}
+@media (max-width: 600px) {
+  body[data-surface='review'] .pcFields {
+    grid-template-columns: 1fr;
+    padding: 16px 18px;
+  }
+  body[data-surface='review'] .pcForm header {
+    padding: 18px 18px 0;
+  }
+  body[data-surface='review'] .pcForm footer {
+    padding: 12px 18px;
+  }
+  body[data-surface='review']
+    :is(.pcForm, #rubricIntroLayer, #filters #exportMenuPanel, #cmpModal, #bucketsPanel)
+    :is(button, input, a) {
+    min-height: 42px;
+  }
+  body[data-surface='review'] #cmpModal .cmp-header {
+    flex-wrap: wrap;
+    gap: 6px;
+    height: auto;
+  }
+  body[data-surface='review'] #cmpModal #cmpMeta {
+    display: none;
+  }
+  body[data-surface='review'] #cmdkModal .cmdk-item {
+    min-height: 44px;
+  }
+}
+body[data-surface='review'] #annModal .axis-en {
+  opacity: 1;
+}
+body[data-surface='review'] #annModal .stars {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+body[data-surface='review'] #annModal .stars .star {
+  display: grid;
+  place-items: center;
+  min-width: 32px;
+  height: 32px;
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--pc-muted);
+  filter: none;
+  text-shadow: none;
+}
+body[data-surface='review'] #annModal .stars .star:hover {
+  background: var(--pc-hover);
+  transform: none;
+}
+body[data-surface='review'] #annModal .stars .star svg {
+  width: 19px;
+  height: 19px;
+  stroke-width: 1.6;
+}
+body[data-surface='review'] #annModal .stars .star:is(.on, .locked) svg {
+  fill: currentColor;
+  color: var(--accent);
+}
+body[data-surface='review'] #annModal .axis-row textarea {
+  background: var(--pc-field);
+  padding: 8px 10px;
+  color: var(--fg);
+  font-size: 13px;
+  border: 1px solid var(--pc-line);
+  border-radius: var(--pc-control);
+}
+body[data-surface='review'] #annModal .axis-row textarea::placeholder {
+  color: var(--pc-muted);
+}
+body[data-surface='review'] #annModal .axis-row .descriptor {
+  font-style: normal;
+  line-height: 1.55;
+}
+body[data-surface='review'] #annModal .ann-foot {
+  gap: 8px;
+}
+body[data-surface='review'] #annModal .ann-foot :is(input, button, select) {
+  font-size: 13px;
+  min-height: 36px;
+}
+body[data-surface='review'] #annModal #annSave {
+  background: var(--pc-sheen);
+  color: var(--on-accent);
+  border-color: transparent;
+}
+@media (min-width: 641px) {
+  body[data-surface='review'] #annModal {
+    align-items: center;
+    box-sizing: border-box;
+  }
+  body[data-surface='review'] #annModal .ann-card {
+    width: min(1160px, 100%);
+    max-height: calc(100dvh - 44px);
+    box-sizing: border-box;
+    grid-template-columns: minmax(0, 1fr) minmax(340px, 1.2fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    border-radius: var(--pc-dialog);
+    overflow: hidden;
+    gap: 16px;
+  }
+  body[data-surface='review'] #annModal .ann-side {
+    height: 100%;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding-right: 8px;
+    scroll-padding-bottom: 110px;
+  }
+  body[data-surface='review'] #annModal .ann-card > div:has(#annThumb) {
+    overflow: auto;
+    max-height: 100%;
+    width: 100%;
+  }
+  body[data-surface='review'] #annModal #annThumb {
+    object-fit: contain;
+    max-height: calc(100dvh - 214px);
+    width: 100%;
+    height: auto;
+    aspect-ratio: 4/5;
+    border-radius: var(--pc-group);
+    background: var(--bg);
+  }
+  body[data-surface='review'] #annModal .ann-foot {
+    position: sticky;
+    bottom: 0;
+    background: var(--bg-card);
+    padding: 12px 0 0;
+    border-top: 1px solid var(--pc-line);
+    z-index: 1;
+  }
+  body[data-surface='review'] #annModal .ann-foot input {
+    min-width: 125px;
+  }
+}
+@media (max-width: 640px) {
+  body[data-surface='review'] #annModal .stars .star {
+    min-width: 42px;
+    min-height: 42px;
+  }
+  body[data-surface='review'] #annModal .ann-card {
+    max-height: 100dvh;
+    border-radius: 0;
+    scroll-padding-bottom: 130px;
+  }
+  body[data-surface='review'] #annModal .ann-foot {
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+  }
+  body[data-surface='review'] #annModal .ann-foot :is(button, select, input) {
+    min-height: 42px;
+    min-width: 0;
+  }
+  body[data-surface='review'] #annModal #annOverallRationale {
+    grid-column: span 2;
+  }
+}
+body[data-surface='review'] #cmdkModal .cmdk-header {
+  gap: 10px;
+}
+body[data-surface='review'] #cmdkModal #cmdkInput {
+  padding: 7px 10px;
+}
+body[data-surface='review'] #cmdkModal .cmdk-item-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+body[data-surface='review'] #cmpModal .cmp-picker {
+  gap: 4px;
+}
+body[data-surface='review'] #cmpModal .cmp-header {
+  border-color: var(--pc-line);
+}
+body[data-surface='review'] #cmpModal #cmpMeta {
+  color: var(--pc-muted);
+}
+body[data-surface='review'] #cmpModal .cmp-cell .meta .cmp-pick-pill.active {
+  box-shadow: inset 0 -2px 0 currentColor;
+}
+body[data-surface='review'] #cmpModal .cmp-cell .meta .cmp-pick-pill.active.keep {
+  box-shadow: inset 0 -2px 0 var(--keep);
+}
+body[data-surface='review'] #cmpModal .cmp-cell .meta .cmp-pick-pill.active.cull {
+  box-shadow: inset 0 -2px 0 var(--cull);
+}
+
+body[data-surface='review'] :is(.cmdk-card, .ann-card, .share-url-card, .pp-card) {
+  border-image: none !important;
+  border-top: 1px solid var(--pc-strong) !important;
+}
+body[data-surface='review'] #cmpModal {
+  border-top: 1px solid var(--pc-line) !important;
+}
+body[data-surface='review'] #cmpModal .cmp-cell .meta .badge {
+  font-size: 12px !important;
+}
+body[data-surface='review'] #cmpModal .cmp-cell .meta .score {
+  font-size: 12px;
+}
+body[data-surface='review'] #cmpBody[aria-busy='true'] :is(.cmp-picker, .cmp-best-btn) {
+  opacity: 0.65;
+  cursor: progress;
+}
+body[data-surface='review'] #compareConfirm header {
+  padding-bottom: 22px;
+}
+body[data-surface='review'] #compareConfirmText {
+  overflow-wrap: anywhere;
+}
+
+body[data-surface='review'] #annModal .ann-foot {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+}
+body[data-surface='review'] #annModal .ann-foot #annOverallRationale {
+  min-width: 0;
+}
+body[data-surface='review'] #annModal .ann-foot button {
+  white-space: nowrap;
+}
+@media (max-width: 1100px) {
+  body[data-surface='review'] #annModal .ann-foot {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  body[data-surface='review'] #annModal #annOverallRationale {
+    grid-column: span 2;
+  }
+  body[data-surface='review'] #annModal .ann-foot #annNext {
+    justify-self: start;
+  }
+}
+@media (min-width: 641px) and (max-width: 800px) {
+  body[data-surface='review'] #annModal .ann-card {
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 1.2fr);
+  }
+}
+
+body[data-surface='review'] #cmpModal #cmpMeta {
+  color: var(--fg);
+  font-size: 12px;
+}
+body[data-surface='review'] #cmpModal .meta .badge.keep {
+  color: var(--pc-keep);
+}
+body[data-surface='review'] #cmpModal .meta .badge.cull {
+  color: var(--pc-cull);
+}
+body[data-surface='review'] #cmpModal .meta .badge.maybe {
+  color: var(--fg);
+}
+body[data-surface='review'] #bucketsPanel .bk-item {
+  border: 1px solid var(--pc-line);
+  border-radius: var(--pc-group);
+  padding: 14px 12px;
+  background: var(--pc-field);
+}
+body[data-surface='review'] #bucketsPanel .bk-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+body[data-surface='review'] #bucketsPanel .bk-name svg {
+  color: var(--accent);
+}
+body[data-surface='review'] #bucketsPanel .bk-count {
+  margin-inline-start: auto;
+  flex: none;
+  color: var(--pc-muted);
+}
+body[data-surface='review'] #bucketsPanel .bk-grip {
+  opacity: 1;
+  min-width: 24px;
+  height: 32px;
+  color: var(--pc-muted);
+}
+body[data-surface='review'] #bucketsPanel .bk-item .bk-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 12px;
+}
+body[data-surface='review'] #bucketsPanel .bk-actions button {
+  min-height: 32px;
+}
+body[data-surface='review'] #bucketsPanel .bk-item:is(.bk-drop-above, .bk-drop-below, .drag-over) {
+  border-color: var(--accent);
+  background: var(--pc-select);
+}
+body[data-surface='review'] .bulk-btn {
+  border-radius: var(--pc-control);
+  min-height: 34px;
+}
+body[data-surface='review'] .bulk-btn .pcIcon {
+  width: 15px;
+  height: 15px;
+}
+body[data-surface='review'] #bucketsList > .muted {
+  font-size: 13px !important;
+  line-height: 1.8 !important;
+  color: var(--pc-muted);
+}
+@media (max-width: 640px) {
+  body[data-surface='review'] #bucketsPanel .bk-actions button {
+    min-height: 42px;
+  }
+}
+
+body[data-surface='review'] #bucketsPanel .bk-actions .bk-btn.danger {
+  color: var(--pc-cull);
+  border-color: color-mix(in srgb, var(--cull) 45%, var(--pc-line));
+}
+body[data-surface='review'] #bucketsPanel .bk-grip {
+  top: 7px;
+  left: auto;
+  inset-inline-start: 6px;
+  bottom: auto;
+  border-radius: var(--pc-control);
+}
+body[data-surface='review'] #bucketsPanel .bk-item .bk-name {
+  padding-left: 0;
+  padding-inline-start: 24px;
+}
+body[data-surface='review'] #bucketsPanel .bk-item .bk-actions {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  padding-left: 0;
+}
+body[data-surface='review'] #bucketsPanel .bk-item .bk-actions .bk-btn {
+  padding-inline: 8px;
+}
+body[data-surface='review'] #bucketsPanel .bk-grip:hover {
+  background: var(--pc-hover);
+  color: var(--fg);
+}
+
+body[data-surface='review'] #bucketsPanel .bk-item .bk-actions .bk-btn {
+  grid-column: span 2;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+body[data-surface='review'] #bucketsPanel .bk-item .bk-actions .bk-btn.danger {
+  grid-column: span 3;
+}
+
+body[data-surface='review'] #bucketsPanel .bk-empty {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 14px 10px;
+  text-align: center;
+  text-wrap: pretty;
+  color: var(--pc-muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+body[data-surface='review'] #bucketsPanel .bk-empty svg {
+  width: 110px;
+  height: 82px;
+  margin-bottom: 4px;
+}
+body[data-surface='review'] #bucketsPanel .bk-empty strong {
+  color: var(--fg);
+  font-weight: 600;
+}
+body[data-surface='review'] #bucketsPanel .bk-name bdi {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+body[data-surface='review'] #bucketsPanel .bk-actions .bk-btn:disabled {
+  opacity: 0.52;
+  cursor: default;
+}
+body[data-surface='review'] #bucketsPanel .bk-head h3 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+body[data-surface='review'] #bucketsPanel .bk-foot .bk-btn {
+  max-width: 42%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+body[data-surface='review'] #cmdkModal .cmdk-footer {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+body[data-surface='review'] #cmdkModal .cmdk-item-label {
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+body[data-surface='review'] #cmdkModal .cmdk-item-hint {
+  direction: ltr;
+}
+body[data-surface='review'] #cmdkModal .cmdk-empty {
+  text-wrap: pretty;
+}
+@media (max-width: 600px) {
+  body[data-surface='review'] #cmdkModal .cmdk-foot-brand,
+  body[data-surface='review'] #cmdkModal .cmdk-foot-spacer {
+    display: none;
+  }
+  body[data-surface='review'] #cmdkModal .cmdk-footer {
+    justify-content: space-between;
+    gap: 6px;
+  }
+  body[data-surface='review'] #bucketsPanel .bk-grip {
+    width: 38px;
+    height: 40px;
+    inset-inline-start: 2px;
+  }
+  body[data-surface='review'] #bucketsPanel .bk-item .bk-name {
+    padding-inline-start: 32px;
+  }
+}
+
+body[data-surface='review'] #cmdkModal .cmdk-item small {
+  margin-inline-start: 8px;
+  font-size: 12px;
+  color: var(--pc-muted);
+  font-family: var(--font-mono, monospace);
+}
+body[data-surface='review'] #cmdkModal .cmdk-item[data-verdict='keep'] .cmdk-item-icon {
+  color: var(--pc-keep);
+}
+body[data-surface='review'] #cmdkModal .cmdk-item[data-verdict='maybe'] .cmdk-item-icon {
+  color: var(--accent);
+}
+body[data-surface='review'] #cmdkModal .cmdk-item[data-verdict='cull'] .cmdk-item-icon {
+  color: var(--pc-cull);
+}
+body[data-surface='review'] #cmdkModal .cmdk-item .cmdk-item-label {
+  white-space: normal;
+  line-height: 1.4;
+  min-width: 0;
+}
+body[data-surface='review'] #bucketsPanel .bk-list {
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+body[data-surface='review'] #bucketsPanel .bk-foot {
+  flex: none;
+  padding: 10px 16px;
+}
+@media (pointer: fine) and (min-width: 961px) {
+  body[data-surface='review'] #bucketsPanel .bk-head {
+    padding-block: 12px;
+  }
+  body[data-surface='review'] #bucketsPanel h3 {
+    font-size: 14px;
+  }
+  body[data-surface='review'] #bucketsPanel .bk-foot :is(input, button) {
+    min-height: 32px;
+    font-size: 12px;
+  }
+  body[data-surface='review'] #cmdkModal .cmdk-item {
+    min-height: 36px;
+    gap: 10px;
+    padding: 8px 12px;
+    border-radius: 8px;
+  }
+  body[data-surface='review'] #cmdkModal .cmdk-item-label {
+    font-size: 13.5px;
+  }
+  body[data-surface='review'] #cmdkModal .cmdk-item-hint {
+    background: transparent;
+    border: 0;
+    padding: 0 2px;
+  }
+  body[data-surface='review'] #cmdkModal #cmdkInput {
+    padding: 4px 6px;
+  }
+}
+body[data-surface='review'] #bucketsPanel #newBucketBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  line-height: 1.4;
+}
+body[data-surface='review'] #bucketsPanel .bk-item:focus-within {
+  border-color: var(--pc-stroke);
+}
+body[data-surface='review'] #bucketsPanel #newBucketName:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+@media (pointer: coarse), (max-width: 640px) {
+  body[data-surface='review'] #bucketsPanel :is(.bk-close, .bk-btn, #newBucketName) {
+    min-height: 44px;
+  }
+  body[data-surface='review'] #bucketsPanel .bk-close {
+    min-width: 44px;
+  }
+  body[data-surface='review'] #bucketsPanel #newBucketName {
+    font-size: 16px;
+  }
+  body[data-surface='review'] #bucketsPanel {
+    max-height: min(80dvh, 100dvh - 12px);
+  }
+}
+
+body[data-surface='review'] #exportMenuPanel .export-btn[aria-busy='true'] {
+  cursor: progress;
+  opacity: 1;
+  color: var(--pc-muted);
+}
+body[data-surface='review'] #exportMenuPanel .export-btn[aria-busy='true']::after {
+  content: '';
+  display: block;
+  flex: 0 0 auto;
+  inline-size: 12px;
+  block-size: 12px;
+  border: 1.5px solid var(--pc-line);
+  border-block-start-color: var(--accent);
+  border-radius: 50%;
+  margin-inline-start: auto;
+}
+body[data-surface='review'] #rubricIntroLayer .rubricKeys {
+  flex-wrap: wrap;
+}
+@media (prefers-reduced-motion: no-preference) {
+  body[data-surface='review'] #exportMenuPanel .export-btn[aria-busy='true']::after {
+    animation: pcProgressSpin 850ms linear infinite;
+  }
+  @keyframes pcProgressSpin {
+    to {
+      transform: rotate(1turn);
+    }
+  }
+}

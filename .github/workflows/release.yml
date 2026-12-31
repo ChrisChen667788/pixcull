@@ -52,11 +52,17 @@ jobs:
           python-version: '3.12'
           cache: pip
 
+      - name: Confirm stable release tag against the checked-out code
+        run: |
+          test "$GITHUB_REF_TYPE" = tag
+          python scripts/product_version.py --tag "$GITHUB_REF_NAME"
+
       - name: Build wheel + sdist
         run: |
           pip install --upgrade pip build twine
           python -m build --outdir dist_wheel
           twine check dist_wheel/*
+          python scripts/product_version.py --tag "$GITHUB_REF_NAME" --wheel dist_wheel/*.whl
 
       # v2.43.4 — `cd /tmp` is the entire point of this step.
       #

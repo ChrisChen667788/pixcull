@@ -23,5 +23,7 @@
   "张 · ": " photos · ",
   "张</span>": " photos</span>",
   "张暂": " photos are ",
-  "检索失败": "Search failed"
+  "检索失败": "Search failed",
+  "正在读取图库索引…": "Loading the library index…",
+  "暂时无法读取图库索引。请刷新页面重试。": "Library index unavailable. Refresh to retry."
 }

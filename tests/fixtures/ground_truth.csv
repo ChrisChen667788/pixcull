@@ -37,7 +37,7 @@ filename,scene,manual_label,notes
 3J0A6238.JPG,portrait,maybe,构图没有保持水平有倾斜
 3J0A6368.JPG,portrait,cull,
 3J0A6498.JPG,landscape,keep,"风光摄影,不错"
-3J0A6628.JPG,bird,keep,羽毛高光稍微有点溢出
+3J0A6628.JPG,wildlife,keep,羽毛高光稍微有点溢出
 3J0A8330.JPG,landscape,keep,'burst best'
 3J0A8530.JPG,portrait,cull,motion blur
 3J0A8732.JPG,portrait,keep,
@@ -96,13 +96,13 @@ AB4A4846.JPG,stilllife,keep,'burst best'
 20210801-3J0A8098.JPG,architecture,keep,
 20210801-3J0A8241 2.JPG,architecture,keep,
 20210801-3J0A8241.JPG,architecture,keep,
-3J0A2874.CR3,街拍,keep,
-3J0A2908.CR3,街拍,keep,
-3J0A2942.CR3,街拍,keep,
-3J0A2976.CR3,街拍,keep,
-3J0A3010.CR3,街拍,keep,
-3J0A3044.CR3,街拍,cull,整体欠曝
-3J0A3078.CR3,街拍,cull,轻微过曝
+3J0A2874.CR3,street,keep,
+3J0A2908.CR3,street,keep,
+3J0A2942.CR3,street,keep,
+3J0A2976.CR3,street,keep,
+3J0A3010.CR3,street,keep,
+3J0A3044.CR3,street,cull,整体欠曝
+3J0A3078.CR3,street,cull,轻微过曝
 3J0A3112.CR3,architecture,cull,整体欠曝
 3J0A3146.JPG,architecture,,
 3J0A3180.CR3,portrait,keep,

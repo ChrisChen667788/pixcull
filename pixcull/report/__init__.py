@@ -8,6 +8,22 @@ a placeholder for has existed for years as the review workspace
 so the stub was advertising a gap that isn't one.
 """
 
-from pixcull.report.csv import export_csv
+from typing import TYPE_CHECKING
 
 __all__ = ["export_csv"]
+
+if TYPE_CHECKING:
+    from pixcull.report.csv import export_csv
+
+
+def __getattr__(name: str):
+    # Importing the local HTTP server should not initialise pandas or Arrow.
+    if name == "export_csv":
+        from pixcull.report.csv import export_csv
+
+        return export_csv
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+def __dir__() -> list[str]:
+    return sorted(set(globals()) | set(__all__))

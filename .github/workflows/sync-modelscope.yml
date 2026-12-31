@@ -88,7 +88,12 @@ jobs:
         if: steps.scope.outputs.docs_only != 'true'
         run: python -m build --outdir "$RUNNER_TEMP/pixcull-dist"
 
+      - name: Determine local build channel
+        id: package
+        run: echo "channel=$(python scripts/product_version.py --field channel)" >> "$GITHUB_OUTPUT"
+
       - name: Sync README
+        if: steps.package.outputs.channel == 'stable'
         env:
           MODELSCOPE_API_TOKEN: ${{ secrets.MODELSCOPE_TOKEN }}
         run: |

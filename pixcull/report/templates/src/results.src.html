@@ -18,9 +18,11 @@
   <title>PixCull — 分析结果</title>
   <style>
 @@INLINE:results.css@@
+/*__interface.css__*/
   </style>
+  <script>/*__interface.js__*/</script>
 </head>
-<body>
+<body data-surface="review">
   <!-- ============================================================
        v0.4 P1 (1/4) · SVG ICON SPRITE
        ============================================================
@@ -523,7 +525,7 @@
             <span class="pill active" data-d="all" data-i18n="decision.all">全部</span>
             <span class="pill" data-d="keep" data-i18n="decision.keep">保留</span>
             <span class="pill" data-d="maybe" data-i18n="decision.maybe">待定</span>
-            <span class="pill" data-d="cull" data-i18n="decision.cull">剔除</span>
+            <span class="pill" data-d="cull" data-i18n="decision.cull">淘汰</span>
           </div>
         </details>
         <!-- v2.11-P0-1 — always-visible "organise the grid" group: near-dup
@@ -567,7 +569,7 @@
           </div>
         </details>
         <details class="lp-group" data-group="reason" id="lpReasonGroup" style="display:none">
-          <summary data-i18n="library.group.cull_reason">剔除原因</summary>
+          <summary data-i18n="library.group.cull_reason">淘汰原因</summary>
           <div class="lp-content">
             <span class="filter-group" id="cullReasonFilter"></span>
           </div>
@@ -583,11 +585,23 @@
     <main class="grid-pane">
 
     <div class="tools-bar" id="filters">
+      <button class="export-btn" id="showLibrary" type="button" aria-controls="libraryPanel" aria-expanded="false"><span data-i18n="library.title">图库</span></button>
+  <!-- v2.97 — 客户在场模式.  Hides every verdict and score for the
+       minutes a client is looking at the screen beside you.  Measured
+       before it existed: 539 pieces of judgement text on one screen,
+       including "淘汰 673" along the top. -->
+  <button class="export-btn" id="clientPresentBtn" type="button"
+          aria-pressed="false"
+          title="客户在场模式:隐藏判决与评分,给客户看(⇧C)">
+    <svg class="icon"><use href="#icon-contrast"/></svg>
+    <span data-i18n="workspace.client_view">客户在场</span>
+  </button>
+      <button class="export-btn" id="moreReviewTools" type="button" aria-expanded="false" aria-controls="filters" aria-label="更多工具">•••</button>
       <span style="flex:1"></span>
 
       <!-- V9.0: sort + group dropdowns -->
       <select id="sortBy" class="sort-select" title="排序方式">
-        <option value="default">默认 (keep > maybe > cull)</option>
+        <option value="default">保留优先</option>
         <option value="score_desc">总分高 → 低</option>
         <option value="score_asc">总分低 → 高</option>
         <option value="datetime_asc">拍摄时间(早→晚)</option>
@@ -624,7 +638,7 @@
            builds embeddings.npz (~50 ms/photo on CPU) and caches
            it under the run's output/ dir. -->
       <input id="semSearchInput" class="sort-select" type="search"
-             placeholder="🔎 语义搜索 (自然语言)"
+             placeholder="用自然语言搜索照片" aria-label="语义搜索"
              data-i18n-attr-placeholder="workspace.search.placeholder"
              title="CLIP 语义搜索 · Enter 执行"
              style="min-width:180px;font-size:11px" />
@@ -638,8 +652,8 @@
       <button class="export-btn" id="tourBtn" title="功能巡览 — PixCull 的进阶能力一页看全"
               data-i18n-attr-title="tour.btn.title">✨</button>
       <button class="export-btn" id="kbdHelpBtn" title="键盘快捷键 (?)" style="font-family:ui-monospace,monospace">?</button>
-      <button class="export-btn" id="annNextBtn" title="按 active learning 优先级标注 — 优先暴露规则与 rescorer 不一致、概率临界、聚类分裂的图">▸ 标注下一张</button>
-      <button class="export-btn" id="batchBtn" title="按总分批量打 keep/cull 标签">批量打分</button>
+      <button class="export-btn" id="annNextBtn" data-i18n-attr-title="annotation.next.title" title="按 active learning 优先级标注 — 优先暴露规则与 rescorer 不一致、概率临界、聚类分裂的图"><span data-i18n="annotation.next" data-plain>标注下一张</span></button>
+      <button class="export-btn" id="batchBtn" data-i18n-attr-title="annotation.batch.title" title="按总分批量标记保留或淘汰"><span data-i18n="annotation.batch" data-plain>批量打分</span></button>
       <!-- P-UX-1 — five export actions consolidated into one anchored
            dropdown so the filter row stays scannable instead of
            wrapping to 3-4 lines. Each inner button keeps its
@@ -649,64 +663,64 @@
            below) and the dropdown's CSS collapses it out of the
            panel layout. -->
       <div class="export-menu">
-        <button class="export-btn export-menu-trigger" id="exportMenuBtn"
+        <button class="export-btn export-menu-trigger" id="exportMenuBtn" data-i18n-attr-title="export.menu.title"
                 type="button"
-                aria-haspopup="true" aria-expanded="false"
-                title="导出 / 下载 / 自动 Caption">📥 导出</button>
-        <div class="export-menu-panel" id="exportMenuPanel" role="menu">
+                aria-controls="exportMenuPanel" aria-expanded="false"
+                title="导出 / 下载 / 自动 Caption"><span data-i18n="export.menu" data-plain>导出</span></button>
+        <div class="export-menu-panel" id="exportMenuPanel" data-i18n-attr-aria-label="export.menu.title" role="group" aria-label="导出及分享">
           <label><input type="checkbox" id="darktableNaming"> darktable · IMG.CR3.xmp</label>
-          <button class="export-btn" id="exportZipBtn" role="menuitem"
-                  title="导出 XMP 评级到 zip 包(Lightroom / Capture One)">下载 XMP</button>
-          <button class="export-btn" id="exportAlongsideBtn" role="menuitem"
+          <button class="export-btn" id="exportZipBtn" data-i18n-attr-title="export.xmp_zip.title"
+                  title="导出 XMP 评级到 zip 包(Lightroom / Capture One)"><span data-i18n="export.xmp_zip" data-plain>下载 XMP</span></button>
+          <button class="export-btn" id="exportAlongsideBtn" data-i18n-attr-title="export.xmp_alongside.title"
                   style="display:none"
-                  title="把 XMP sidecar 写到原图旁边">写到原图旁边</button>
+                  title="把 XMP sidecar 写到原图旁边"><span data-i18n="export.xmp_alongside" data-plain>写到原图旁边</span></button>
           <!-- P-PRO-5: in-file IPTC embedding via exiftool. Same
                metadata as a sidecar but lives INSIDE the original
                (single-file workflow for DNG / JPG / TIFF). Only
                available in scan mode (we know where the original is).
                Caveat: modifies the original file — irreversible
                without --no-overwrite-original or a Time Machine. -->
-          <button class="export-btn" id="exportEmbeddedBtn" role="menuitem"
+          <button class="export-btn" id="exportEmbeddedBtn"
                   style="display:none"
-                  title="把 XMP/IPTC 内嵌到原图(DNG/JPG/TIFF),不写 sidecar — 单文件工作流。需要 exiftool。会修改原图。">内嵌到原图(单文件)</button>
-          <a class="export-btn" id="csvBtn" role="menuitem"
-             title="下载完整 scores.csv (Excel/Numbers 友好)">下载 CSV</a>
+                  title="把 XMP/IPTC 内嵌到原图(DNG/JPG/TIFF),不写 sidecar — 单文件工作流。需要 exiftool。会修改原图。"><span data-i18n="export.xmp_embedded" data-plain>内嵌到原图(单文件)</span></button>
+          <a class="export-btn" id="csvBtn" data-i18n-attr-title="export.csv.title"
+             title="下载完整 scores.csv (Excel/Numbers 友好)">scores.csv</a>
           <!-- v0.8-P2-2 — structured (annotations + style distance + scores) -->
-          <a class="export-btn" id="csvStructuredBtn" role="menuitem"
-             data-i18n="export.csv" data-i18n-attr-title="export.csv.title"
-             title="结构化 CSV — scores + 标注 + 风格距离合并">结构化 CSV</a>
-          <a class="export-btn" id="jsonStructuredBtn" role="menuitem"
-             data-i18n="export.json" data-i18n-attr-title="export.json.title"
-             title="结构化 JSON — 全部字段 + 标注 + 风格距离">下载 JSON</a>
+          <a class="export-btn" id="csvStructuredBtn"
+             data-i18n-attr-title="export.csv.title"
+             title="结构化 CSV — scores + 标注 + 风格距离合并"><span data-i18n="export.csv">结构化 CSV</span></a>
+          <a class="export-btn" id="jsonStructuredBtn"
+             data-i18n-attr-title="export.json.title"
+             title="结构化 JSON — 全部字段 + 标注 + 风格距离"><span data-i18n="export.json">下载 JSON</span></a>
           <!-- V23.x: standalone HTML gallery export — self-contained
                zip the user can email/upload as-is to clients.
                Default = keep only; Shift-click for keep+maybe. -->
-          <a class="export-btn" id="galleryBtn" role="menuitem"
-             title="导出可发客户的 standalone HTML 相册(默认仅 keep;Shift-点 = keep+maybe)">📔 导出相册</a>
+          <a class="export-btn" id="galleryBtn"
+             title="导出可发客户的 standalone HTML 相册(默认仅 keep;Shift-点 = keep+maybe)"><span data-i18n="export.gallery" data-plain>导出相册</span></a>
           <!-- v0.7-P1-4 — token-gated shareable delivery link.
                Unlike the gallery export (downloadable zip), this
                generates an in-app URL the client can open in a
                browser without any download. -->
-          <button class="export-btn" id="shareLinkBtn" role="menuitem"
-                  title="生成一个可分享给客户的只读链接,只展示 keep 的照片">🔗 客户分享链接</button>
+          <button class="export-btn" id="shareLinkBtn" data-i18n-attr-title="export.share_link.title"
+                  title="生成一个可分享给客户的只读链接,只展示 keep 的照片"><span data-i18n="export.share_link" data-plain>客户分享链接</span></button>
           <!-- v0.7-P2-1 — train a style-clone profile from the
                currently-keep photos and show "风格距离" per row in
                the Inspector / on each card. -->
-          <button class="export-btn" id="styleTrainBtn" role="menuitem"
-                  title="把当前所有 keep 当作风格参考,学一个个人偏好模型,然后给所有其它照片打 风格距离">🎨 训练风格模型</button>
+          <button class="export-btn" id="styleTrainBtn" data-i18n-attr-title="export.style_train.title"
+                  title="把当前所有 keep 当作风格参考,学一个个人偏好模型,然后给所有其它照片打 风格距离"><span data-i18n="export.style_train" data-plain>训练风格模型</span></button>
           <!-- v0.8-P0-2 — issue a multi-user sync event so a
                second-shooter / editor can open the same run in
                their browser and see / merge in your annotations
                in real-time. -->
-          <button class="export-btn" id="syncEventBtn" role="menuitem"
-                  title="生成一个协作会话链接,让二摄 / 编辑加入同一 run,实时看到你的标注">📡 协作会话</button>
+          <button class="export-btn" id="syncEventBtn" data-i18n-attr-title="export.sync_event.title"
+                  title="生成一个协作会话链接,让二摄 / 编辑加入同一 run,实时看到你的标注"><span data-i18n="export.sync_event" data-plain>协作会话</span></button>
           <!-- P2.5: auto-generate IPTC captions from structured data
                (scene + face labels + location + advice). Free / offline
                by default; Shift-click to enable LLM polish via DeepSeek
                V4-Flash (INFRA-4-budgeted). Captions land in
                auto_captions.json; next /export embeds them. -->
-          <button class="export-btn" id="captionBtn" role="menuitem"
-             title="自动生成 IPTC Caption-Abstract(场景+人物+地点+评价)。Shift-点 = LLM 润色(走 DeepSeek + INFRA-4 预算)">📝 自动 Caption</button>
+          <button class="export-btn" id="captionBtn"
+             title="自动生成 IPTC Caption-Abstract(场景+人物+地点+评价)。Shift-点 = LLM 润色(走 DeepSeek + INFRA-4 预算)"><span data-i18n="export.caption" data-plain>自动生成说明</span></button>
           <!-- P-UX-15 — round-trip from Lightroom/Capture One.
                Reads each photo's XMP sidecar (after you've edited
                in Lr/C1) and treats the xmp:Rating as authoritative
@@ -714,8 +728,8 @@
                2/1★→cull, 0★→skip. Lets you cull in Lr if you
                prefer that keyboard rhythm, then come back here
                with the verdicts already merged. -->
-          <button class="export-btn" id="lrSyncBtn" role="menuitem"
-             title="从 Lr/C1 的 XMP sidecar 读回 rating(5/4★=keep,3★=maybe,2/1★=cull),合并为人工标注 — 让你在 Lr 里选完片回来 PixCull 也认得">↩ 从 Lr/C1 同步评分</button>
+          <button class="export-btn" id="lrSyncBtn"
+             title="从 Lr/C1 的 XMP sidecar 读回 rating(5/4★=keep,3★=maybe,2/1★=cull),合并为人工标注 — 让你在 Lr 里选完片回来 PixCull 也认得"><span data-i18n="export.lr_sync" data-plain>从 Lr/C1 同步评分</span></button>
         </div>
       </div>
       <span class="export-status" id="exportStatus"></span>
@@ -751,16 +765,16 @@
        aria-label="批量操作" aria-hidden="true">
     <span class="bulk-count" id="bulkCount" aria-live="polite"></span>
     <button type="button" class="bulk-btn" data-action="keep"
-            title="把全部选中标记为 Keep">✓ Keep</button>
+            title="将所选照片标记为保留">保留</button>
     <button type="button" class="bulk-btn" data-action="maybe"
-            title="把全部选中标记为 Maybe">? Maybe</button>
+            title="将所选照片标记为待定">待定</button>
     <button type="button" class="bulk-btn" data-action="cull"
-            title="把全部选中标记为 Cull">✗ Cull</button>
+            title="将所选照片标记为淘汰">淘汰</button>
     <button type="button" class="bulk-btn" data-action="bucket"
-            title="加入桶">📁 入桶…</button>
+            title="加入桶">加入交付桶</button>
     <span class="bulk-spacer"></span>
     <button type="button" class="bulk-btn bulk-clear" data-action="clear"
-            title="取消选择 (Esc)">×</button>
+            title="取消选择 (Esc)">取消选择</button>
   </div>
 
   <!-- P-UX-3 — free-pick A/B compare hint tray. Hidden until the
@@ -792,34 +806,24 @@
     <svg id="themeToggleIcon"><use href="#icon-moon"/></svg>
     <span id="themeToggleLabel">主题</span>
   </button>
-  <!-- v2.97 — 客户在场模式.  Hides every verdict and score for the
-       minutes a client is looking at the screen beside you.  Measured
-       before it existed: 539 pieces of judgement text on one screen,
-       including "剔除 673" along the top. -->
-  <button class="theme-toggle" id="clientPresentBtn" type="button"
-          aria-pressed="false"
-          title="客户在场模式:隐藏判决与评分,给客户看(⇧C)">
-    <svg class="icon"><use href="#icon-contrast"/></svg>
-    <span>客户在场</span>
-  </button>
-  <button class="buckets-toggle" id="bucketsToggleBtn" type="button"
-          title="交付桶 — 拖卡片到桶里整理输出">
+  <button class="buckets-toggle" id="bucketsToggleBtn" type="button" aria-controls="bucketsPanel" aria-expanded="false"
+          data-i18n-attr-title="buckets.toggle.aria" title="交付桶 — 拖卡片到桶里整理输出">
     <svg class="icon"><use href="#icon-archive"/></svg>
-    <span>交付桶</span>
+    <span data-i18n="buckets.title" data-plain>交付桶</span>
     <span class="bk-pill" id="bucketsTotalPill" style="display:none">0</span>
   </button>
-  <aside class="buckets-panel" id="bucketsPanel" aria-hidden="true">
+  <aside class="buckets-panel" id="bucketsPanel" aria-hidden="true" inert>
     <div class="bk-head">
-      <h3>交付桶</h3>
-      <span class="bk-close" id="bucketsCloseBtn" title="关闭 (Esc)">✕</span>
+      <h3><span data-i18n="buckets.title" data-plain>交付桶</span></h3>
+      <button type="button" class="bk-close" id="bucketsCloseBtn" data-i18n-attr-title="lightbox.close.title" data-i18n-attr-aria-label="cmd.close" title="关闭 (Esc)">✕</button>
     </div>
     <div class="bk-list" id="bucketsList"></div>
     <div class="bk-foot">
-      <input id="newBucketName" type="text"
+      <input id="newBucketName" dir="auto" data-i18n-attr-aria-label="buckets.new.placeholder" aria-label="新交付桶名称" type="text"
              placeholder="新桶名(回车创建)"
              data-i18n-attr-placeholder="buckets.new.placeholder"
              maxlength="32" />
-      <button class="bk-btn" id="newBucketBtn" type="button">+ 新建</button>
+      <button class="bk-btn" id="newBucketBtn" type="button"><span data-i18n="buckets.new.button" data-plain>新建</span></button>
     </div>
   </aside>
 
@@ -843,16 +847,16 @@
        reason on the server requires no client change. -->
   <div class="cull-reason-tray" id="cullReasonTray" role="status"
        aria-live="polite">
-    <span class="cull-reason-label">为什么 cull?</span>
+    <span class="cull-reason-label">淘汰原因</span>
     <span id="cullReasonPills"></span>
     <button class="reason-skip" id="cullReasonSkip"
             type="button" title="跳过 (Esc)">跳过</button>
   </div>
   <div class="lightbox" id="lightbox">
-    <span class="close-btn" id="lbClose" title="关闭 (Esc)">×</span>
+    <button type="button" class="close-btn" id="lbClose" title="关闭 (Esc)">×</button>
     <!-- V14.2 — prev/next chevrons; keyboard ←→ also works -->
-    <span class="nav-btn nav-prev" id="lbPrev" title="上一张 (← / k)" aria-label="上一张">‹</span>
-    <span class="nav-btn nav-next" id="lbNext" title="下一张 (→ / j)" aria-label="下一张">›</span>
+    <button type="button" class="nav-btn nav-prev" id="lbPrev" title="上一张 (← / k)" aria-label="上一张">‹</button>
+    <button type="button" class="nav-btn nav-next" id="lbNext" title="下一张 (→ / j)" aria-label="下一张">›</button>
     <!-- V16.1 — manual rotate buttons. Backend already runs
          ImageOps.exif_transpose so most images come out right; these
          are an override for the rare camera that wrote no EXIF tag,
@@ -874,7 +878,7 @@
          image (w=3600 instead of the viewport-bucketed cap) so the
          pixel-peeping is on real detail, not upscaled mush. -->
     <div class="zoom-grp" role="group" aria-label="缩放">
-      <button class="zoom-btn" id="lbZoomToggle" type="button"
+      <button class="zoom-btn" id="lbZoomToggle" aria-pressed="false" type="button"
               title="1:1 焦点检查 (z) — 点图片任意处可放大到该位置">🔍 1:1</button>
       <span class="zoom-badge" id="lbZoomBadge"
             aria-live="polite"></span>
@@ -893,7 +897,7 @@
          the freeze-causing Tab binding). CSS lights it up when .lb-zen is on,
          so it stays in sync whether toggled by key or click. -->
     <div class="zen-grp" role="group" aria-label="专注">
-      <button class="zoom-btn" id="lbZenToggle" type="button"
+      <button class="zoom-btn" id="lbZenToggle" aria-pressed="false" type="button"
               title="专注模式 — 隐藏右侧信息栏, 让照片占满视口 (快捷键 i)">⊟ 专注</button>
     </div>
     <!-- v2.9-P0-1 — face Close-ups toggle (Narrative Select). Hidden until
@@ -919,7 +923,7 @@
          on lightbox open with the currently-visible (i.e. filtered)
          grid photos.  Auto-scrolls to keep the current photo
          centered as the user navigates ← / →. -->
-    <div class="filmstrip" id="lbFilmstrip" role="list"
+    <div class="filmstrip" id="lbFilmstrip" role="list" tabindex="0"
          aria-label="filmstrip — prev/next photos"></div>
     <!-- v0.11-P1-1 — DaVinci Resolve-style timeline scrubber.  1 px
          line at the very bottom of the lightbox; press + drag to
@@ -937,7 +941,44 @@
 
   <!-- V9.2 cluster compare modal · P0.3 added next/prev burst nav -->
   <!-- v0.9-P1-1 — .modal-detail = pure viewer (A/B compare, no save) -->
-  <div class="cmp-modal modal-detail" id="cmpModal">
+  <dialog id="compareConfirm" class="pcForm" aria-labelledby="compareConfirmTitle" aria-describedby="compareConfirmText">
+    <form method="dialog">
+      <header><h2 id="compareConfirmTitle">只保留这张照片？</h2><p id="compareConfirmText"></p></header>
+      <footer><button type="button" autofocus data-dismiss>取消</button>
+        <button value="apply" class="pcApply">确认标记</button></footer>
+    </form>
+  </dialog>
+  <dialog id="shareDetails" class="pcForm" aria-labelledby="shareDetailsTitle">
+    <form method="dialog">
+      <header><h2 id="shareDetailsTitle">客户分享链接</h2>
+        <p>客户可查看已保留的照片。下方内容会显示在相册中，所有字段均可留空。</p>
+      </header>
+      <div class="pcFields">
+        <label class="wide">相册标题<input name="event" placeholder="默认使用客户名称" autofocus></label>
+        <label>客户名称<input name="client" autocomplete="off"></label>
+        <label>拍摄日期<input name="date" placeholder="默认使用拍摄日期范围"></label>
+        <label>摄影师<input name="photographer" autocomplete="off"></label>
+        <label>联系方式<input name="contact" autocomplete="off"></label>
+      </div>
+      <footer><button type="button" data-dismiss>取消</button>
+        <button value="apply" class="pcApply">生成链接</button></footer>
+    </form>
+  </dialog>
+  <dialog id="batchScore" class="pcForm" aria-labelledby="batchScoreTitle">
+    <form method="dialog">
+      <header><h2 id="batchScoreTitle">批量打分</h2>
+        <p>按总分标记整批照片，包含筛选范围外的照片。已有标记可能被覆盖。</p>
+      </header>
+      <div class="pcFields">
+        <label>保留分数下限<input name="keep" type="number" required step="any" value="0.65" autofocus></label>
+        <label>淘汰分数上限（不含）<input name="cull" type="number" required step="any" value="0.4"></label>
+        <output class="wide" id="batchSummary" aria-live="polite"></output>
+      </div>
+      <footer><button type="button" data-dismiss>取消</button>
+        <button value="apply" class="pcApply">应用标记</button></footer>
+    </form>
+  </dialog>
+  <div class="cmp-modal modal-detail" id="cmpModal" role="dialog" aria-labelledby="cmpTitle">
     <div class="cmp-header">
       <h3 id="cmpTitle">连拍组比较</h3>
       <span class="muted" id="cmpMeta"></span>
@@ -947,7 +988,7 @@
            same region across all of them simultaneously. -->
       <span class="cmp-zoom-controls">
         <button class="cmp-zoom-btn" id="cmpZoomToggle" type="button"
-                title="点图片任意处放大到该位置 · 拖动平移 · 滚轮细调">🔍 1:1 同步</button>
+                title="点图片任意处放大到该位置 · 拖动平移 · 滚轮细调">1:1 同步</button>
         <span class="cmp-zoom-badge" id="cmpZoomBadge"
               aria-live="polite"></span>
       </span>
@@ -957,13 +998,13 @@
            inherit the design-token hover ramp + frosted hierarchy. -->
       <span style="margin-left:auto;display:inline-flex;gap:6px">
         <button id="cmpPrev" class="cmp-nav-btn" title="上一个连拍组 (←)">
-          ◀ 上一组
+          上一组
         </button>
         <button id="cmpNext" class="cmp-nav-btn" title="下一个连拍组 (→)">
-          下一组 ▶
+          下一组
         </button>
       </span>
-      <span class="close" id="cmpClose">关闭 (Esc)</span>
+      <button type="button" class="close" id="cmpClose" title="关闭比片 (Esc)">关闭</button>
     </div>
     <div class="cmp-body" id="cmpBody"></div>
     <!-- v0.7-P0-1 — floating pixel RGB readout overlay.  Visible
@@ -978,7 +1019,7 @@
        rated), inline ann-cull-reasons picker (replaces the floating
        cullReasonTray when overall=cull), full-page mobile layout. -->
   <!-- v0.9-P1-1 — .modal-action = saves data (rubric annotation) -->
-  <div class="ann-modal" id="annModal">
+  <div class="ann-modal" id="annModal" role="dialog" aria-labelledby="annTitle">
     <div class="ann-card modal-action">
       <!-- v0.7-P0-2 progress bar (full width, 6 axis segments) -->
       <div class="ann-progress" id="annProgress" aria-label="rubric 进度">
@@ -1000,7 +1041,7 @@
       <div class="ann-side">
         <h3 id="annTitle">标注</h3>
         <div class="rubric-intro">
-          每个轴 1-5★ + 一句"为什么"。Tab 在轴间跳,1-5 直接给当前轴打星 — 一张全维度评分通常 &lt; 5 秒。
+          用 Tab 切换维度，按 1 至 5 评分。可为每项补充理由。
         </div>
         <div id="axesContainer"></div>
         <!-- v0.7-P0-2 inline cull-reason picker (replaces the
@@ -1010,16 +1051,16 @@
           <span id="annCullReasonPills"></span>
         </div>
         <div class="ann-foot">
-          <select id="annOverall">
+          <select id="annOverall" aria-label="总体判定">
             <option value="">总体决策…</option>
-            <option value="keep">keep</option>
-            <option value="maybe">maybe</option>
-            <option value="cull">cull</option>
+            <option value="keep">保留</option>
+            <option value="maybe">待定</option>
+            <option value="cull">淘汰</option>
           </select>
-          <input id="annOverallRationale" type="text" placeholder="一句话总结(可选)" maxlength="200">
+          <input id="annOverallRationale" aria-label="判定理由" type="text" placeholder="一句话总结(可选)" maxlength="200">
           <button class="skip" id="annClose">关闭</button>
-          <button class="skip" id="annNext">跳过 →</button>
-          <button class="primary" id="annSave">保存 + 下一张</button>
+          <button class="skip" id="annNext">跳过</button>
+          <button class="primary" id="annSave">保存并继续</button>
         </div>
       </div>
     </div>
@@ -1042,8 +1083,8 @@
        pattern: ⌘K opens a centered input + fuzzy-matched action list.
        Every meaningful product action callable from one keystroke.
        Singleton at body root so it overlays everything. -->
-  <div class="cmdk-modal" id="cmdkModal" role="dialog"
-       aria-hidden="true" aria-labelledby="cmdkLabel">
+  <div class="cmdk-modal" id="cmdkModal" data-i18n-attr-aria-label="cmd.search" role="dialog"
+       aria-hidden="true" aria-label="命令面板" aria-modal="true">
     <!-- v0.9-P1-1 — .modal-info = passive lookup, neutral border-top -->
     <div class="cmdk-card modal-info">
       <div class="cmdk-header">
@@ -1053,17 +1094,17 @@
           <circle cx="11" cy="11" r="8"/>
           <path d="m21 21-4.35-4.35"/>
         </svg>
-        <input class="cmdk-input" id="cmdkInput" type="text"
-               placeholder="搜索操作…  (中文 / English / Japanese)"
-               aria-label="Command palette" autocomplete="off"
+        <input class="cmdk-input" id="cmdkInput" data-i18n-attr-placeholder="cmd.search" data-i18n-attr-aria-label="cmd.search" type="text"
+               placeholder="搜索操作或快捷键"
+               aria-label="搜索操作" role="combobox" aria-expanded="true" aria-autocomplete="list" aria-controls="cmdkResults" autocomplete="off"
                spellcheck="false"/>
         <kbd class="cmdk-esc">Esc</kbd>
       </div>
-      <div class="cmdk-results" id="cmdkResults" role="listbox"></div>
+      <div class="cmdk-results" id="cmdkResults" data-i18n-attr-aria-label="card.actions" role="listbox" aria-label="可用操作" tabindex="0"></div>
       <div class="cmdk-footer">
-        <span><kbd>↑↓</kbd> 浏览</span>
-        <span><kbd>↵</kbd> 执行</span>
-        <span><kbd>Esc</kbd> 关闭</span>
+        <span><kbd>↑↓</kbd> <span data-i18n="cmd.navigate">浏览</span></span>
+        <span><kbd>↵</kbd> <span data-i18n="cmd.run">执行</span></span>
+        <span><kbd>Esc</kbd> <span data-i18n="cmd.close">关闭</span></span>
         <span class="cmdk-foot-spacer"></span>
         <span class="cmdk-foot-brand">PixCull · ⌘K</span>
       </div>
@@ -1090,7 +1131,7 @@
           </div>
           <div class="share-url-row">
             <span class="share-url-row-label">短链</span>
-            <input class="share-url-input" id="shareUrlShort" readonly
+            <input class="share-url-input" id="shareUrlShort" aria-label="分享短链接" readonly
                    onclick="this.select()"/>
             <button class="share-url-copy" id="shareUrlShortCopy"
                     type="button">复制</button>
@@ -1098,7 +1139,7 @@
           <details class="share-url-long">
             <summary>展开完整 URL</summary>
             <div class="share-url-row">
-              <input class="share-url-input" id="shareUrlLong" readonly
+              <input class="share-url-input" id="shareUrlLong" aria-label="完整分享链接" readonly
                      onclick="this.select()"/>
               <button class="share-url-copy" id="shareUrlLongCopy"
                       type="button">复制</button>
@@ -1149,7 +1190,7 @@
         <span class="shortcuts-ctx-badge" id="shortcutsCtxBadge" aria-live="polite"></span>
         <button class="close" id="shortcutsClose" aria-label="关闭快捷键面板">✕</button>
       </div>
-      <div class="shortcuts-body" id="shortcutsBody">
+      <div class="shortcuts-body" id="shortcutsBody" tabindex="0">
         <div class="shortcut-section" data-ctx="grid">
           <div class="shortcut-section-title">浏览</div>
           <div class="shortcut-row"><span class="keys"><kbd>j</kbd> 或 <kbd>→</kbd></span><span class="desc">下一张</span></div>
@@ -1160,7 +1201,7 @@
           <div class="shortcut-section-title">快速标注</div>
           <div class="shortcut-row"><span class="keys"><kbd>1</kbd></span><span class="desc">标 <span class="tag keep">keep</span></span></div>
           <div class="shortcut-row"><span class="keys"><kbd>2</kbd></span><span class="desc">标 <span class="tag maybe">maybe</span></span></div>
-          <div class="shortcut-row"><span class="keys"><kbd>3</kbd></span><span class="desc">标 <span class="tag cull">cull</span>(可补充 cull 原因)</span></div>
+          <div class="shortcut-row"><span class="keys"><kbd>3</kbd></span><span class="desc">标 <span class="tag cull">cull</span>(可补充淘汰原因)</span></div>
           <div class="shortcut-row"><span class="keys"><kbd>Shift</kbd>+<kbd>1/2/3</kbd></span><span class="desc">标 + 自动跳到下一张(Photo Mechanic 节奏)</span></div>
           <div class="shortcut-row"><span class="keys"><kbd>F</kbd></span><span class="desc">单键 <span class="tag keep">keep</span>(flag for review)</span></div>
           <div class="shortcut-row"><span class="keys"><kbd>[</kbd> / <kbd>]</kbd></span><span class="desc">verdict 降一档 / 升一档</span></div>
@@ -1229,7 +1270,7 @@
   <div class="shortcuts-modal" id="tourModal">
     <div class="shortcuts-card modal-info">
       <div class="shortcuts-header">
-        <h3 class="modal-title" data-i18n="tour.title">✨ 功能巡览 — 进阶能力</h3>
+        <h3 class="modal-title" data-i18n="tour.title">功能巡览 — 进阶能力</h3>
         <button class="close" id="tourClose" aria-label="关闭功能巡览"
                 data-i18n-attr-aria-label="tour.close">✕</button>
       </div>
@@ -1237,17 +1278,17 @@
            row LABELS translate via data-i18n; the rich desc cells (inline
            <kbd>/<code>) stay zh like the shortcuts body — textContent
            replacement would strip their markup. -->
-      <div class="shortcuts-body">
+      <div class="shortcuts-body" tabindex="0">
         <div class="shortcut-section">
-          <div class="shortcut-row"><span class="keys" data-i18n="tour.row.search">🔎 语义搜索</span><span class="desc">顶栏搜索框输入自然语言(如"红衣服的人 / sharpest sunset"),<kbd>Enter</kbd> 用 CLIP 检索全场照片</span></div>
-          <div class="shortcut-row"><span class="keys" data-i18n="tour.row.keys">⌨️ 键盘选片</span><span class="desc"><kbd>1</kbd>/<kbd>2</kbd>/<kbd>3</kbd> 标 keep/maybe/cull;放大窗开 <b>⏩自动</b> 后标完自动推进 — 200 张不碰鼠标</span></div>
-          <div class="shortcut-row"><span class="keys" data-i18n="tour.row.burst">⧉ 连拍折叠</span><span class="desc">工具栏"⧉ 折叠成堆"把每个连拍组收成最佳 1 张;点卡片角 <b>⧉N</b> 展开并排比较(<kbd>G</kbd> 跳组)</span></div>
-          <div class="shortcut-row"><span class="keys" data-i18n="tour.row.personal">🎯 个性化</span><span class="desc">每次纠正都在教 PixCull 你的口味;满 50 张后新批次自动按你的标准校准(<code>pixcull personalize</code> 查看/还原)</span></div>
-          <div class="shortcut-row"><span class="keys" data-i18n="tour.row.sheet">📇 联系表导出</span><span class="desc"><code>pixcull contact-sheet &lt;run&gt;</code> 一键生成可交付客户的精选样片 PDF</span></div>
+          <div class="shortcut-row"><span class="keys" data-i18n="tour.row.search">语义搜索</span><span class="desc">顶栏搜索框输入自然语言(如"红衣服的人 / sharpest sunset"),<kbd>Enter</kbd> 用 CLIP 检索全场照片</span></div>
+          <div class="shortcut-row"><span class="keys" data-i18n="tour.row.keys">键盘选片</span><span class="desc"><kbd>1</kbd>/<kbd>2</kbd>/<kbd>3</kbd> 标 keep/maybe/cull;放大窗开 <b>⏩自动</b> 后标完自动推进 — 200 张不碰鼠标</span></div>
+          <div class="shortcut-row"><span class="keys" data-i18n="tour.row.burst">连拍折叠</span><span class="desc">工具栏"⧉ 折叠成堆"把每个连拍组收成最佳 1 张;点卡片角 <b>⧉N</b> 展开并排比较(<kbd>G</kbd> 跳组)</span></div>
+          <div class="shortcut-row"><span class="keys" data-i18n="tour.row.personal">个性化</span><span class="desc">每次纠正都在教 PixCull 你的口味;满 50 张后新批次自动按你的标准校准(<code>pixcull personalize</code> 查看/还原)</span></div>
+          <div class="shortcut-row"><span class="keys" data-i18n="tour.row.sheet">联系表导出</span><span class="desc"><code>pixcull contact-sheet &lt;run&gt;</code> 一键生成可交付客户的精选样片 PDF</span></div>
         </div>
       </div>
       <div class="shortcuts-foot">
-        <span class="muted" data-i18n="tour.foot">键盘全清单见 ? · 已启用云端分析 · 随时可切回纯本地</span>
+        <span class="muted" data-i18n="tour.foot">按 ? 查看快捷键 · 使用云端分析时会上传照片</span>
       </div>
     </div>
   </div>

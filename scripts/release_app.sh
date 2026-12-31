@@ -41,6 +41,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
+"${PYTHON_BIN:-python3}" scripts/product_version.py --stable >/dev/null
 
 if [ -z "${PIXCULL_SIGN_IDENTITY:-}" ]; then
     echo "ERROR: PIXCULL_SIGN_IDENTITY env var not set."

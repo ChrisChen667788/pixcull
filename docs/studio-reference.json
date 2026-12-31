@@ -2,7 +2,7 @@
   "units": "native screenshot pixels, x y width height, top left origin",
   "tolerance": {"geometry": 2, "channel": 4},
   "sources": {"230984":"https://www.pixcakeai.com/guide/230984","233147":"https://www.pixcakeai.com/guide/233147"},
-  "missing": ["installed client on identical hardware", "short screen and focus states", "tether warnings", "delivery dialogs", "light theme and translated variants"],
+  "missing": ["matched multi-run RAW benchmark on identical hardware", "short screen and focus states", "tether warnings", "delivery dialogs", "light theme and translated variants"],
   "screens": {
     "home": {
       "file":"native233147-0.png","size":[2048,1224],"state":"project launcher, recent projects",
@@ -26,7 +26,7 @@
       "mask":{"sample":[530,134,525,785],"thumbnails":[0,1040,1586,138]}
     },
     "assistant":{
-      "state_difference":"本机自然语言操作预览，不含云端生成",
+      "state_difference":"本机规则与个人模型预览，按用户授权切换",
       "file":"native233147-1.png","size":[2048,1246],"state":"empty assistant, input centered",
       "controls":{"#promptText":[675,579,758,170]},
       "mask":{"window border":[0,0,2048,43]}

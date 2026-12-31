@@ -165,7 +165,7 @@ def _modelscope_cache_dirs() -> list[Path]:
     if v:
         out.append(Path(v))
     out.append(Path.home() / ".cache" / "modelscope")
-    return out
+    return [root for base in out for root in (base, base / "hub")]
 
 
 def is_modelscope_cached(repo_id: str) -> bool:

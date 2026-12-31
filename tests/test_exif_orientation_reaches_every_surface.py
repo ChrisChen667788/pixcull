@@ -109,6 +109,22 @@ def _opens_images(tree: ast.AST) -> bool:
     return False
 
 
+# Scope header-only and strict-input exceptions to the reviewed functions.
+# A new image reader in one of these modules must have a separate review.
+_STUDIO_READERS = {
+    "studio_sync.py": {"_geometry"},                # swaps dimensions for 5–8
+    "studio_album.py": {"check"},                  # oriented DPI from header
+    "studio_returns.py": {"_info"},                # encoded size, blocks comparison
+    "studio_retouch.py": {"_preview"},             # rejects non-upright sources
+    "studio_exchange.py": {"_preview_info"},       # checks orientation on render
+    "studio_stack.py": {"_write", "_compare"},     # rejects rotated layers
+    "studio_dispatch.py": {"_verify_member"},      # rejects any EXIF
+    "studio_product.py": {"_input_profile"},       # ICC only
+    "studio_journey.py": {"_frame"},               # GPS only
+    "studio_orders.py": {"_step", "_inspect"},     # ICC and strict output check
+}
+
+
 def test_every_module_that_opens_an_image_honours_its_orientation():
     offenders = []
     for path in _first_party_sources():
@@ -127,6 +143,12 @@ def test_every_module_that_opens_an_image_honours_its_orientation():
             continue
         if not _opens_images(tree):
             continue
+        if path.parent == PKG and path.name in _STUDIO_READERS:
+            reviewed = _STUDIO_READERS[path.name]
+            remaining = [n for n in tree.body
+                         if not (isinstance(n, ast.FunctionDef) and n.name in reviewed)]
+            if not any(_opens_images(n) for n in remaining):
+                continue
         if "exif_transpose" in src or "load_image" in src:
             continue
         offenders.append(rel)

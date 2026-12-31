@@ -1,6 +1,6 @@
 [project]
 name = "pixcull"
-version = "3.170.0"
+version = "4.0.0.dev1"
 description = "AI photo culling for professional photographers — MiniMax M3 judges the frame while reading the on-device measurements, 6-axis rubric, XMP/IPTC export, Lightroom & Capture One ready."
 # v2.23 — dedicated PyPI readme: the repo README leans on relative-path
 # screenshots and GitHub-only markup that render broken on pypi.org.
@@ -36,6 +36,7 @@ classifiers = [
 
 dependencies = [
     "cryptography>=41",
+    "keyring>=25",
     # core
     # v3.64 — numpy 2.x. The <2 ceiling was set because mediapipe 0.10.x
     # was built against numpy 1.x and, under 2.x, silently failed to
@@ -70,13 +71,15 @@ dependencies = [
     # but it is stated, so the next one cannot arrive unannounced.
     "opencv-python>=4.9,<6",
     "rawpy>=0.19",
+    "tifffile>=2024.5.22",
     # DL — upper bounds added after transformers 5.x silently changed
     # CLIP get_image_features/get_text_features to return a
     # BaseModelOutputWithPooling (not a tensor), which broke semantic
     # search until `_feature_tensor` shimmed both shapes. Cap the majors
     # so a future 6.x / torch 3.x can't drift in untested; bump
     # deliberately once the real-model CI lane is green on the new major.
-    "torch>=2.7,<3",
+    # pyiqa uses torch.jit.load for CLIP. PyTorch 2.16 no longer exposes it.
+    "torch>=2.7,<2.16",
     "torchvision>=0.22,<1",
     # v3.94.3 — 5.20.0 guards `torch.distributed.checkpoint.hf_storage`
     # with torch>=2.7, but that module arrived in 2.8, so on torch 2.7.x
@@ -171,6 +174,11 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# On-demand local bib suggestions; manual review is available without this extra.
+race-ocr = [
+    "pyobjc-core>=10; sys_platform == 'darwin'",
+    "pyobjc-framework-Cocoa>=10; sys_platform == 'darwin'",
+]
 dev = [
     # Compatibility tests exercise this legacy import even with newer pyiqa.
     "openai-clip==1.0.1",
@@ -252,6 +260,7 @@ asr-whisper = [
 # weights are resident. transcribe.py prefers it over faster-whisper when
 # importable.
 asr-mlx = [
+    "mlx>=0.22; sys_platform == 'darwin' and platform_machine == 'arm64'",
     "mlx-whisper>=0.4",
 ]
 # v0.10-P0-2 — opt-in mDNS auto-discovery for LAN sync sessions.
@@ -300,7 +309,21 @@ include = [
     "pixcull/report/templates/*.j2",
     "pixcull/report/templates/studio.css",
     "pixcull/report/templates/studio.js",
+    "pixcull/report/templates/studio_stop.js",
     "pixcull/report/templates/studio_tools.js",
+    "pixcull/report/templates/studio_models.js",
+    "pixcull/report/templates/studio_field.js",
+    "pixcull/report/templates/studio_people.js",
+    "pixcull/report/templates/studio_session.js",
+    "pixcull/report/templates/studio_preferences.js",
+    "pixcull/report/templates/studio_plans.js",
+    "pixcull/report/templates/studio_inspect.js",
+    "pixcull/report/templates/studio_color.js",
+    "pixcull/report/templates/studio_dispatch.js",
+    "pixcull/report/templates/studio_surface.js",
+    "pixcull/report/templates/review_surfaces.css",
+    "pixcull/report/templates/interface.css",
+    "pixcull/report/templates/interface.js",
     "pixcull/report/templates/*.html",   # V19.4.1 — results.html is loaded from disk at runtime
     "pixcull/report/templates/pages/*.html",  # v2.16-P0 — serve_demo page templates (extracted blobs)
     "pixcull/locale/*.json",             # v2.23 — 13-locale i18n strings load at runtime; without these _t() falls back to keys

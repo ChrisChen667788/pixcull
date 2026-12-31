@@ -25,10 +25,12 @@ def features(photo):
         extra = exif.get_ifd(IFD.Exif) if 34665 in exif else {}
         serial = str(extra.get(42033) or exif.get(42033) or "").strip()
         date = extra.get(36867) or exif.get(36867) or exif.get(306)
-        if serial and date:
+        if date:
             dt = datetime.strptime(str(date), "%Y:%m:%d %H:%M:%S")
             sub = str(extra.get(37521, exif.get(37521, "0")))
-            data["at"] = (dt - datetime(1970, 1, 1)).total_seconds() + float("0." + sub)
+            fraction = float("0." + sub[:9]) if sub.isascii() and sub.isdigit() else 0
+            data["at"] = (dt - datetime(1970, 1, 1)).total_seconds() + fraction
+        if serial and date:
             data["camera"] = hashlib.sha256(
                 (str(exif.get(272, "")) + "|" + serial).encode()
             ).hexdigest()[:16]

@@ -673,3 +673,18 @@ def test_speaker_branch_refuses_partial_spans_when_the_sentence_splits(
     assert len(tr.segments) == 1
     assert tr.segments[0].char_spans is None, (
         "a multi-clause sentence must not inherit clause 1's timeline")
+
+
+def test_asr_cache_requires_config_and_weights_before_bypassing_hub(tmp_path, monkeypatch):
+    from pixcull.scoring.transcribe import _cached_asr
+
+    monkeypatch.setenv("MODELSCOPE_CACHE", str(tmp_path))
+    root = tmp_path / "hub/models/iic/speech_fsmn_vad_zh-cn-16k-common-pytorch"
+    root.mkdir(parents=True)
+    for name in ("configuration.json", "config.yaml"):
+        (root / name).write_text("{}", encoding="utf-8")
+    weight = root / "model.pt"
+    weight.touch()
+    assert _cached_asr("fsmn-vad") == "fsmn-vad"
+    weight.write_bytes(b"fixture")
+    assert _cached_asr("fsmn-vad") == str(root.resolve())

@@ -74,6 +74,72 @@ def measure(browser, engine, url, out):
                 assert page.locator("#settingsBody").evaluate("n=>n.scrollWidth<=n.clientWidth+1")
                 page.screenshot(path=str(out / f"{name}-{theme}.png"))
                 page.click("#settingsFoot [data-close]")
+            # Exercise the live focus path, including a real coarse pointer in
+            # browser simulation. No raw images or user decisions are persisted.
+            if touch:
+                page.tap("#panelToggle")
+                page.tap("#sceneOpen")
+            else:
+                page.click("#sceneOpen")
+            page.select_option("#sceneMode", "exposure")
+            page.click("#sceneRun")
+            page.wait_for_function("()=>document.getElementById('sceneCanvas').width !== 300")
+            assert page.locator("#sceneSheet").evaluate("el=>el.scrollWidth<=el.clientWidth+1")
+            page.click("#pano summary")
+            page.click("#panoBuild")
+            page.wait_for_selector("#panoGrid button")
+            assert page.locator("#sceneSheet").evaluate("el=>el.scrollWidth<=el.clientWidth+1")
+            page.select_option("#sceneMode", "sample")
+            page.click("#sceneZoom")
+            page.keyboard.press("Escape")
+            page.wait_for_selector("#sceneSheet", state="hidden")
+            page.wait_for_function("()=>document.activeElement.id==='sceneOpen'")
+            page.click("#exchangeOpen")
+            page.wait_for_selector("#exchangeHistory small")
+            assert page.locator("#exchangeSheet").evaluate("el=>el.scrollWidth<=el.clientWidth+1")
+            page.click("#exchangeSheet [data-close]")
+            if touch:
+                page.tap("#closePanel")
+            page.click("#openBrief")
+            page.click("#shotImport summary")
+            page.select_option("#shotKind", "product")
+            page.click("#shotExample")
+            page.click("#shotPreview")
+            page.wait_for_selector("#shotUse:enabled")
+            assert page.locator("#briefSheet").evaluate("el=>el.scrollWidth<=el.clientWidth+1")
+            page.keyboard.press("Escape")
+            page.click("#fieldOpen")
+            assert page.locator("#fieldSheet").evaluate("el=>el.scrollWidth<=el.clientWidth+1")
+            page.keyboard.press("Escape")
+            # Local arithmetic only. The dummy model is never queried or saved.
+            page.click("#modelHub")
+            page.select_option("#vendor", "ollama")
+            page.fill("#model", "local-demo")
+            page.select_option("#modelRole", "both")
+            page.check("#budgetOn")
+            page.fill("#budgetMax", "2.50")
+            page.fill("#budgetCall", "0.05")
+            page.wait_for_selector("#budgetUsage:has-text('还可用 50 次')")
+            assert page.locator("#modelChecks [aria-label=未检测] svg").count() == 4
+            assert page.locator("#newModel svg").count() == 1
+            assert page.locator("#service [data-close] svg").count() == 1
+            assert page.evaluate(
+                """()=>Array.from(document.querySelectorAll(
+                '#service,#modelPanel,#modelFields,#budgetInputs,#budgetAmounts,.modelInput button,#modelChecks > div'
+                )).every(e=>e.scrollWidth<=e.clientWidth+1)"""
+            )
+            page.keyboard.press("Escape")
+            row["checks"] = [
+                "settings",
+                "scene",
+                "panorama",
+                "focus-return",
+                "exchange",
+                "shots",
+                "field",
+                "model-budget",
+                "model-status",
+            ]
             assert not errors, errors
             row["status"] = "pass"
         except (Error, AssertionError) as e:

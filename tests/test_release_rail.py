@@ -18,9 +18,12 @@ artifact". The rail was built and then nobody drove it.
 """
 import re
 import subprocess
+import tomllib
 from pathlib import Path
 
 import pytest
+
+from pixcull.product_version import ProductVersion
 
 yaml = pytest.importorskip("yaml")
 
@@ -38,10 +41,8 @@ def _workflow() -> dict:
 
 
 def _declared_version() -> tuple[int, ...]:
-    m = re.search(r'^version\s*=\s*"([\d.]+)"',
-                  (ROOT / "pyproject.toml").read_text(encoding="utf-8"), re.M)
-    assert m, "pyproject.toml has no version"
-    return tuple(int(x) for x in m.group(1).split("."))
+    declared = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    return tuple(map(int, ProductVersion.parse(declared["version"]).number.split(".")))
 
 
 def _newest_release_commit() -> tuple[int, ...] | None:
@@ -117,10 +118,8 @@ def test_the_packaged_version_has_not_stopped_tracking():
 
 
 def test_the_two_places_the_version_lives_agree():
-    """`pixcull.__version__` falls back to a literal when the package
-    metadata is unavailable, which is exactly the case inside a source
-    checkout — so the literal is what a developer sees."""
-    src = (ROOT / "pixcull" / "__init__.py").read_text(encoding="utf-8")
-    m = re.search(r'__version__\s*=\s*"([\d.]+)"', src)
-    assert m, "no fallback __version__ literal in pixcull/__init__.py"
-    assert tuple(int(x) for x in m.group(1).split(".")) == _declared_version()
+    """All components, including the build channel, must agree."""
+    from pixcull import __version__
+    from scripts.product_version import current
+
+    assert current().raw == __version__

@@ -1,14 +1,13 @@
 {
-  "监听某个 tether 文件夹 — 新照片落地即刻分析,grid 实时刷新。": "Watch a tether folder: each new photo is scored as it lands and the grid updates live.",
+  "新照片写入文件夹后，自动分析并更新图库。": "Watch a tether folder: each new photo is scored as it lands and the grid updates live.",
   "开始监听": "Start watching",
   "文件夹路径": "Folder path",
   "/Users/you/Pictures/tether 或 拖文件夹到这里": "/Users/you/Pictures/tether or drop a folder here",
-  "▶ 开始": "▶ Start",
-  "支持本地任意文件夹。session 启动时会快照当前已有文件,只对新增的文件分析(不会重新分析已有照片)。": "Any local folder works. A session snapshots the files already there and analyses only new arrivals, without re-scoring existing photos.",
+  "仅分析启动后新增的照片。文件夹中已有的照片保持不变。": "Any local folder works. A session snapshots the files already there and analyses only new arrivals, without re-scoring existing photos.",
   "会话状态": "Session status",
   "还没有正在运行的会话。": "No session is running.",
   "停止": "Stop",
-  "查看 grid →": "Open grid →",
+  "查看图库 →": "Open grid →",
   "失败": "Failed",
   "已分析": "Analysed",
   "最后事件": "Last event",
@@ -44,5 +43,6 @@
   "构图分": "Composition",
   "曝光分": "Exposure",
   "美学分": "Aesthetics",
-  "时机分": "Moment"
+  "时机分": "Moment",
+  "联机拍摄": "Tethered Live"
 }

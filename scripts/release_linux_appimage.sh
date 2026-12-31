@@ -31,6 +31,7 @@ fi
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
+"${PYTHON_BIN:-python3}" scripts/product_version.py --tag "v$VERSION" >/dev/null
 
 # --- prereqs --------------------------------------------------------------
 if [[ ! -f .env ]]; then

@@ -161,7 +161,7 @@
   function _applyLangToDom() {
     document.querySelectorAll("[data-i18n]").forEach(el => {
       const key = el.getAttribute("data-i18n");
-      const txt = I18N_STRINGS[key];
+      const txt = el.hasAttribute("data-plain") ? _uiText(key, el.textContent) : I18N_STRINGS[key];
       if (typeof txt !== "string" || !txt.length) return;
       // v2.69 — replace the LABEL, keep the furniture.
       //
@@ -233,6 +233,7 @@
     I18N_CURRENT = lang;
     _setStoredLang(lang);
     _applyLangToDom();
+    document.dispatchEvent(new Event("pixcull:locale"));
     // v2.22-P0 — the session-close strings are DYNAMIC (built via _t()
     // during init, which runs before this async fetch resolves, so they
     // rendered with the zh fallback).  Rebuild them now that
@@ -242,12 +243,15 @@
       const rp = document.getElementById("reviewProgress");
       if (rp) rp.outerHTML = _reviewChipHtml();
       const rb = document.getElementById("resolveMaybesBtn");
-      if (rb) rb.innerHTML = _t("workspace.resolve_maybes", "◐ 决议 maybe");
+      if (rb) {
+        rb.textContent = _uiText("workspace.resolve_maybes", "待定复核");
+        window.PixCullUI?.decorate(rb, "time");
+      }
       const db = document.getElementById("disagreeReviewBtn");
       if (db) {
         const n = db.querySelector('b[data-stat="disagree"]')?.textContent || "0";
-        db.innerHTML = `${_t("workspace.disagree_review", "⚖ 异议复核")}`
-          + ` <b data-stat="disagree">${n}</b>`;
+        db.innerHTML = `${esc(_uiText("workspace.disagree_review", "异议复核"))} <b data-stat="disagree">${esc(n)}</b>`;
+        window.PixCullUI?.decorate(db, "layers");
       }
       // v2.25 — retranslate the compare tray if it's showing.
       if (typeof _updateCmpPickUI === "function") _updateCmpPickUI();
@@ -353,7 +357,7 @@
     architecture: "建筑", street: "街拍", event: "事件",
     documentary: "纪实", fashion: "时尚", macro: "微距",
     food: "美食", sports: "运动", astro: "天文",
-    abstract: "抽象", stilllife: "静物",
+    abstract: "抽象", stilllife: "静物", unknown: "未识别",
   };
   const I18N_STYLE = {
     mono: "黑白", low_key: "低调", high_key: "高调",
@@ -392,7 +396,7 @@
     HUMAN:  "人工",
   };
   const I18N_DECISION = {
-    keep: "保留", maybe: "待定", cull: "剔除",
+    keep: "保留", maybe: "待定", cull: "淘汰",
   };
   // English side of the same tables. Chinese is the source language, so
   // these read the token the pipeline emits and never the Chinese label;
@@ -403,7 +407,7 @@
     architecture: "Architecture", street: "Street", event: "Event",
     documentary: "Documentary", fashion: "Fashion", macro: "Macro",
     food: "Food", sports: "Sports", astro: "Astrophotography",
-    abstract: "Abstract", stilllife: "Still life",
+    abstract: "Abstract", stilllife: "Still life", unknown: "Unidentified",
   };
   const I18N_STYLE_EN = {
     mono: "Monochrome", low_key: "Low key", high_key: "High key",
@@ -692,7 +696,7 @@
     el._previouslyFocused = document.activeElement;
     setTimeout(() => {
       const f = _modalFocusables(el);
-      if (f.length) f[0].focus();
+      if (f.length && el._isOpen && !document.getElementById("rubricIntroLayer")) f[0].focus();
     }, 0);
     el._trapHandler = (e) => {
       if (e.key !== "Tab") return;
@@ -795,7 +799,7 @@
     // v0.9-P0-2 — primary total renders with brand gradient (signature
     // anchor visible at-a-glance in the workspace bar).  Per-decision
     // counts keep their colour-coded look (keep/maybe/cull semantics).
-    `<span>共 <b data-stat="total" class="stat-value-large">${summary.n_total}</b> 张</span>`,
+    `<span><span data-i18n="workspace.stats.total">${esc(_t("workspace.stats.total","总数"))}</span> <b data-stat="total" class="stat-value-large">${summary.n_total}</b></span>`,
     // v2.75 — photographs this run cannot show you.
     //
     // Every map from a photo to its bytes is keyed on the basename, so
@@ -812,11 +816,11 @@
          + `你无法查看,也不该在它上面做判断。">`
          + `⚠ ${summary.n_unreachable} 张无法显示</span>`]
       : []),
-    `<span class="keep">${_t("decision.keep", "保留")} `
+    `<span class="keep"><span data-i18n="decision.keep">${_t("decision.keep", "保留")}</span> `
       + `<b data-stat="keep">${summary.n_keep}</b></span>`,
-    `<span class="maybe">${_t("decision.maybe", "待定")} `
+    `<span class="maybe"><span data-i18n="decision.maybe">${_t("decision.maybe", "待定")}</span> `
       + `<b data-stat="maybe">${summary.n_maybe}</b></span>`,
-    `<span class="cull">${_t("decision.cull", "剔除")} `
+    `<span class="cull"><span data-i18n="decision.cull">${_t("decision.cull", "淘汰")}</span> `
       + `<b data-stat="cull">${summary.n_cull}</b></span>`,
     // v2.15-P0 — the culling pass finally has a finish line: photos still
     // WITHOUT a human-confirmed decision. Ticks down live as you label;
@@ -828,7 +832,7 @@
     // |score_final−0.5|), so the end-of-session cleanup has an order.
     `<button class="resolve-maybes-btn" id="resolveMaybesBtn"`
     + ` title="${_t("workspace.resolve_maybes_title", "只看 maybe,按『模型最拿不准』排序 — 从最难的开始,1/2/3 直接判")}">`
-    + `${_t("workspace.resolve_maybes", "◐ 决议 maybe")}</button>`,
+    + `${_t("workspace.resolve_maybes", "待定复核")}</button>`,
     // v2.23-P2 — disagreement review: only meaningful when the shadow
     // rescorer ran AND disagreed with the rule stack somewhere. Rendered
     // hidden by default; _updateReviewProgress() unhides it when there's
@@ -837,7 +841,7 @@
     + ` title="${_t("workspace.disagree_review_title", "只看模型与规则判定不一致的照片,最有把握的分歧排最前 — 这些是最有价值的纠正标签")}">`
     + `${_t("workspace.disagree_review", "⚖ 异议复核")}`
     + ` <b data-stat="disagree">${summary.rescorer_n_disagrees || 0}</b></button>`,
-    `<span class="stat-aux">耗时 <b>${ela}</b></span>`,
+    `<span class="stat-aux"><span data-i18n="workspace.stats.elapsed">耗时</span> <b>${ela}</b></span>`,
   ];
   if (summary.rescorer_active) {
     stats.push(`<span class="stat-aux" title="${_tf("workspace.rescorer_title", "V1.1 学习重打分器:在 {n} 张非 cull 图上给出 keep/maybe 预测", {n: summary.rescorer_n_scored})}">rescorer <b>${summary.rescorer_n_scored}</b> ${_t("workspace.stats.rescorer_scored", "评分")} / <b>${summary.rescorer_n_disagrees}</b> ${_t("workspace.stats.rescorer_disagrees", "与规则不一致")}</span>`);
@@ -2028,6 +2032,13 @@
 
   // Grid
   const grid = document.getElementById("grid");
+  for (const type of ["error", "load"]) {
+    grid.addEventListener(type, e => {
+      if (e.target.matches?.("img.thumb")) {
+        e.target.closest(".thumb-wrap")?.classList.toggle("unavailable", type === "error");
+      }
+    }, true);
+  }
 
   // v0.6 (1/5) — Library panel collapse / mobile drawer.
   // On desktop, the panel collapses to a 36px rail with just the
@@ -2428,7 +2439,8 @@
       const lg = !!(opts && opts.large);
       // r=7 gives a 22 px outer box (r + stroke + tiny padding).
       // Circumference 2π·7 ≈ 44; round so dasharray maths is stable.
-      const r = lg ? 14 : 7;
+      // A 3.5-unit stroke must fit inside the 24-unit viewport.
+      const r = lg ? 9.5 : 7;
       const c = Math.PI * 2 * r;
       const offset = s == null ? c : c * (1 - s);
       return `<svg viewBox="0 0 24 24" aria-hidden="true">
@@ -3537,7 +3549,7 @@
       const fn = (typeof _lbCurrentFn === "string") ? _lbCurrentFn : null;
       if (fn) {
         const r = rows.find(x => x.filename === fn);
-        if (r) lbInfo.innerHTML = renderInfoPane(r);
+        if (r) updateInfoPane(r);
       }
     });
   }
@@ -3686,7 +3698,7 @@
     const w = Math.round(Math.min(window.innerWidth || 1280, 2400) * dpr);
     lbImg.style.opacity = "1";  // reset from any in-flight cross-fade
     lbImg.src = `/full/${run_id}/${encodeURIComponent(fn)}?w=${w}`;
-    lbInfo.innerHTML = renderInfoPane(r);
+    updateInfoPane(r);
     // V16.1 — apply any persisted manual rotation override for this
     // image. EXIF auto-rotate (server-side ImageOps.exif_transpose)
     // already gets 99% of cases right; this is the fallback for
@@ -4106,7 +4118,7 @@
       el.classList.add("show");
     }
     const tgl = _lbZoomToggleEl();
-    if (tgl) tgl.classList.toggle("active", _lbZoom.mode !== "fit");
+    if (tgl) tgl.setAttribute("aria-pressed", String(tgl.classList.toggle("active", _lbZoom.mode !== "fit")));
   }
 
   // Cap the pan so the image edges don't pull inside the viewport
@@ -4331,6 +4343,16 @@
       <summary>${esc(title)}${badgeHtml || ""}</summary>
       <div class="lb-body">${bodyHtml}</div>
     </details>`;
+  }
+
+  function updateInfoPane(r) {
+    lbInfo.innerHTML = renderInfoPane(r);
+    const symbols = {keep: 'ok', maybe: 'question', cull: 'close'};
+    for (const btn of lbInfo.querySelectorAll('#lbDecisionToolbar .decision-btn')) {
+      const label = btn.dataset.label;
+      if (label) btn.setAttribute('aria-pressed', String(btn.classList.contains('active')));
+      btn.querySelector('.label').prepend(PixCullUI.icon(symbols[label] || 'next'));
+    }
   }
 
   function renderInfoPane(r) {
@@ -4840,15 +4862,15 @@
         </button>
         <button class="decision-btn cull ${dec === 'cull' ? 'active' : ''}"
                 data-label="cull" type="button"
-                title="剔除 (3) · 可补充 cull 原因">
-          <span class="label">剔除</span>
+                title="淘汰 (3) · 可补充淘汰原因">
+          <span class="label">淘汰</span>
           <span class="hk">3</span>
         </button>
         <button class="decision-btn auto-adv ${_autoAdvance ? 'active' : ''}"
                 id="lbAutoAdvBtn" type="button"
                 aria-pressed="${_autoAdvance ? 'true' : 'false'}"
                 title="决策后自动跳下一张(rapid cull · 点此可开关 · 持久化)">
-          <span class="label">⏩ 自动</span>
+          <span class="label">自动</span>
         </button>
       </div>
     `;
@@ -5017,7 +5039,7 @@
   const lbZenToggle = document.getElementById("lbZenToggle");
   if (lbZenToggle) lbZenToggle.addEventListener("click", e => {
     e.stopPropagation();
-    lb.classList.toggle("lb-zen");
+    lbZenToggle.setAttribute("aria-pressed", String(lb.classList.toggle("lb-zen")));
   });
   // v2.9-P0-1 — face Close-ups toggle: reveal/hide the right-edge rail.
   const lbFacesToggle = document.getElementById("lbFacesToggle");
@@ -5091,8 +5113,10 @@
   function _updateLbDecisionToolbar(label) {
     const tb = document.getElementById("lbDecisionToolbar");
     if (!tb) return;
-    tb.querySelectorAll(".decision-btn").forEach(btn => {
-      btn.classList.toggle("active", btn.dataset.label === label);
+    tb.querySelectorAll(".decision-btn[data-label]").forEach(btn => {
+      const selected = btn.dataset.label === label;
+      btn.classList.toggle("active", selected);
+      btn.setAttribute("aria-pressed", String(selected));
     });
   }
 
@@ -5205,13 +5229,16 @@
     if (undoStack.length > UNDO_LIMIT) undoStack.shift();
   }
   async function performUndo() {
+    if (reviewBusy) return;
     const snap = undoStack.pop();
     if (!snap) return;
+    reviewBusy = true;
     let n = 0;
+    const failed = [];
     for (const item of snap) {
       try {
         // Re-post annotation with the old decision (or a special clear)
-        await fetch(`/annotation/${run_id}/${encodeURIComponent(item.filename)}`, {
+        const response = await fetch(`/annotation/${run_id}/${encodeURIComponent(item.filename)}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -5220,6 +5247,7 @@
             overall_rationale: "撤销",
           }),
         });
+        if (!response.ok) throw Error();
         const r = rows.find(x => x.filename === item.filename);
         if (r) {
           // v2.15-P0 — sync the header keep/maybe/cull tallies with the
@@ -5233,9 +5261,15 @@
           r.rubric_human_labeled = item.prev_human_labeled;
         }
         n++;
-      } catch (e) { /* ignore */ }
+      } catch (_) { failed.push(item); }
+    }
+    reviewBusy = false;
+    if (failed.length) {
+      pushUndo(failed);
+      showToast(failed.length + " 张未能撤销，请重试", "error");
     }
     render();
+    syncCompareLabels();
     return n;
   }
 
@@ -5514,6 +5548,8 @@
   }
 
   document.addEventListener("keydown", e => {
+    // Shift+C is exclusively for client presentation, never a comparison pick.
+    if (e.shiftKey && (e.code === "KeyC" || e.key === "C")) return;
     // Ignore when typing in inputs / textareas
     const tag = (e.target && e.target.tagName) || "";
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
@@ -5567,7 +5603,7 @@
       // toggling lb-zen mid-cycle hid the just-focused element (offsetParent
       // null) so focus escaped the lightbox to <body>; thereafter ESC/j/k
       // landed on body and the lightbox read as frozen. Use a non-trap key.
-      if (e.key === "i" || e.key === "I") { e.preventDefault(); lb.classList.toggle("lb-zen"); return; }
+      if (e.key === "i" || e.key === "I") { e.preventDefault(); lbZenToggle?.setAttribute("aria-pressed", String(lb.classList.toggle("lb-zen"))); return; }
       if (e.key === "j" || e.key === "ArrowRight" || e.key === "PageDown") {
         e.preventDefault(); lightboxStep(+1); return;
       }
@@ -5859,7 +5895,7 @@
         </div>
         <div class="axis-desc">${_uiLangEn() ? (ax.description_en || ax.description_zh) : ax.description_zh}</div>
         <div class="stars" data-stars data-axis="${ax.name}" data-axis-idx="${idx}">
-          ${[1,2,3,4,5].map(i => `<span class="star" data-v="${i}">★</span>`).join("")}
+          ${[1,2,3,4,5].map(i => `<button class="star" type="button" data-v="${i}" aria-label="${i} / 5" aria-pressed="false"></button>`).join("")}
         </div>
         <div class="descriptor" data-descriptor></div>
         <textarea data-rationale data-slashmenu rows="1" placeholder="${_t("annotation.rationale_placeholder", "为什么是这个分?(可选,但越多越有用 · 输入 / 触发命令)")}"></textarea>
@@ -5869,6 +5905,8 @@
     axesContainer.querySelectorAll(".stars").forEach(starsEl => {
       const axisName = starsEl.dataset.axis;
       starsEl.querySelectorAll(".star").forEach(starEl => {
+        if (window.PixCullUI) starEl.append(PixCullUI.icon("star"));
+        else starEl.textContent = starEl.dataset.v;
         starEl.addEventListener("click", () => {
           const v = parseInt(starEl.dataset.v);
           setStars(axisName, v);
@@ -5905,6 +5943,7 @@
     starsEl.dataset.locked = String(v);
     starsEl.querySelectorAll(".star").forEach((s, i) => {
       s.classList.toggle("locked", i < v);
+      s.setAttribute("aria-pressed", String(i + 1 === v));
     });
     // v0.7-P0-2 — keep the progress bar in sync.
     _updateAnnProgress();
@@ -5928,7 +5967,7 @@
   function clearForm() {
     axesContainer.querySelectorAll(".stars").forEach(s => {
       s.dataset.locked = "0";
-      s.querySelectorAll(".star").forEach(x => x.classList.remove("locked", "on"));
+      s.querySelectorAll(".star").forEach(x => { x.classList.remove("locked", "on"); x.setAttribute("aria-pressed","false"); });
     });
     axesContainer.querySelectorAll("textarea").forEach(t => t.value = "");
     axesContainer.querySelectorAll("[data-descriptor]").forEach(d => d.textContent = "");
@@ -6186,8 +6225,8 @@
   document.getElementById("captionBtn").addEventListener("click", async e => {
     const polish = e.shiftKey;
     const btn = e.currentTarget;
-    const orig = btn.textContent;
-    btn.disabled = true; btn.textContent = polish ? "📝 LLM 润色中…" : "📝 生成中…";
+    btn.disabled = true;
+    btn.setAttribute("aria-busy", "true");
     try {
       const res = await fetch(`/api/v1/runs/${run_id}/auto_caption`, {
         method: "POST",
@@ -6201,7 +6240,8 @@
     } catch (e) {
       toast("Caption 生成失败: " + e.message, "error");
     } finally {
-      btn.disabled = false; btn.textContent = orig;
+      btn.disabled = false;
+      btn.removeAttribute("aria-busy");
     }
   });
 
@@ -6217,8 +6257,8 @@
         "将扫描每张照片的 XMP sidecar,把 Lr/C1 的 rating 同步成 PixCull 的 keep/maybe/cull " +
         "标注(5/4★→keep, 3★→maybe, 2/1★→cull, 0★→跳过)。\n\n" +
         "继续?")) return;
-    const orig = lrSyncBtn.textContent;
-    lrSyncBtn.disabled = true; lrSyncBtn.textContent = "↩ 扫描中…";
+    lrSyncBtn.disabled = true;
+    lrSyncBtn.setAttribute("aria-busy", "true");
     try {
       const res = await fetch(`/api/v1/runs/${run_id}/lr_sync`, {
         method: "POST", headers: {"Content-Type": "application/json"}, body: "{}",
@@ -6241,7 +6281,8 @@
     } catch (e) {
       toast("Lr/C1 同步失败: " + e.message, "error");
     } finally {
-      lrSyncBtn.disabled = false; lrSyncBtn.textContent = orig;
+      lrSyncBtn.disabled = false;
+      lrSyncBtn.removeAttribute("aria-busy");
     }
   });
 
@@ -6335,38 +6376,35 @@
   // Mints a token via POST /share/<run>/issue then surfaces the
   // resulting URL in the share-URL modal (v0.8-P1-3).
   // ==================================================================
+  // One explicit confirmation. Esc, cancel and reopening must never reuse "apply".
+  function reviewForm(dialog) {
+    dialog.returnValue = "";
+    dialog.querySelector("[data-dismiss]").onclick = () => dialog.close();
+    dialog.onkeydown = e => {
+      e.stopPropagation();
+      if (e.key === "Enter" && e.target.matches("input") && !e.isComposing) e.preventDefault();
+    };
+    dialog.showModal();
+    return new Promise(resolve => dialog.addEventListener("close", () => {
+      resolve(dialog.returnValue === "apply");
+    }, {once: true}));
+  }
   document.getElementById("shareLinkBtn")?.addEventListener("click", async () => {
-    // v0.9-P0-5 — collect richer brand meta so the new portfolio-style
-    // share page can render: photographer / client / event name / event
-    // date / photographer contact line.  Each prompt has a sensible
-    // localStorage prefill so the photographer's identity persists.
-    const _ls = (k) => { try { return localStorage.getItem(k) || ""; } catch (_e) { return ""; } };
-    const _save = (k, v) => { try { localStorage.setItem(k, v || ""); } catch (_e) {} };
-
-    const photographerIn = prompt(
-      "摄影师名字(显示在分享页头部 / 留空跳过)",
-      _ls("pixcull_photographer_name").trim()
-    );
-    if (photographerIn === null) return;
-    const clientIn = prompt("客户名字(可选)", "");
-    if (clientIn === null) return;
-    const eventIn = prompt(
-      "事件名(显示在大标题上 / 留空用「<客户>的相册」)\n例: 婚礼 · 2026 春 / 张家口冬奥 / 周末野生鸟类",
-      ""
-    );
-    if (eventIn === null) return;
-    const dateIn = prompt(
-      "活动日期(可选,YYYY-MM-DD 或自由文本 / 留空自动用拍摄日期范围)",
-      ""
-    );
-    if (dateIn === null) return;
-    const contactIn = prompt(
-      "你的联系方式(显示在 footer / 留空跳过)\n例: weibo @photographer-zhang / wx photog001 / hi@example.com",
-      _ls("pixcull_photographer_contact")
-    );
-    if (contactIn === null) return;
-    _save("pixcull_photographer_name", photographerIn || "");
-    _save("pixcull_photographer_contact", contactIn || "");
+    const dlg = document.getElementById("shareDetails");
+    const form = dlg.querySelector("form");
+    form.reset();
+    const fields = form.elements;
+    try {
+      fields.photographer.value = localStorage.getItem("pixcull_photographer_name") || "";
+      fields.contact.value = localStorage.getItem("pixcull_photographer_contact") || "";
+    } catch (_) { /* optional preferences */ }
+    if (!await reviewForm(dlg)) return;
+    const {photographer: photographerIn, client: clientIn, event: eventIn,
+      date: dateIn, contact: contactIn} = Object.fromEntries(new FormData(form));
+    try {
+      localStorage.setItem("pixcull_photographer_name", photographerIn);
+      localStorage.setItem("pixcull_photographer_contact", contactIn);
+    } catch (_) { /* optional preferences */ }
     try {
       const res = await fetch(`/share/${run_id}/issue`, {
         method:  "POST",
@@ -6384,9 +6422,9 @@
       if (!d.ok || !d.url) throw new Error("server returned no URL");
       // v0.8-P1-3 — open the share-URL modal instead of native prompt.
       await _openShareUrlModal(d.url, {
-        title:    "🔗 客户分享链接",
-        subtitle: "扫描二维码,或复制下面的链接,发给客户:",
-        footnote: "客户在浏览器里直接查看 keeps,不需要安装 PixCull。",
+        title:    "客户分享链接",
+        subtitle: "扫码查看相册，或复制链接发给客户。",
+        footnote: "客户可在浏览器中直接查看已保留的照片。",
       });
       showToast("分享链接已生成", "success");
     } catch (err) {
@@ -6615,9 +6653,8 @@
     );
     if (label === null) return;
     const btn = document.getElementById("syncEventBtn");
-    const orig = btn.textContent;
     btn.disabled = true;
-    btn.textContent = "生成中…";
+    btn.setAttribute("aria-busy", "true");
     try {
       const r = await fetch(`/sync/event/issue/${run_id}`, {
         method:  "POST",
@@ -6638,7 +6675,7 @@
       showToast("生成失败: " + err.message, "error");
     } finally {
       btn.disabled = false;
-      btn.textContent = orig;
+      btn.removeAttribute("aria-busy");
     }
   });
 
@@ -7556,9 +7593,8 @@
       "训练后,每张照片都会有 “风格距离” 值,0 = 完全像你的风格,1 = 完全不像。"
     )) return;
     const btn = document.getElementById("styleTrainBtn");
-    const orig = btn.textContent;
     btn.disabled = true;
-    btn.textContent = "训练中…";
+    btn.setAttribute("aria-busy", "true");
     try {
       const r = await fetch(`/style/train/${run_id}`, {
         method:  "POST",
@@ -7583,63 +7619,85 @@
       showToast("训练失败: " + err.message, "error");
     } finally {
       btn.disabled = false;
-      btn.textContent = orig;
+      btn.removeAttribute("aria-busy");
     }
   });
 
   // V9.3 — batch label by score threshold
-  document.getElementById("batchBtn").addEventListener("click", async () => {
-    const keepThreshStr = prompt(
-      "把 final score ≥ X 的全部标 keep,< Y 的全部标 cull (中间不动)。\n" +
-      "格式: keep_min,cull_max  (例: 0.65,0.4)",
-      "0.65,0.4"
-    );
-    if (!keepThreshStr) return;
-    const parts = keepThreshStr.split(",").map(s => parseFloat(s.trim()));
-    if (parts.length !== 2 || isNaN(parts[0]) || isNaN(parts[1])) {
-      alert("格式错误,需要两个数字以逗号分隔。");
-      return;
+  const batchBtn = document.getElementById("batchBtn");
+  batchBtn.addEventListener("click", async () => {
+    if (batchBtn.disabled || reviewBusy) return;
+    const dlg = document.getElementById("batchScore");
+    const form = dlg.querySelector("form");
+    const out = document.getElementById("batchSummary");
+    const apply = dlg.querySelector(".pcApply");
+    let changes;
+    function preview() {
+      const keep = form.elements.keep.valueAsNumber;
+      const cull = form.elements.cull.valueAsNumber;
+      changes = [];
+      const valid = Number.isFinite(keep) && Number.isFinite(cull) && keep >= cull;
+      let retained = 0;
+      if (valid) {
+        for (const row of rows) {
+          const score = row.score_final;
+          if (!Number.isFinite(score) || score <= -1) continue;
+          if (score >= keep) {
+            changes.push({row, label:"keep", rule:"≥ " + keep});
+            retained++;
+          } else if (score < cull) changes.push({row, label:"cull", rule:"< " + cull});
+        }
+      }
+      out.dataset.invalid = String(!valid);
+      out.textContent = valid
+        ? (_uiLangEn() ? "Keep " : "保留 ") + retained + (_uiLangEn() ? "　 Reject " : "　 淘汰 ") + (changes.length - retained) +
+          (_uiLangEn() ? "　 Unchanged " : "　 不变 ") + (rows.length - changes.length)
+        : (_uiLangEn() ? "Use valid numbers. Keep must be at least the reject threshold." : "请输入有效分数。保留下限不能低于淘汰上限。");
+      apply.disabled = !valid || !changes.length;
+      apply.textContent = _uiLangEn() ? (changes.length ? "Apply to " + changes.length : "Apply labels") :
+        (changes.length ? "应用到 " + changes.length + " 张" : "应用标记");
     }
-    const [keepMin, cullMax] = parts;
-    const keepRows = rows.filter(r => (r.score_final ?? -1) >= keepMin);
-    const cullRows = rows.filter(r => (r.score_final ?? -1) > -1 && (r.score_final ?? 999) < cullMax);
-    const ok = confirm(
-      `批量打标:\n  ${keepRows.length} 张 → keep (score ≥ ${keepMin})\n` +
-      `  ${cullRows.length} 张 → cull (score < ${cullMax})\n` +
-      `共写 ${keepRows.length + cullRows.length} 个 annotation,会立刻反映到 UI。继续?`
-    );
-    if (!ok) return;
-    // V10.1 — capture undo snapshot BEFORE mutating
+    form.reset();
+    form.oninput = preview;
+    preview();
+    if (!await reviewForm(dlg) || !changes.length) return;
+    await applyReviewLabels(changes.map(change => ({...change, rule: "batch: score " + change.rule})));
+  });
+
+  let reviewBusy = false;
+  async function applyReviewLabels(changes) {
+    if (reviewBusy) return false;
     const snap = [];
-    [...keepRows, ...cullRows].forEach(r => snap.push({
-      filename: r.filename,
-      prev_decision: r.decision,
-      prev_human_labeled: r.rubric_human_labeled,
-    }));
-    pushUndo(snap);
-    let n = 0;
-    for (const [list, label] of [[keepRows, "keep"], [cullRows, "cull"]]) {
-      for (const r of list) {
+    reviewBusy = batchBtn.disabled = true;
+    cmpBody.setAttribute("aria-busy", "true");
+    try {
+      for (const {row:r, label, rule, source} of changes) {
         try {
-          await fetch(`/annotation/${run_id}/${encodeURIComponent(r.filename)}`, {
+          const res = await fetch(`/annotation/${run_id}/${encodeURIComponent(r.filename)}`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              axes: {},
-              overall_label: label,
-              overall_rationale: `batch: score ${label === 'keep' ? '≥' : '<'} ${label === 'keep' ? keepMin : cullMax}`,
-            }),
+            body: JSON.stringify({axes: {}, overall_label: label, overall_rationale: rule, source}),
           });
+          if (!res.ok) continue;
+          snap.push({filename:r.filename, prev_decision:r.decision, prev_human_labeled:r.rubric_human_labeled});
+          _shiftStatCounts(r.decision, label);
+          if (!r.rubric_human_labeled) summary.n_human_labeled = (summary.n_human_labeled || 0) + 1;
           r.rubric_human_labeled = true;
           r.decision = label;
-          n++;
-        } catch (e) { /* ignore */ }
+        } catch (_) { /* unconfirmed entries stay unchanged */ }
       }
+      if (snap.length) pushUndo(snap);
+      const missed = changes.length - snap.length;
+      showToast("已标记 " + snap.length + " 张" + (missed ? " · " + missed + " 张未确认" : " · 可撤销"),
+        missed ? "error" : "success");
+      render();
+      syncCompareLabels();
+      return !missed;
+    } finally {
+      reviewBusy = batchBtn.disabled = false;
+      cmpBody.removeAttribute("aria-busy");
     }
-    summary.n_human_labeled = (summary.n_human_labeled || 0) + n;
-    showToast(`已批量标注 ${n} 张 · Cmd+Z 撤销`, "success");
-    render();
-  });
+  }
 
   // ==================================================================
   // V9.2 cluster compare modal — open via "⊞ 并排比较" on dividers
@@ -7662,7 +7720,7 @@
     members.sort((a, b) => (b.score_final ?? 0) - (a.score_final ?? 0));
     const best = members[0];
     cmpTitle.textContent = `连拍组 ${clusterKey} (${members.length} 张)`;
-    cmpMeta.textContent = `按 score_final 降序;左为最佳。空格键查看大图。`;
+    cmpMeta.textContent = `按总分从高到低排列，按空格查看大图。`;
 
     const axisAbbr = {technical:"技", subject:"主", composition:"构",
                        light:"光", moment:"瞬", aesthetic:"美"};
@@ -7692,11 +7750,11 @@
                   type="button" title="待定 (2)">待定</button>
           <button class="cmp-pick-pill cull ${dec==='cull'?'active':''}"
                   data-fn="${esc(r.filename)}" data-pick="cull"
-                  type="button" title="剔除 (3)">剔除</button>
+                  type="button" title="淘汰 (3)">淘汰</button>
         </div>
         <button class="cmp-best-btn" data-fn="${esc(r.filename)}" data-best="1"
-                type="button" title="选这张为最佳,其余 ${members.length-1} 张标 cull">
-          ${isBest ? '✓ 已选最佳' : '✓ 选最佳 + 其余 cull'}
+                type="button" title="选这张为最佳,其余 ${members.length-1} 张标记为淘汰">
+          ${isBest ? '推荐 · 只保留这张' : '只保留这张'}
         </button>
       `;
       return `
@@ -7708,7 +7766,7 @@
             <span class="fn" title="${esc(r.filename)}">${esc(r.filename)}</span>
             <div class="meta-top">
               <span class="badge ${dec}" style="font-size:9px;padding:1px 5px">${dec || '?'}</span>
-              <span class="score">final ${r.score_final == null ? "--" : r.score_final.toFixed(2)}</span>
+              <span class="score">${_uiLangEn() ? "Score" : "总分"} ${r.score_final == null ? "--" : r.score_final.toFixed(2)}</span>
             </div>
             <div class="stars">${stars}</div>
             ${picker}
@@ -7729,117 +7787,71 @@
     // want the full lightbox can still get there by closing this
     // modal and clicking the photo's card.
 
-    // v0.7-P0-1 — two click paths inside the modal body, dispatched
-    // by data attribute so we don't have separate listeners for each
-    // sub-button. Delegated to cmpBody (not the individual cells)
-    // so a future re-render doesn't lose handlers.
-    cmpBody.querySelectorAll(".cmp-pick-pill").forEach(btn => {
-      btn.addEventListener("click", async () => {
-        const fn  = btn.dataset.fn;
-        const lbl = btn.dataset.pick;
-        if (!fn || !lbl) return;
-        const row = rows.find(x => x.filename === fn);
-        if (!row) return;
-        const cell = btn.closest(".cmp-cell");
-        // Optimistic UI: flip pill highlight + badge before the
-        // network round-trip lands so the pro doesn't wait for it.
-        cell?.querySelectorAll(".cmp-pick-pill").forEach(p => p.classList.remove("active"));
-        btn.classList.add("active");
-        const badge = cell?.querySelector(".badge");
-        if (badge) {
-          badge.classList.remove("keep", "maybe", "cull");
-          badge.classList.add(lbl);
-          badge.textContent = lbl;
-        }
-        // V10.1 — undo snapshot per-cell (lighter than the burst
-        // pick path which snapshots all members at once).
-        pushUndo([{
-          filename: fn,
-          prev_decision: row.decision,
-          prev_human_labeled: row.rubric_human_labeled,
-        }]);
-        try {
-          await fetch(`/annotation/${run_id}/${encodeURIComponent(fn)}`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              axes: {},
-              overall_label: lbl,
-              overall_rationale: `compare-modal pick: ${lbl}`,
-            }),
-          });
-          row.rubric_human_labeled = true;
-          row.decision = lbl;
-          summary.n_human_labeled = (summary.n_human_labeled || 0) + 1;
-        } catch (_e) { /* ignore — UI already updated */ }
-        showToast(`已标 ${lbl}:${fn}`, "success");
-      });
-    });
-    // "Make best + cull the rest" — the legacy burst-compare gesture
-    // kept on a dedicated button so the per-cell pills above stay
-    // semantically clean (one cell, one pill, one annotation).
-    cmpBody.querySelectorAll(".cmp-best-btn").forEach(btn => {
-      btn.addEventListener("click", async () => {
+    wireCompare(members, clusterKey);
+  }
+
+  const compareConfirm = document.getElementById("compareConfirm");
+  function syncCompareLabels() {
+    for (const cell of cmpBody.querySelectorAll(".cmp-cell")) {
+      const current = rows.find(row => row.filename === cell.dataset.fn)?.decision;
+      for (const pill of cell.querySelectorAll(".cmp-pick-pill")) {
+        const on = pill.dataset.pick === current;
+        pill.classList.toggle("active", on);
+        pill.setAttribute("aria-pressed", String(on));
+      }
+      const badge = cell.querySelector(".badge");
+      badge.classList.remove("keep", "maybe", "cull");
+      if (["keep", "maybe", "cull"].includes(current)) badge.classList.add(current);
+      badge.textContent = current ? tr(current, I18N_DECISION) : "—";
+    }
+  }
+
+  function wireCompare(members, clusterKey = null) {
+    document.querySelectorAll("#toastStack .compareHint").forEach(t => t.remove());
+    syncCompareLabels();
+    const burst = clusterKey !== null;
+    for (const btn of cmpBody.querySelectorAll(".cmp-best-btn, .cmp-pick-pill")) {
+      btn.onclick = async () => {
         const pickFn = btn.dataset.fn;
-        if (!pickFn) return;
-        const ok = confirm(`选 ${pickFn} 为最佳,其余 ${members.length - 1} 张标 cull?`);
-        if (!ok) return;
-        // V10.1 — undo snapshot (all members)
-        pushUndo(members.map(m => ({
-          filename: m.filename,
-          prev_decision: m.decision,
-          prev_human_labeled: m.rubric_human_labeled,
-        })));
-        // v3.9 — record the COMPARISON, not only the N labels it
-        // implies. "I preferred this frame to those, and they were
-        // nearly identical" is a much stronger statement than "this one
-        // is good and those are bad", and it is the shape preference
-        // learning consumes. Its own file: annotations.jsonl is
-        // latest-wins on the whole record.
-        try {
-          await fetch(`/pairwise/${run_id}`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              winner: pickFn,
-              losers: members.filter(m => m.filename !== pickFn)
-                             .map(m => m.filename),
-              cluster: clusterKey,
-              context: "burst",
-            }),
-          });
-        } catch (_e) { /* the labels below still land */ }
-        for (const m of members) {
-          const lbl = (m.filename === pickFn) ? "keep" : "cull";
+        const single = btn.dataset.pick;
+        if (!pickFn || reviewBusy) return;
+        const targets = single ? members.filter(m => m.filename === pickFn) : members;
+        if (!single) {
+          const n = members.length - 1;
+          compareConfirm.querySelector("p").textContent = _uiLangEn()
+            ? `Keep ${pickFn} and reject the other ${n} photos?`
+            : `保留「${pickFn}」，其余 ${n} 张将标记为淘汰。`;
+          if (!await reviewForm(compareConfirm)) return;
+        }
+        const changes = targets.map(row => {
+          const lbl = single || (row.filename === pickFn ? "keep" : "cull");
+          const source = burst && !single
+            ? ((lbl === "keep") ? "compare_winner" : "compare_rejected") : undefined;
+          const rule = single ? (burst ? "compare-modal pick: " : "A/B compare pick: ") + lbl :
+            burst ? "cluster compare: " + (lbl === "keep" ? "picked as best" : "rejected sibling") :
+            "A/B compare: " + (lbl === "keep" ? "picked" : "rejected");
+          return {row, label:lbl, source, rule};
+        });
+        const originalCell = btn.closest(".cmp-cell");
+        const ok = await applyReviewLabels(changes);
+        if (!ok || !originalCell.isConnected || single) return;
+        if (burst) {
+          // A comparison rejection is relative to a sibling, not a negative
+          // preference. Record the pair only if all verdicts were confirmed.
           try {
-            await fetch(`/annotation/${run_id}/${encodeURIComponent(m.filename)}`, {
+            const res = await fetch(`/pairwise/${run_id}`, {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                axes: {},
-                overall_label: lbl,
-                overall_rationale: `cluster compare: ${lbl === 'keep' ? 'picked as best' : 'rejected sibling'}`,
-                // v3.9 — a sibling rejected here is not a photograph the
-                // photographer disliked; it lost to a near-identical
-                // frame. Marked so the taste profile can exclude it
-                // instead of averaging near-identical rows into both
-                // its keep and its cull bucket.
-                source: (lbl === "keep") ? "compare_winner" : "compare_rejected",
-              }),
+              body: JSON.stringify({winner:pickFn,
+                losers:members.filter(m => m.filename !== pickFn).map(m => m.filename),
+                cluster:clusterKey, context:"burst"}),
             });
-            const local = rows.find(x => x.filename === m.filename);
-            if (local) {
-              local.rubric_human_labeled = true;
-              local.decision = lbl;
-            }
-          } catch (e) { /* ignore */ }
+            if (!res.ok) throw Error();
+          } catch (_) { showToast("照片已标记，比片偏好未确认", "warning"); }
         }
-        summary.n_human_labeled = (summary.n_human_labeled || 0) + members.length;
-        cmpModal.classList.remove("show");
-        showToast(`已选 ${pickFn},其余 ${members.length-1} 张标 cull · Cmd+Z 撤销`, "success");
-        render();
-      });
-    });
+        if (originalCell.isConnected) cmpClose.click();
+      };
+    }
   }
 
   // Wire compare buttons (inside cluster dividers — they're rebuilt
@@ -7925,9 +7937,11 @@
     }
     _compareSet.push(filename);
     _updateCmpPickUI();
+    document.querySelectorAll("#toastStack .compareHint").forEach(t => t.remove());
     showToast(_t("toast.compare_added",
       "已加入比较:{n} 张 · 回车开图,Esc 清空").replace("{n}", String(_compareSet.length)),
       "info");
+    document.querySelector("#toastStack .toast:last-child")?.classList.add("compareHint");
   }
   // Open the accumulated set in the n-cell compare modal, then clear.
   function _openComparePicked() {
@@ -7957,7 +7971,7 @@
     cmpTitle.textContent = _t("compare.modal.title", "A/B 比较 ({n} 张)")
       .replace("{n}", String(members.length));
     cmpMeta.textContent = _t("compare.modal.meta",
-      `按 score_final 降序;左为系统推荐。点「选这张」把其余标 cull。`);
+      `左起按总分排列。只保留一张时，其余照片将标记为淘汰。`);
 
     const axisAbbr = {technical:"技", subject:"主", composition:"构",
                        light:"光", moment:"瞬", aesthetic:"美"};
@@ -7982,11 +7996,11 @@
                   type="button" title="待定 (2)">待定</button>
           <button class="cmp-pick-pill cull ${dec==='cull'?'active':''}"
                   data-fn="${esc(r.filename)}" data-pick="cull"
-                  type="button" title="剔除 (3)">剔除</button>
+                  type="button" title="淘汰 (3)">淘汰</button>
         </div>
         <button class="cmp-best-btn" data-fn="${esc(r.filename)}" data-best="1"
-                type="button" title="选这张为 keep,其余 ${members.length-1} 张标 cull">
-          ${isBest ? '✓ 系统推荐 · 选这张 + 其余 cull' : '✓ 选这张 + 其余 cull'}
+                type="button" title="选这张为保留，其余 ${members.length-1} 张标记为淘汰">
+          ${isBest ? '推荐 · 只保留这张' : '只保留这张'}
         </button>
       `;
       return `
@@ -7998,7 +8012,7 @@
             <span class="fn" title="${esc(r.filename)}">${esc(r.filename)}</span>
             <div class="meta-top">
               <span class="badge ${dec}" style="font-size:9px;padding:1px 5px">${esc(dec || '?')}</span>
-              <span class="score">final ${r.score_final == null ? "--" : r.score_final.toFixed(2)}</span>
+              <span class="score">${_uiLangEn() ? "Score" : "总分"} ${r.score_final == null ? "--" : r.score_final.toFixed(2)}</span>
             </div>
             <div class="stars">${stars}</div>
             ${picker}
@@ -8016,83 +8030,7 @@
     // P-UX-7 — reset synced zoom for the new compare set.
     if (typeof _cmpResetZoom === "function") _cmpResetZoom();
 
-    // v0.7-P0-1 — per-cell pill handler: independent labels.
-    cmpBody.querySelectorAll(".cmp-pick-pill").forEach(btn => {
-      btn.addEventListener("click", async () => {
-        const fn  = btn.dataset.fn;
-        const lbl = btn.dataset.pick;
-        if (!fn || !lbl) return;
-        const row = rows.find(x => x.filename === fn);
-        if (!row) return;
-        const cell = btn.closest(".cmp-cell");
-        cell?.querySelectorAll(".cmp-pick-pill").forEach(p => p.classList.remove("active"));
-        btn.classList.add("active");
-        const badge = cell?.querySelector(".badge");
-        if (badge) {
-          badge.classList.remove("keep", "maybe", "cull");
-          badge.classList.add(lbl);
-          badge.textContent = lbl;
-        }
-        pushUndo([{
-          filename: fn,
-          prev_decision: row.decision,
-          prev_human_labeled: row.rubric_human_labeled,
-        }]);
-        try {
-          await fetch(`/annotation/${run_id}/${encodeURIComponent(fn)}`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              axes: {},
-              overall_label: lbl,
-              overall_rationale: `A/B compare pick: ${lbl}`,
-            }),
-          });
-          row.rubric_human_labeled = true;
-          row.decision = lbl;
-          summary.n_human_labeled = (summary.n_human_labeled || 0) + 1;
-        } catch (_e) { /* ignore — UI already updated */ }
-        showToast(`已标 ${lbl}:${fn}`, "success");
-      });
-    });
-    // Make best + cull the rest — same gesture as cluster compare.
-    cmpBody.querySelectorAll(".cmp-best-btn").forEach(btn => {
-      btn.addEventListener("click", async () => {
-        const pickFn = btn.dataset.fn;
-        if (!pickFn) return;
-        const ok = confirm(
-          `选 ${pickFn} 为 keep,其余 ${members.length - 1} 张标 cull?`);
-        if (!ok) return;
-        pushUndo(members.map(m => ({
-          filename: m.filename,
-          prev_decision: m.decision,
-          prev_human_labeled: m.rubric_human_labeled,
-        })));
-        for (const m of members) {
-          const lbl = (m.filename === pickFn) ? "keep" : "cull";
-          try {
-            await fetch(`/annotation/${run_id}/${encodeURIComponent(m.filename)}`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                axes: {},
-                overall_label: lbl,
-                overall_rationale: `A/B compare: ${lbl === 'keep' ? 'picked' : 'rejected'}`,
-              }),
-            });
-            const local = rows.find(x => x.filename === m.filename);
-            if (local) {
-              local.rubric_human_labeled = true;
-              local.decision = lbl;
-            }
-          } catch (e) { /* ignore */ }
-        }
-        summary.n_human_labeled = (summary.n_human_labeled || 0) + members.length;
-        cmpModal.classList.remove("show");
-        showToast(`已选 ${pickFn},另一张标 cull · Cmd+Z 撤销`, "success");
-        render();
-      });
-    });
+    wireCompare(members);
   }
 
   // Restore the burst-walk nav when the modal closes — the user may
@@ -8264,8 +8202,8 @@
       // v0.7-P0-3 — PixCullStorage layers in-memory fallback when
       // localStorage hits quota (5k-photo runs with rubric metadata
       // can cross 4MB), so the user doesn't lose buckets on big jobs.
-      return JSON.parse(PixCullStorage.get(_BUCKETS_KEY) || "{}");
-    } catch (_e) { return {}; }
+      return Object.assign(Object.create(null), JSON.parse(PixCullStorage.get(_BUCKETS_KEY) || "{}"));
+    } catch (_e) { return Object.create(null); }
   }
   function _writeBuckets(b) {
     PixCullStorage.set(_BUCKETS_KEY, JSON.stringify(b));
@@ -8312,6 +8250,16 @@
       bucketsTotalPill.style.display = "none";
     }
   }
+  // Strip legacy decoration from translated UI labels only, never photo or bucket names.
+  function _uiText(key, fallback) {
+    return _t(key, fallback).replace(/^(?:[\p{Extended_Pictographic}←▸★+◐]\uFE0F?\s*)+|\s*▾$/gu, "");
+  }
+  function _bucketLabel(name) {
+    return _uiText("buckets.title", "交付桶") + " · " + name;
+  }
+  document.addEventListener("pixcull:locale", () => {
+    if (bucketsPanel.classList.contains("show")) _renderBucketsPanel();
+  });
   function _renderBucketsPanel() {
     const b = _readBuckets();
     // v0.6 (4/5) — honour user-drag order, falling back to alphabetical
@@ -8320,41 +8268,36 @@
     if (!names.length) {
       // v0.9-P2-3 — illustrated empty state.  Compact (110×82) so
       // the SVG sits comfortably inside the narrow buckets panel.
-      bucketsList.innerHTML = `<div class="muted" style="padding:14px 12px;text-align:center;font-size:11.5px;line-height:1.65">
-        <svg viewBox="0 0 160 120" style="width:110px;height:82px;
-             margin-bottom:6px;opacity:0.95;
-             filter:drop-shadow(0 6px 18px var(--accent-glow))">
-          <use href="#art-empty-buckets"/>
-        </svg>
-        <div style="font-weight:600;color:var(--fg);font-size:12.5px;margin-bottom:4px">
-          还没有桶
-        </div>
-        在下面输入名字 + Enter 创建第一个。<br>
-        创建后,把卡片拖到桶上即可归属。<br>
-        每个桶可以单独导出 zip / 复制文件名 / 清空。
+      bucketsList.innerHTML = `<div class="bk-empty">
+        <svg aria-hidden="true" viewBox="0 0 160 120"><use href="#art-empty-buckets"/></svg>
+        <strong>${esc(_t("buckets.empty.line1", "还没有交付桶"))}</strong>
+        <span>${esc(_t("buckets.empty.line2", "在下方输入名称，按回车新建交付桶。"))}</span>
+        <span>${esc(_t("buckets.empty.line3", "将照片拖入桶中，按桶下载 ZIP 或复制文件名。"))}</span>
       </div>`;
     } else {
       bucketsList.innerHTML = names.map(name => {
         const items = b[name] || [];
+        const reorder = esc(_t("buckets.reorder.keys", "拖动或按上、下方向键调整顺序"));
         return `<div class="bk-item" data-bucket="${esc(name)}">
           <span class="bk-grip" role="button" tabindex="0" draggable="true"
-                aria-label="拖动以重新排序 “${esc(name)}” 桶"
-                title="拖动以重新排序">
+                aria-label="${esc(name)} · ${reorder}" aria-keyshortcuts="ArrowUp ArrowDown"
+                title="${reorder}">
             <svg aria-hidden="true"><use href="#icon-grip"/></svg>
           </span>
           <div class="bk-name">
-            🪣 ${esc(name)}
-            <span class="bk-count">${items.length} 张</span>
+            <bdi>${esc(name)}</bdi>
+            <span class="bk-count">${items.length}</span>
           </div>
           <div class="bk-actions">
-            <button class="bk-btn" data-bk-action="export" data-bucket="${esc(name)}" ${items.length ? '' : 'disabled style="opacity:0.4"'}>下载 ZIP</button>
-            <button class="bk-btn" data-bk-action="copy"   data-bucket="${esc(name)}" ${items.length ? '' : 'disabled style="opacity:0.4"'}>复制文件名</button>
-            <button class="bk-btn" data-bk-action="filter" data-bucket="${esc(name)}" ${items.length ? '' : 'disabled style="opacity:0.4"'}>筛选</button>
-            <button class="bk-btn danger" data-bk-action="clear" data-bucket="${esc(name)}">清空</button>
-            <button class="bk-btn danger" data-bk-action="delete" data-bucket="${esc(name)}">删除桶</button>
+            <button class="bk-btn" data-bk-action="export" data-bucket="${esc(name)}" ${items.length ? '' : 'disabled'}>${esc(_t("buckets.action.export", "下载 ZIP"))}</button>
+            <button class="bk-btn" data-bk-action="copy"   data-bucket="${esc(name)}" ${items.length ? '' : 'disabled'}>${esc(_t("buckets.action.copy", "复制文件名"))}</button>
+            <button class="bk-btn" data-bk-action="filter" data-bucket="${esc(name)}" ${items.length ? '' : 'disabled'}>${esc(_t("buckets.action.filter", "筛选"))}</button>
+            <button class="bk-btn danger" data-bk-action="clear" data-bucket="${esc(name)}" ${items.length ? "" : "disabled"}>${esc(_t("buckets.action.clear", "清空"))}</button>
+            <button class="bk-btn danger" data-bk-action="delete" data-bucket="${esc(name)}">${esc(_t("buckets.action.delete", "删除桶"))}</button>
           </div>
         </div>`;
       }).join("");
+      for (const title of bucketsList.querySelectorAll(".bk-name")) window.PixCullUI?.decorate(title, "folder");
     }
     _renderBucketsPill();
     _refreshCardBucketTags();
@@ -8380,7 +8323,7 @@
       const tags = fnToBuckets.get(card.dataset.fn) || [];
       if (tags.length) {
         card.classList.add("bk-tagged");
-        card.dataset.bkTags = "🪣 " + tags.join(" · ");
+        card.dataset.bkTags = tags.join(" · ");
       } else {
         card.classList.remove("bk-tagged");
         delete card.dataset.bkTags;
@@ -8389,15 +8332,24 @@
   }
 
   function openBucketsPanel() {
+    bucketsPanel.inert = false;
+    bucketsToggleBtn.setAttribute("aria-expanded", "true");
     bucketsPanel.classList.add("show");
     bucketsPanel.setAttribute("aria-hidden", "false");
     _renderBucketsPanel();
   }
   function closeBucketsPanel() {
+    if (bucketsPanel.contains(document.activeElement)) bucketsToggleBtn.focus();
+    bucketsPanel.inert = true;
+    bucketsToggleBtn.setAttribute("aria-expanded", "false");
     bucketsPanel.classList.remove("show");
     bucketsPanel.setAttribute("aria-hidden", "true");
   }
-  bucketsToggleBtn.addEventListener("click", openBucketsPanel);
+  bucketsToggleBtn.addEventListener("click", () => {
+    if (bucketsPanel.classList.contains("show")) { closeBucketsPanel(); return; }
+    openBucketsPanel();
+    bucketsCloseBtn.focus({ preventScroll: true });
+  });
 
   /* ============================================================
      A draggable deliverable-buckets toggle.
@@ -8584,21 +8536,26 @@
     const name = newBucketName.value.trim();
     if (!name) return;
     const b = _readBuckets();
-    const isNew = !b[name];
-    if (isNew) b[name] = [];
+    if (Object.hasOwn(b, name)) {
+      // Keep the photographer's draft and reveal the existing destination.
+      newBucketName.select();
+      [...bucketsList.querySelectorAll(".bk-item")].find(el => el.dataset.bucket === name)
+        ?.querySelector(".bk-grip")?.focus();
+      return;
+    }
+    b[name] = [];
     _writeBuckets(b);
     // v0.6 (4/5) — append new buckets to the end of the user-drag
     // order so creation never reshuffles existing positions.
-    if (isNew) {
-      const order = _readBucketOrder(b);
-      if (!order.includes(name)) order.push(name);
-      _writeBucketOrder(order);
-    }
+    _writeBucketOrder(_readBucketOrder(b));
     newBucketName.value = "";
     _renderBucketsPanel();
+    bucketsList.lastElementChild?.scrollIntoView({block: "nearest"});
+    newBucketName.focus({preventScroll:true});
   }
   newBucketBtn.addEventListener("click", _createBucket);
   newBucketName.addEventListener("keydown", e => {
+    if (e.isComposing || e.keyCode === 229) return;
     if (e.key === "Enter") { e.preventDefault(); _createBucket(); }
   });
 
@@ -8611,12 +8568,14 @@
     const b = _readBuckets();
     const items = b[name] || [];
 
+    if (action === "clear" || action === "delete") {
+      if (action === "clear" && !items.length) return;
+      const subject = btn.textContent + " · " + name + " (" + items.length + ")";
+      if (!confirm(subject + "\n" + _t("buckets.confirm", "原片将保留。要继续吗？"))) return;
+    }
     if (action === "clear") {
-      if (!items.length) return;
-      if (!confirm(`清空 "${name}" 桶里的 ${items.length} 张?(桶本身保留)`)) return;
       b[name] = []; _writeBuckets(b); _renderBucketsPanel();
     } else if (action === "delete") {
-      if (!confirm(`删除整个 "${name}" 桶?里面 ${items.length} 张照片的归属会被清空。`)) return;
       delete b[name]; _writeBuckets(b);
       // v0.6 (4/5) — also drop the name from the persisted drag order
       // so future reads don't keep a phantom slot.
@@ -8626,26 +8585,26 @@
     } else if (action === "copy") {
       try {
         await navigator.clipboard.writeText(items.join("\n"));
-        showToast(`已复制 ${items.length} 个文件名到剪贴板`, "success");
+        showToast(_t("toast.copied", "已复制到剪贴板") + " · " + items.length, "success");
       } catch (_e) {
-        showToast("剪贴板写入失败 — 浏览器可能未授权", "error");
+        showToast(_t("toast.copy_failed", "剪贴板写入失败 — 浏览器可能未授权"), "error");
       }
     } else if (action === "filter") {
       // Pipe the bucket into a virtual semSearch-style filter
       filterState.semSearch = {
-        q: `🪣 ${name}`,
+        q: _bucketLabel(name),
         filenames: new Set(items),
       };
       const semInput = document.getElementById("semSearchInput");
       const semClear = document.getElementById("semSearchClearBtn");
-      if (semInput) semInput.value = `🪣 ${name}`;
+      if (semInput) semInput.value = _bucketLabel(name);
       if (semClear) semClear.style.display = "";
       render();
       closeBucketsPanel();
     } else if (action === "export") {
       // POST /buckets/export/<run> with the filename list. Server
       // zips them on the fly + returns a downloadable URL.
-      btn.disabled = true; const orig = btn.textContent; btn.textContent = "导出中…";
+      btn.disabled = true; const orig = btn.textContent; btn.textContent = _t("buckets.exporting", "正在打包…");
       try {
         const res = await fetch(`/buckets/export/${run_id}`, {
           method: "POST",
@@ -8659,9 +8618,9 @@
         a.href = d.zip_url;
         a.download = d.zip_filename || `${name}.zip`;
         document.body.appendChild(a); a.click(); a.remove();
-        showToast(`已导出 "${name}" 桶 (${items.length} 张)`, "success");
+        showToast(_t("buckets.exported", "已开始下载") + " · " + name + " (" + items.length + ")", "success");
       } catch (err) {
-        showToast("桶导出失败: " + err.message, "error");
+        showToast(_t("cmd.failed", "操作失败") + " · " + err.message, "error");
       } finally {
         btn.disabled = false; btn.textContent = orig;
       }
@@ -8775,6 +8734,20 @@
   // items we show a thick top/bottom border to communicate the drop
   // slot (above / below the hovered item). On drop, we compute the
   // new order, persist it, and re-render the panel.
+  bucketsList.addEventListener("keydown", e => {
+    const grip = e.target.closest(".bk-grip");
+    if (!grip || !["ArrowUp","ArrowDown"].includes(e.key)) return;
+    e.stopPropagation();
+    e.preventDefault();
+    const order = _readBucketOrder(_readBuckets());
+    const i = order.indexOf(grip.closest(".bk-item").dataset.bucket);
+    const j = i + (e.key === "ArrowUp" ? -1 : 1);
+    if (i < 0 || j < 0 || j >= order.length) return;
+    [order[i],order[j]] = [order[j],order[i]];
+    _writeBucketOrder(order);
+    _renderBucketsPanel();
+    bucketsList.querySelectorAll(".bk-grip")[j]?.focus();
+  });
   let _bkReorderName = null;
   function _bkClearReorderHints() {
     bucketsList.querySelectorAll(
@@ -9093,7 +9066,12 @@
   // Keyboard shortcuts while the compare modal is open. Mirrors the
   // V14.4 modal-registry pattern used by other modals.
   document.addEventListener("keydown", e => {
-    if (!cmpModal.classList.contains("show")) return;
+    if (!cmpModal.classList.contains("show") || document.querySelector("dialog[open]")) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      cmpClose.click();
+      return;
+    }
     if (e.key === "ArrowLeft" || e.key === "k") {
       e.preventDefault(); _cmpStep(-1);
     } else if (e.key === "ArrowRight" || e.key === "j") {
@@ -9555,10 +9533,64 @@
   // closes the panel on the next microtask.
   const exportMenuBtn = document.getElementById("exportMenuBtn");
   const exportMenuPanel = document.getElementById("exportMenuPanel");
+  const exportItems = () => [...exportMenuPanel.querySelectorAll("input, .export-btn")]
+    .filter(el => !el.disabled && el.getClientRects().length);
+  function positionMenu() {
+    const trigger = exportMenuBtn.getBoundingClientRect();
+    const panel = exportMenuPanel;
+    const width = panel.offsetWidth;
+    const top = trigger.bottom + 6;
+    panel.style.left = Math.max(8, Math.min(trigger.left, innerWidth - width - 8)) + "px";
+    panel.style.top = top + "px";
+    panel.style.maxHeight = Math.max(80, innerHeight - top - 10) + "px";
+  }
+  const popoverMenu = typeof exportMenuPanel.showPopover === "function";
+  if (popoverMenu) exportMenuPanel.popover = "manual";
   function setExportMenu(open) {
     exportMenuPanel.classList.toggle("show", open);
     exportMenuBtn.classList.toggle("open", open);
     exportMenuBtn.setAttribute("aria-expanded", String(open));
+    if (popoverMenu) {
+      if (open) exportMenuPanel.showPopover();
+      else exportMenuPanel.hidePopover();
+    }
+    if (open) {
+      if (popoverMenu) positionMenu();
+      for (const item of exportItems()) item.tabIndex = 0;
+      exportMenuPanel.scrollTop = 0;
+    }
+  }
+  window.addEventListener("resize", () => {
+    if (popoverMenu && exportMenuPanel.classList.contains("show")) positionMenu();
+  });
+  exportMenuBtn.addEventListener("keydown", e => {
+    if (e.key !== "ArrowDown") return;
+    e.preventDefault();
+    e.stopPropagation();
+    setExportMenu(true);
+    exportItems()[0]?.focus();
+  });
+  exportMenuPanel.addEventListener("keydown", e => {
+    e.stopPropagation();
+    const items = exportItems();
+    const pos = items.indexOf(e.target);
+    if (e.key === "Escape") {
+      e.preventDefault();
+      setExportMenu(false);
+      exportMenuBtn.focus();
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      items[(pos + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
+    } else if (e.key === "Tab" && (e.shiftKey ? pos === 0 : pos === items.length - 1)) {
+      setExportMenu(false);
+      exportMenuBtn.focus();
+    } else if (e.key === "Enter" && e.target.matches("a:not([href])")) {
+      e.preventDefault();
+      e.target.click();
+    }
+  });
+  function returnExportFocus() {
+    if (exportMenuPanel.contains(document.activeElement)) exportMenuBtn.focus({preventScroll:true});
   }
   exportMenuBtn.addEventListener("click", e => {
     e.stopPropagation();
@@ -9568,7 +9600,7 @@
     if (e.target.closest(".export-btn")) {
       // setTimeout so the item's own click handler runs first
       // (avoids closing before the action fires).
-      setTimeout(() => setExportMenu(false), 0);
+      setTimeout(() => { returnExportFocus(); setExportMenu(false); }, 0);
     }
   });
   document.addEventListener("click", e => {

@@ -58,8 +58,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import runpy
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from html import escape as _esc
 from pathlib import Path
 
@@ -74,12 +75,12 @@ def _rfc822_date(iso_date: str) -> str:
     try:
         if len(iso_date) == 10:  # YYYY-MM-DD
             dt = datetime.strptime(iso_date, "%Y-%m-%d").replace(
-                hour=12, tzinfo=timezone.utc
+                hour=12, tzinfo=UTC
             )
         else:
             dt = datetime.fromisoformat(iso_date.replace("Z", "+00:00"))
             if dt.tzinfo is None:
-                dt = dt.replace(tzinfo=timezone.utc)
+                dt = dt.replace(tzinfo=UTC)
     except ValueError as exc:
         raise SystemExit(f"bad pub_date {iso_date!r}: {exc}") from exc
     # Mon, 15 Jun 2026 12:00:00 +0000
@@ -122,9 +123,23 @@ def render_appcast(releases_doc: dict) -> str:
     parts.append(f"    <link>{_esc(link)}</link>")
     parts.append(f"    <description>{_esc(desc)}</description>")
     parts.append("    <language>en</language>")
+    product = None
     for r in sorted_rel:
         version = str(r.get("version") or "")
         short = str(r.get("short_version") or version)
+        majors = [v.partition(".")[0] for v in (version, short)]
+        if any(v.isdigit() and int(v) >= 4 for v in majors):
+            if product is None:
+                source = Path(__file__).resolve().parents[1] / "pixcull" / "product_version.py"
+                product = runpy.run_path(str(source))["ProductVersion"]
+            try:
+                entry = product.parse(short)
+                entry.require_release()
+                if int(majors[1]) < 4 or version not in {short, entry.mac_build}:
+                    raise ValueError("Bundle build does not match public release")
+                version = entry.mac_build
+            except ValueError as exc:
+                raise SystemExit(str(exc)) from exc
         notes = str(r.get("release_notes") or "")
         pub = _rfc822_date(str(r.get("pub_date") or "1970-01-01"))
         min_sys = str(r.get("min_system") or "")

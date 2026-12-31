@@ -1115,9 +1115,21 @@ _LANG_SWITCH_HTML = """
   <button type="button" onclick="document.cookie='pixcull_lang=en_US;path=/;max-age=31536000';location.reload()"
           style="border:0;background:none;color:#e8e8ea;padding:1px 6px;cursor:pointer">EN</button>
   <button type="button" onclick="document.cookie='pixcull_lang=zh_CN;path=/;max-age=31536000';location.reload()"
-          style="border:0;background:none;color:#9a9aa2;padding:1px 6px;cursor:pointer">中文</button>
+          style="border:0;background:none;color:rgba(255,255,255,.9);padding:1px 6px;cursor:pointer">中文</button>
 </div>
 """
+
+
+def _interface_head(*, standalone: bool = False) -> str:
+    """Inline the common controls on local, shared and standalone pages."""
+    root = _RESULTS_HTML_PATH.parent
+    css = (root / "interface.css").read_text("utf-8")
+    js = (root / "interface.js").read_text("utf-8")
+    prefix = ""
+    if standalone:
+        prefix = ('<meta name="viewport" content="width=device-width,initial-scale=1">'
+                  + _THEME_BOOT_HTML + "<style>" + _DESIGN_TOKENS_CSS + "</style>")
+    return f"{prefix}<style>{css}</style><script>{js}</script>"
 
 
 def _read_template(name: str, lang: str = "") -> str:
@@ -1139,6 +1151,16 @@ def _read_template(name: str, lang: str = "") -> str:
     html = (_RESULTS_HTML_PATH.parent / name).read_text(encoding="utf-8")
     if "/*__DESIGN_TOKENS_CSS__*/" in html:
         html = html.replace("/*__DESIGN_TOKENS_CSS__*/", _DESIGN_TOKENS_CSS)
+    if "</head>" in html and (name.startswith("pages/") or name in ("video_review.html", "timeline.html")):
+        styles = (_RESULTS_HTML_PATH.parent / "review_surfaces.css").read_text(encoding="utf-8")
+        if name in ("video_review.html", "timeline.html"):
+            styles = _DESIGN_TOKENS_CSS + styles
+        if 'name="viewport"' not in html:
+            html = html.replace("</head>", '<meta name="viewport" content="width=device-width,initial-scale=1"></head>', 1)
+        html = html.replace("</head>", f"<style>{styles}</style></head>", 1)
+        html = html.replace("<body", f'<body data-surface="{Path(name).stem}"', 1)
+    if "</head>" in html and (name.startswith("pages/") or name in ("studio.html", "timeline.html", "video_review.html")):
+        html = html.replace("</head>", _interface_head() + "</head>", 1)
     if "</head>" in html and "pixcull_theme" not in html:
         html = html.replace("</head>", _THEME_BOOT_HTML + "</head>", 1)
         # v2.39 — and the control to change it.  Guarded by the same
@@ -1146,7 +1168,7 @@ def _read_template(name: str, lang: str = "") -> str:
         # can't shift a page's layout.
         if "</body>" in html:
             html = html.replace("</body>", _THEME_TOGGLE_HTML + "</body>", 1)
-    if name != "studio.html" and "</body>" in html and "pixcullLangSwitch" not in html:
+    if name != "studio.html" and "</body>" in html and 'id="pixcullLangSwitch"' not in html:
         html = html.replace("</body>", _LANG_SWITCH_HTML + "</body>", 1)
     return localize_page(name, html, lang) if lang else html
 _RESULTS_HTML_CACHE: tuple[int, str] | None = None
@@ -6387,8 +6409,11 @@ class _Handler(BaseHTTPRequestHandler):
             return self.send_error(403)
         from pixcull.scoring.studio import DEFAULT
         self._extra_headers = [("X-Frame-Options", "DENY"), ("Referrer-Policy", "no-referrer")]
-        html = _read_template("studio.html")
-        for file in ("studio.css", "studio.js","studio_tools.js"):
+        from pixcull import __version__
+        from pixcull.product_version import ProductVersion
+        build = ProductVersion.parse(__version__)
+        html = _read_template("studio.html").replace("__STUDIO_BUILD__", build.display).replace("__STUDIO_VERSION__", build.raw)
+        for file in ("studio.css", "studio.js", "studio_stop.js", "studio_tools.js", "studio_models.js", "studio_preferences.js", "studio_field.js", "studio_people.js", "studio_session.js", "studio_plans.js", "studio_inspect.js", "studio_color.js", "studio_dispatch.js", "studio_surface.js"):
             html = html.replace("/*__"+file+"__*/", (_RESULTS_HTML_PATH.parent / file).read_text("utf-8"))
         self._send_html(200, html.replace("__STUDIO_DEFAULTS__", json.dumps(DEFAULT)).encode())
 
@@ -6482,7 +6507,8 @@ class _Handler(BaseHTTPRequestHandler):
             if report.timestamp_built else "—"
         html_body = (
             "<!DOCTYPE html><html lang='zh'><head><meta charset='utf-8'>"
-            "<title>PixCull · 偏差审计</title>"
+            "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+            "<title>PixCull · 偏差审计</title>" + _THEME_BOOT_HTML +
             "<style>" + _DESIGN_TOKENS_CSS +
             "body{margin:0;background:var(--bg);color:var(--fg);"
             "font:13px/1.55 system-ui,-apple-system;padding:32px;}"
@@ -6507,7 +6533,7 @@ class _Handler(BaseHTTPRequestHandler):
             "tr.under{opacity:0.45;}"
             ".family h2{font-size:14px;color:var(--accent);"
             "letter-spacing:0.02em;text-transform:uppercase;}"
-            "</style>" + _THEME_BOOT_HTML + "</head><body>"
+            "</style>" + _interface_head() + "</head><body data-surface='bias'>"
             "<h1>偏差审计"
             + (f" · <span style='color:var(--accent);font-size:18px'>"
                f"@{_esc(user_filter)}</span>"
@@ -6794,7 +6820,8 @@ class _Handler(BaseHTTPRequestHandler):
         html_body = (
             "<!DOCTYPE html>"
             "<html lang='zh'><head><meta charset='utf-8'>"
-            "<title>PixCull · 副屏</title>"
+            "<meta name='viewport' content='width=device-width,initial-scale=1'>"
+            "<title>PixCull · 副屏</title>" + _THEME_BOOT_HTML +
             "<style>" + _DESIGN_TOKENS_CSS +
             "html,body{margin:0;background:var(--bg);color:var(--fg);"
             "font:13px/1.4 system-ui,-apple-system;height:100%;}"
@@ -6814,7 +6841,7 @@ class _Handler(BaseHTTPRequestHandler):
             "box-shadow:0 10px 36px rgba(0,0,0,0.6);}"
             ".empty{color:var(--muted);font-size:15px;text-align:center;"
             "max-width:420px;line-height:1.6;}"
-            "</style>" + _THEME_BOOT_HTML + "</head><body>"
+            "</style>" + _interface_head() + "</head><body data-surface='admin_report'>"
             "<div class='bar'>"
             "<span class='badge'>🪟 副屏</span>"
             "<span class='fn' id='fnLabel'></span>"
@@ -8068,8 +8095,9 @@ class _Handler(BaseHTTPRequestHandler):
     .ph-lb-nav {{ width: 36px; height: 36px; font-size: 16px; }}
   }}
 </style>
+{_interface_head()}
 </head>
-<body>
+<body data-surface="portfolio">
 
   <!-- ===== Sticky brand bar ===== -->
   <div class="ph-bar">
@@ -8158,7 +8186,7 @@ class _Handler(BaseHTTPRequestHandler):
   </footer>
 
   <!-- ===== Lightbox (inline, vanilla JS) ===== -->
-  <div class="ph-lb" id="phLb" role="dialog" aria-hidden="true">
+  <div class="ph-lb" id="phLb" role="dialog" aria-label="照片预览" aria-modal="true" aria-hidden="true" inert>
     <button class="ph-lb-close" id="phLbClose" type="button" aria-label="关闭">✕</button>
     <button class="ph-lb-nav ph-lb-prev" id="phLbPrev" type="button" aria-label="上一张">‹</button>
     <img class="ph-lb-img" id="phLbImg" alt=""/>
@@ -8177,20 +8205,31 @@ class _Handler(BaseHTTPRequestHandler):
   const lbClose  = document.getElementById("phLbClose");
   const lbPrev   = document.getElementById("phLbPrev");
   const lbNext   = document.getElementById("phLbNext");
-  let curIdx = -1;
+  let curIdx = -1, origin = null;
+  const underlay = [...document.body.children].filter(el => el !== lb && el.tagName !== 'SCRIPT' && !el.inert);
   function open(i) {{
     if (i < 0 || i >= FNS.length) return;
+    if (!lb.classList.contains('show')) {{
+      origin = document.querySelector('.ph-card[data-idx="' + i + '"]');
+      underlay.forEach(el => el.inert = true);
+      lb.inert = false;
+    }}
     curIdx = i;
     const fn = FNS[i];
+    lbImg.alt = fn;
     lbImg.src = `/full/${{RUN_ID}}/${{encodeURIComponent(fn)}}`;
     lbCap.textContent = `${{fn}} · ${{i + 1}} / ${{FNS.length}}`;
     lb.classList.add("show");
     lb.setAttribute("aria-hidden", "false");
+    if (!lb.contains(document.activeElement)) lbClose.focus({{preventScroll:true}});
   }}
   function close() {{
+    underlay.forEach(el => el.inert = false);
+    origin?.focus({{preventScroll:true}});
+    lb.inert = true;
     lb.classList.remove("show");
     lb.setAttribute("aria-hidden", "true");
-    lbImg.src = "";
+    lbImg.removeAttribute("src");
   }}
   function step(d) {{
     let i = curIdx + d;
@@ -8210,6 +8249,10 @@ class _Handler(BaseHTTPRequestHandler):
   lb.addEventListener("click", e => {{ if (e.target === lb) close(); }});
   document.addEventListener("keydown", e => {{
     if (!lb.classList.contains("show")) return;
+    if (e.key === "Tab") {{
+      if (e.shiftKey && document.activeElement === lbClose) {{ e.preventDefault(); lbNext.focus(); }}
+      else if (!e.shiftKey && document.activeElement === lbNext) {{ e.preventDefault(); lbClose.focus(); }}
+    }}
     if (e.key === "Escape") close();
     else if (e.key === "ArrowLeft")  step(-1);
     else if (e.key === "ArrowRight") step(+1);
@@ -10143,7 +10186,7 @@ class _Handler(BaseHTTPRequestHandler):
             '<div class="empty" style="text-align:center;padding:40px 24px;max-width:480px;margin:0 auto">'
             + empty_history_svg
             + '<div style="font-size:18px;font-weight:600;color:var(--fg);'
-              'letter-spacing:-0.01em">还没有跑过任何 run</div>'
+              'letter-spacing:-0.01em">还没有选片记录</div>'
               '<div style="margin-top:8px;color:var(--muted);font-size:13px;line-height:1.6">'
               '不需要先上传你自己的照片 — 用 32 张内置示例照片就能 '
               '<b>30 秒</b>看到完整 PixCull 选片流程,'
@@ -10182,7 +10225,7 @@ class _Handler(BaseHTTPRequestHandler):
                           _read_template("pages/history.html"), lang)
             .replace("/*__DESIGN_TOKENS_CSS__*/", _DESIGN_TOKENS_CSS)
             .replace("<!--__HISTORY_COUNT__-->",
-                     f"{len(entries)}" + _ours(" 个 run"))
+                     f"{len(entries)}" + _ours(" 次拍摄"))
             .replace("<!--__HISTORY_CARDS__-->", cards_html)
         )
         body = page.encode("utf-8")
@@ -14856,8 +14899,8 @@ def _render_delivery_audit_html(run_id: str, md: str, preset: str) -> str:
         out = _re.sub(r"^( {0,4})- +(.+)$",
                       r"\1<li>\2</li>", out, flags=_re.MULTILINE)
         # Wrap consecutive <li> in <ul>
-        out = _re.sub(r"(?:<li>.+</li>\n)+",
-                      lambda m: "<ul>" + m.group(0) + "</ul>", out)
+        out = _re.sub(r"(?:^ *<li>[^\n]*</li>(?:\n|$))+",
+                      lambda m: "<ul>" + m.group(0) + "</ul>", out, flags=_re.MULTILINE)
 
         # Paragraph break: double newline → </p><p>
         # (cheap; the markdown is short enough that we just wrap
@@ -14907,7 +14950,7 @@ def _render_delivery_audit_html(run_id: str, md: str, preset: str) -> str:
         "li{margin:2px 0}"
         "footer{padding:18px 24px;color:#7a8696;font-size:11.5px;"
         "border-top:1px solid #232830}"
-        "</style></head><body>"
+        "</style>" + _interface_head(standalone=True) + "</head><body data-surface='delivery_audit'>"
         f"<header><h1>📋 交付审计 · run "
         f"<code>{_html.escape(run_id)}</code></h1>"
         f"<span class='preset'>mandatory: {preset_label}</span>"
@@ -15009,7 +15052,7 @@ def _render_face_audit_html(payload: dict) -> str:
         "tr.clean td:last-child{color:#7fe1b8}"
         "footer{padding:18px 24px;color:#7a8696;font-size:11.5px;"
         "border-top:1px solid #232830}"
-        "</style></head><body>"
+        "</style>" + _interface_head(standalone=True) + "</head><body data-surface='face_audit'>"
         f"<header><h1>👤 face 库审计 · run <code>{run_id}</code>"
         f"  <a href='/admin'>← 返回 admin</a>"
         f"  <a href='/admin/face_audit/{run_id}?format=json'>JSON</a>"

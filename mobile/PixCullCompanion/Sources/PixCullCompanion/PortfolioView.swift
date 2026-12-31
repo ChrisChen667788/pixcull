@@ -96,8 +96,13 @@ public struct PortfolioView: View {
                     Circle().fill(Brand.gradient).frame(width: 12)
                 }
             }
-            Text("Pix").font(.system(size: 16, weight: .heavy))
-                + Text("Cull").font(.system(size: 16, weight: .heavy)).foregroundStyle(Brand.gradient)
+            HStack(spacing: 0) {
+                Text("Pix")
+                Text("Cull").foregroundStyle(Brand.gradient)
+            }
+            .font(.headline.weight(.heavy))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("PixCull")
             Spacer()
             Text("摄影作品交付").font(.caption).foregroundColor(.secondary)
         }

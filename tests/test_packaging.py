@@ -47,6 +47,19 @@ ROOT = Path(__file__).resolve().parent.parent
 MUST_HAVE_CODE = (
     "pixcull/__init__.py",
     "pixcull/cli.py",
+    "pixcull/studio_cards.py",
+    "pixcull/studio_event.py",
+    "pixcull/studio_focus.py",
+    "pixcull/studio_ingest.py",
+    "pixcull/studio_interior.py",
+    "pixcull/studio_orders.py",
+    "pixcull/studio_perspective.py",
+    "pixcull/studio_access.py",
+    "pixcull/studio_recognizer.py",
+    "pixcull/studio_portable.py",
+    "pixcull/studio_returns.py",
+    "pixcull/studio_stack.py",
+    "pixcull/studio_thumbnails.py",
     "pixcull/scoring/transcribe.py",
     "pixcull/report/serve_app.py",
     "pixcull/pipeline/orchestrator.py",
@@ -58,6 +71,14 @@ MUST_HAVE_CODE = (
 # Runtime data that is loaded from disk — the reason the allowlist exists.
 MUST_HAVE_DATA = (
     "pixcull/report/templates/results.html",
+    "pixcull/report/templates/studio_models.js",
+    "pixcull/report/templates/studio_surface.js",
+    "pixcull/report/templates/studio_field.js",
+    "pixcull/report/templates/studio_people.js",
+    "pixcull/report/templates/review_surfaces.css",
+    "pixcull/report/templates/interface.css",
+    "pixcull/report/templates/interface.js",
+    "pixcull/report/static/brand/studio-dunes.jpg",
     "pixcull/locale/zh_CN.json",
     "pixcull/scoring/data/audio_tagger_thresholds.json",
     # v2.44 — added the day the .txt lexicon was written, because the
@@ -163,6 +184,16 @@ def test_runtime_data_files_still_ship(built):
     for name in MUST_HAVE_DATA:
         assert name in wheel, f"{name} missing from wheel"
         assert name in sdist, f"{name} missing from sdist"
+
+
+def test_all_studio_template_includes_ship(built):
+    """The studio inlines local assets, so an omitted JS file breaks even its home page."""
+    base = "pixcull/report/templates/"
+    html = (ROOT / base / "studio.html").read_text(encoding="utf-8")
+    assets = set(re.findall(r"/\*__(studio[\w]*\.(?:css|js))__\*/", html))
+    assert {"studio.css", "studio.js", "studio_plans.js"} <= assets
+    for archive in built:
+        assert {base + name for name in assets} <= set(archive)
 
 
 def test_private_files_never_ship(built):
@@ -393,9 +424,8 @@ def test_every_file_the_package_opens_from_itself_is_in_the_wheel(built):
         if target.is_file():
             if name not in shipped:
                 missing.append(f"{rel}:{line} -> {name}")
-        elif target.is_dir():
-            if not any(w.startswith(name + "/") for w in shipped):
-                missing.append(f"{rel}:{line} -> {name}/ (nothing under it)")
+        elif target.is_dir() and not any(w.startswith(name + "/") for w in shipped):
+            missing.append(f"{rel}:{line} -> {name}/ (nothing under it)")
     assert not missing, (
         "the package opens these from beside itself and the wheel does not "
         "carry them, so the feature is gone on every installed copy — add a "

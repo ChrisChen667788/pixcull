@@ -118,8 +118,25 @@ pytestmark_zc = pytest.mark.skipif(
 )
 
 
+@pytest.fixture
+def loopback_mdns(monkeypatch):
+    """Keep synthetic events and credentials on the test host."""
+    from pixcull.sync import discovery
+
+    close_zc()
+    monkeypatch.setattr(discovery, "_local_ipv4", lambda: "127.0.0.1")
+    monkeypatch.setattr(discovery.socket, "gethostname", lambda: "pixcull-test")
+    discovery._zc_singleton = discovery.Zeroconf(
+        interfaces=["127.0.0.1"], ip_version=discovery.IPVersion.V4Only
+    )
+    try:
+        yield
+    finally:
+        close_zc()
+
+
 @pytestmark_zc
-def test_advertise_then_discover_same_process():
+def test_advertise_then_discover_same_process(loopback_mdns):
     """End-to-end: advertise a fake event, give the multicast a
     moment to land, then discover finds our advertisement back.
 
@@ -158,7 +175,7 @@ def test_advertise_then_discover_same_process():
 
 
 @pytestmark_zc
-def test_discover_excludes_self_event_ids():
+def test_discover_excludes_self_event_ids(loopback_mdns):
     """exclude_self_event_ids is the path the serve_demo HTTP handler
     uses to hide its own advertisements from collaborators."""
     handle = None
@@ -183,7 +200,7 @@ def test_discover_excludes_self_event_ids():
 
 
 @pytestmark_zc
-def test_unadvertise_removes_from_next_discover():
+def test_unadvertise_removes_from_next_discover(loopback_mdns):
     handle = advertise_event(
         event_id="evt_p02_unadv",
         label="will-disappear",

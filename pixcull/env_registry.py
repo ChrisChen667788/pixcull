@@ -58,6 +58,7 @@ KNOWN: dict[str, str] = {
     "PIXCULL_LUTS_DIR":             "folder of .cube LUTs for the video grade menu (default ~/.pixcull/luts)",
     "PIXCULL_LOG_LEVEL":            "logging level",
     "PIXCULL_MEASURE_STRIP":        "measure the film-strip effect",
+    "PIXCULL_MLX_DEVICE":           "set to cpu to run Studio MLX recognition on the CPU",
     "PIXCULL_MLX_WHISPER_MODEL":    "MLX Whisper model id for transcription",
     "PIXCULL_NL_EXPLAIN":           "natural-language explanations on/off",
     "PIXCULL_NL_MODEL_PATH":        "local GGUF model for explanations",

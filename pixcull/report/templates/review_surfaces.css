@@ -1,0 +1,153 @@
+/* Shared chrome for secondary review pages. Media canvases retain their own backdrop. */
+body[data-surface] {
+  --thin: color-mix(in srgb, var(--fg) 14%, transparent);
+  --soft: color-mix(in srgb, var(--accent) 10%, var(--bg-card));
+  padding-bottom: max(60px,env(safe-area-inset-bottom));
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  font-variant-numeric: tabular-nums;
+  accent-color: var(--accent);
+}
+html[data-theme=light] body[data-surface] {
+  --keep: color-mix(in srgb,var(--c-success) 56%,black);
+  --cull: color-mix(in srgb,var(--c-danger) 70%,black);
+  --accent-hi: var(--accent);
+}
+body[data-surface] :is(button,input,select,textarea,a,[tabindex]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+body[data-surface] :is(button,select,input[type=text],input[type=search]) {
+  min-height:32px;
+  font-family:inherit;
+}
+body[data-surface] :is(input[type=text],input[type=search],select,textarea) {
+  border-color:var(--thin);
+  border-radius:8px;
+}
+body[data-surface] :is(input[type=text],input[type=search]):focus{
+  border-color:var(--accent);
+  box-shadow:0 0 0 3px var(--soft);
+  outline:0;
+}
+body[data-surface] :is(button,a){touch-action:manipulation}
+body[data-surface] :is(button:enabled,summary,[role=button]){cursor:pointer}
+body[data-surface] button:disabled{cursor:default}
+body[data-surface] :is(h1,h2,h3){letter-spacing:-.018em;line-height:1.35;text-wrap:balance}
+body[data-surface] header {flex-wrap:wrap}
+body[data-surface] header a,.studioBack {color:var(--fg-2);font-size:13px;text-decoration:none}
+.studioBack {display:inline-flex;align-items:center;min-height:36px;margin-bottom:12px}
+body[data-surface] header a:hover,.studioBack:hover {color:var(--accent);text-decoration:underline}
+#pixcullLangSwitch button {min-height:26px;font-size:12px}
+body[data-surface=upload] .hero-title{
+  font-size:clamp(26px,3vw,34px);margin:12px auto;letter-spacing:-.025em;
+  background:none;color:var(--fg);-webkit-text-fill-color:currentColor;animation:none;opacity:1;
+}
+body[data-surface=upload] .hero-subtitle{
+  max-width:580px;line-height:1.7;margin:0 auto 20px; font-size:14px;color:var(--fg-2)
+}
+body[data-surface=upload] .hero-features{gap:10px;margin:0 auto 18px;max-width:660px}
+body[data-surface=upload] .hero-feature {padding:12px 14px;background:var(--bg-card);border:1px solid var(--thin);border-radius:12px}
+body[data-surface=upload] .hero-feature-icon {display:none}
+body[data-surface=upload] .hero-feature-text {font-size:12px;color:var(--muted)}
+body[data-surface=upload] .card {box-shadow:none;border-radius:16px;border:1px solid var(--thin)}
+body[data-surface=upload] .tabs {display:flex;gap:4px;background:var(--bg);border:1px solid var(--thin);padding:4px;border-radius:10px}
+body[data-surface=upload] .tab {flex:1;min-height:36px;padding:7px;border-radius:7px;color:var(--muted);background:transparent;border:1px solid transparent;font-size:13px;box-shadow:none}
+body[data-surface=upload] .tab.active {color:var(--fg);background:var(--bg-card);border-color:var(--thin);font-weight:600}
+#dropZone {padding:36px 16px;border:1px dashed color-mix(in srgb,var(--fg) 34%,transparent);border-radius:12px;background:var(--bg)}
+#dropZone:is(:hover,:focus-visible,.dragover){background:var(--soft);border-color:var(--accent)}
+#dropIcon {font-size:30px;color:var(--accent)}
+#sampleBtn {color:var(--accent)!important;background:var(--soft)!important;border-color:var(--thin)!important}
+#userPill>span:first-child {opacity:1!important;color:var(--muted)}
+body[data-surface=history] .grid>.empty{grid-column:1/-1;margin:0 auto;max-width:520px}
+body[data-surface=history] .empty img{width:min(100%,360px)!important;box-shadow:none!important;border-radius:14px!important}
+body[data-surface=history] .empty button{box-shadow:none!important;background:var(--accent)!important;color:var(--on-accent)!important;border-radius:9px!important}
+body[data-surface=history] .card:hover{border-color:var(--accent);box-shadow:none;transform:none}
+body[data-surface=library] :is(.empty,.hint),body[data-surface=tether] .empty{
+  font-size:14px;line-height:1.8;text-align:center;padding:38px 24px;color:var(--fg-2);
+  background:var(--bg-card);border-radius:12px;border:1px solid var(--thin)
+}
+body[data-surface=tether] .empty {background:var(--bg);border:0}
+body[data-surface=tether] main {padding-top:18px}
+body[data-surface=tether] .panel {padding:22px;border:1px solid var(--thin);border-radius:14px}
+body[data-surface=tether] .row{flex-wrap:wrap;align-items:center;margin:14px 0}
+body[data-surface=tether] .row :is(button,input){min-height:40px}
+body[data-surface=tether] .note {line-height:1.7;margin-top:8px;font-size:13px}
+body[data-surface=privacy] :is(main,article,.wrap){max-width:760px;line-height:1.85}
+body:is([data-surface^=admin],[data-surface^=vertical],[data-surface=disagreement]) :is(th,td) {padding-block:10px;border-color:var(--thin);vertical-align:middle}
+body:is([data-surface^=admin],[data-surface^=vertical],[data-surface=disagreement]) tbody tr:hover {background:var(--soft)}
+body:is([data-surface=timeline],[data-surface=video_review]) {
+  --panel:var(--bg-card);--line:var(--thin);--ink:var(--fg);--dim:var(--muted);
+  background:var(--bg);color:var(--fg);padding-bottom:0
+}
+@media(max-width:650px){
+ body[data-surface] :is(main,header){padding-inline:16px}
+ body[data-surface] :is(button,input[type=text],input[type=search],select){min-height:40px}
+ body[data-surface] input:is([type=text],[type=search]) {font-size:16px;min-width:0}
+ body[data-surface] :is(.actions,.row,header){flex-wrap:wrap}
+ body[data-surface=upload] .hero-features {grid-template-columns:1fr;gap:0}
+ body[data-surface=upload] .hero-feature {display:flex;align-items:center;gap:8px;padding:5px 10px;border:0;background:none}
+ body[data-surface=upload] .hero-feature-title {flex-shrink:0;font-size:12px;margin:0}
+ body[data-surface=upload] .hero-feature-text{margin:0;text-align:left}
+ body[data-surface=upload] .tab{font-size:12px}
+ body[data-surface=upload] .card{padding:14px}
+ #tetherFolder {flex-basis:100%;width:100%}
+ #startBtn {width:100%}
+ body[data-surface=tether] .panel{padding:16px}
+ body[data-surface=privacy] code{overflow-wrap:anywhere}
+}
+@media(prefers-reduced-motion:reduce){
+ body[data-surface] *,body[data-surface] *::before,body[data-surface] *::after {
+   animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important
+ }
+}
+
+body[data-surface=video_review] {
+  --panel-solid:var(--bg-card);
+  background:var(--bg);
+}
+body[data-surface=video_review] .hud {
+  --dim:rgba(255,255,255,.85);
+  --ink:white;
+  color:white;
+  pointer-events:none;
+}
+body[data-surface=video_review] .transport {flex-wrap:wrap}
+body[data-surface=video_review] .transport button {min-width:42px}
+body[data-surface=timeline] .photos a {display:inline-flex;border-radius:7px}
+body[data-surface=timeline] .photos a:hover img {border-color:var(--accent)}
+body[data-surface=timeline] .row .body {min-width:0}
+@media(max-width:800px){
+ body[data-surface=video_review] {height:auto;overflow:auto}
+ body[data-surface=video_review] main {display:block;padding:0;overflow:visible}
+ body[data-surface=video_review] .stage {min-height:55vh}
+ body[data-surface=video_review] .viewer-wrap {min-height:34vh}
+ body[data-surface=video_review] .reel {width:100%;height:auto;padding-bottom:68px}
+ body[data-surface=video_review] .transport {gap:5px;padding:10px}
+ body[data-surface=video_review] .transport .count {margin-left:auto}
+ body[data-surface=timeline] .wrap {padding:16px}
+ body[data-surface=timeline] .legend {display:flex;flex-wrap:wrap;gap:6px}
+ body[data-surface=timeline] .row {display:block}
+ body[data-surface=timeline] .time {width:auto;margin:8px 0}
+}
+
+
+body[data-surface=disagreement] .meta a {text-decoration:underline;text-underline-offset:.2em}
+body[data-surface=disagreement] td[colspan] {color:var(--muted)!important}
+body[data-surface=disagreement] section {overflow-x:auto}
+body[data-surface=admin] button.danger {color:color-mix(in srgb,var(--cull) 68%,var(--fg))}
+body[data-surface=vertical_bulk] .controls {flex-wrap:wrap}
+body[data-surface=vertical_bulk] :is(#folder,#limit) {background:var(--bg-card);color:var(--fg);min-height:36px;min-width:0}
+body[data-surface=vertical_bulk] #folder::placeholder {color:var(--muted)}
+body[data-surface=timeline] .vcard {background:var(--bg-card);flex-wrap:wrap}
+body[data-surface=video_review] .badge {background:var(--bg-card);color:var(--accent)}
+body[data-surface=video_review] .cand .acts button {background:var(--bg-card);color:var(--fg-2)}
+body[data-surface=video_review] .cand .acts button.on {background:var(--soft);color:var(--fg);border:2px solid currentColor}
+
+#rootHint,body[data-surface=admin] .muted {overflow-wrap:anywhere}
+body[data-surface=admin] .card {overflow-x:auto}
+body[data-surface=admin] pre {background:var(--bg)!important;color:var(--fg-2)}
+
+body[data-surface=admin] #cachesTable {table-layout:fixed}
+body[data-surface=admin] #cachesTable td {overflow-wrap:anywhere;white-space:normal}
+body[data-surface=admin] #cachesTable th:nth-child(2){width:52%}

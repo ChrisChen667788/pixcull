@@ -24,7 +24,7 @@ const scenes = {
   private: '私房',
 };
 const defaultsCopy = () => ({ ...defaults });
-const dialog = () => document.querySelector('dialog[open]');
+const dialog = () => all('dialog[open]').at(-1);
 let mode = 'personal',
   job,
   active = 0,
@@ -81,40 +81,69 @@ async function safe(fn) {
     showError(err);
   }
 }
-async function send(url, body, type = 'application/json') {
+async function send(url, body, type = 'application/json', signal) {
   const res = await fetch(url, {
     method: 'POST',
+    priority: 'high',
+    signal,
     headers: { 'Content-Type': type, 'X-PixCull-Studio': '1' },
     body,
   });
   const data = await res.json();
-  if (!res.ok) throw Error(data.error || '操作失败');
+  if (!res.ok) throw Object.assign(Error(data.error || '操作失败'), { code: data.code, retryAfter: data.retryAfter, index: data.index });
   return data;
 }
-function api(action, extra = {}) {
-  return send('/studio/api', JSON.stringify({ action, id: job?.id, revision: job?.revision, ...extra }));
+let audioSuspended=false;
+try { audioSuspended=sessionStorage.getItem('pc.audioPaused')==='1'; } catch {}
+function api(action, extra = {}, signal) {
+  if ((action==='hear' && audioSuspended) || (action!=='hear' && extra?.pcm!==undefined))
+    return Promise.reject(Error('音频发送已暂停或请求不支持音频'));
+  return send('/studio/api', JSON.stringify({ action, id: job?.id, revision: job?.revision, ...extra }),
+    'application/json', signal);
+}
+const thumbnailStops = new Map(), constrainedGallery = new Set();
+const previewRetries = new WeakMap();
+function failedPreviews(id) {
+  return all('img[data-failed]').map((image) => previewRetries.get(image)).filter((task) => task?.id === id);
 }
 function img(i, large = false, id = job.id) {
+  let current = thumbnailStops.get(id);
   const e = node('img');
   e.alt = '';
   e.decoding = 'async';
+  e.fetchPriority = large ? 'high' : 'low';
   e.draggable = false;
   let retry = 0;
+  function markFailed() {
+    const url = e.src, originalAlt = e.alt;
+    e.alt = thumbnailStops.get(id) === current ? '预览不可用' : '预览已停止';
+    e.dataset.failed = 'true';
+    previewRetries.set(e, {id, run() {
+      if (!e.isConnected || e.src !== url || job?.id !== id) return;
+      current = thumbnailStops.get(id);
+      retry = 0;
+      delete e.dataset.failed;
+      e.alt = originalAlt;
+      e.src = url;
+    }});
+  }
+  e.addEventListener('load', () => {
+    if (previewRetries.delete(e)) delete e.dataset.failed;
+  });
   e.onerror = () => {
     if (!e.isConnected) return;
-    if (retry++ < 2) {
-      setTimeout(
-        () => {
-          if (e.isConnected) e.src = e.src;
-        },
-        90 + Math.random() * 160,
-      );
+    if (thumbnailStops.get(id) !== current || constrainedGallery.has(id) || retry++ >= 2) {
+      markFailed();
       return;
     }
-    e.alt = '预览不可用';
-    e.dataset.failed = 'true';
+    const failed = e.src;
+    setTimeout(() => {
+      if (!e.isConnected || e.src !== failed) return;
+      if (thumbnailStops.get(id) !== current) return markFailed();
+      e.src = failed;
+    }, 90 + Math.random() * 160);
   };
-  e.src = '/studio/' + (large ? 'large' : 'thumb') + '/' + id + '/' + i;
+  e.src = '/studio/' + (large === 'original' ? 'original' : large ? 'large' : 'thumb') + '/' + id + '/' + i;
   return e;
 }
 function download(obj, file) {
@@ -135,6 +164,20 @@ function perf(name, start) {
 }
 function setMode(next) {
   mode = next;
+  text(
+    'workflowHelp',
+    {
+      personal: '按画质和题材筛选，随时调整自己的选择。',
+      commission: '标出客户必选片，再按约定数量筛选。',
+      audit: '打开已完成的项目，核对选片清单与交付文件。',
+    }[mode],
+  );
+  text(
+    'privacy',
+    mode === 'audit'
+      ? '仅读取本机复核目录，不会修改成品。'
+      : '拖入或选择照片会保存本机副本。打开目录仅读取原片。',
+  );
   uploadTarget = null;
   all('[data-mode]').forEach((b) => press(b, b.dataset.mode === mode));
   $('choose').hidden = mode === 'audit';
@@ -153,7 +196,16 @@ all('[data-mode]').forEach((b) => (b.onclick = () => setMode(b.dataset.mode)));
 async function home() {
   if (running || saving) throw Error('请先暂停任务或等候保存');
   remember();
+  if (job) {
+    fieldMonitor.leave();
+    $('fieldLinks').checked = false;
+    stopVoice();
+    resetStopExamples();
+    clearProvider();
+    $('secret').value = '';
+  }
   job = null;
+  showSourceCheck();
   uploadTarget = null;
   $('exif').hidden = true;
   $('home').hidden = false;
@@ -166,7 +218,17 @@ async function home() {
   const list = $('recent');
   list.replaceChildren();
   $('resume').hidden = !projects.length;
-  if (!projects.length) list.append(node('p', '首次导入后，可在这里继续选片。', 'full'));
+  text('projectTotal', projects.length ? projects.length + ' 个项目' : '');
+  list.classList.toggle('isEmpty', !projects.length);
+  if (!projects.length) {
+    const empty = node('div', null, 'emptyProjects');
+    empty.append(
+      studioSymbol('folder'),
+      node('b', '还没有项目'),
+      node('p', '导入照片后，可以从这里恢复选片进度。'),
+    );
+    list.append(empty);
+  }
   for (const p of projects) {
     const b = button('', () => openProject(p.id));
     b.append(
@@ -181,6 +243,7 @@ async function home() {
           (p.task || p.paused ? '继续检测 ' + p.done : p.applied ? '已挑图' : '待挑图'),
       ),
     );
+    b.title = p.title;
     list.append(b);
   }
   const last = storage('pixcull.studio.last');
@@ -188,7 +251,9 @@ async function home() {
     safe(() => openProject(projects.find((p) => p.id === last)?.id || projects[0].id));
 }
 $('back').onclick = () => safe(home);
+const cardCheck = createCardCheck();
 $('openFolder').onclick = () => {
+  cardCheck.reset();
   $('newProject').hidden = mode === 'audit';
   $('fresh').checked = false;
   text('folderTitle', mode === 'audit' ? '交付核对' : '从原目录打开');
@@ -201,8 +266,12 @@ $('openFolder').onclick = () => {
   $('folder').showModal();
   $('path').focus();
 };
+let browseSequence = 0;
 async function browse(path) {
+  const seq = ++browseSequence;
   const data = await send('/browse', JSON.stringify({ path }));
+  if (seq !== browseSequence || !$('folder').open) return;
+  cardCheck.reset();
   $('path').value = data.path;
   const list = $('paths');
   list.replaceChildren();
@@ -218,7 +287,12 @@ async function browse(path) {
   }
 }
 $('browse').onclick = () => safe(() => browse($('path').value));
-$('path').oninput = () => $('paths').replaceChildren();
+$('folder').addEventListener('close', () => ++browseSequence);
+$('path').oninput = () => {
+  ++browseSequence;
+  cardCheck.reset();
+  $('paths').replaceChildren();
+};
 $('local').onsubmit = (e) => {
   e.preventDefault();
   safe(async () => {
@@ -231,7 +305,17 @@ $('local').onsubmit = (e) => {
       showAudit(report);
       return;
     }
-    const result = await api('create', { mode, folder, fresh: $('fresh').checked });
+    if ($('local').querySelector('.primary').disabled) return;
+    const preflight = cardCheck.ticket();
+    const open = cardCheck.beginOpen();
+    let result;
+    try {
+      result = await api('create', { mode, folder, fresh: $('fresh').checked, preflight });
+    } catch (err) {
+      if (!open.release() || cardCheck.failed(preflight, err)) return;
+      throw err;
+    }
+    if (!open.release()) return;
     $('folder').close();
     await openProject(result.id, t);
   });
@@ -335,6 +419,7 @@ function remember() {
 }
 window.addEventListener('pagehide', remember);
 async function openProject(id, start = performance.now()) {
+  if (job?.id !== id) {stopVoice();resetStopExamples();}
   const next = await api('open', { id });
   if (next.missing?.length) {
     setMode(next.mode);
@@ -345,6 +430,11 @@ async function openProject(id, start = performance.now()) {
   }
   actionHistory = [];
   pendingView = null;
+  if (job?.id !== id) {
+    stopVoice();
+    clearProvider();
+    $('secret').value = '';
+  }
   job = next;
   storage('pixcull.studio.last', id);
   let state = {};
@@ -360,6 +450,8 @@ async function openProject(id, start = performance.now()) {
   $('views').hidden = $('work').hidden = false;
   text('project', (job.mode === 'commission' ? '委托 · ' : '') + job.title);
   $('work').classList.remove('show', 'solo');
+  if (job.statePending) saveFeedback('发现未提交的暂存文件 · 已载入上次保存的版本，请核对后继续', 'pending');
+  else saveFeedback('', '');
   update();
   viewport.scrollTop = state.top || 0;
   paint();
@@ -394,6 +486,7 @@ function match(r, k) {
       .map(decodeURIComponent)
       [op === 'or' ? 'some' : 'every']((key) => match(r, key));
   }
+  if (k.startsWith('clear:')) return r.checks?.[k.slice(6)] === 'clear';
   if (k.startsWith('group:')) return r.sets?.includes(+k.slice(6));
   if (k.startsWith('tag:')) return (r.label || '').split(' ').includes(k.slice(4));
   switch (k) {
@@ -439,8 +532,11 @@ function changeFilter(k) {
 for (const [k, label] of Object.entries(names)) $('filter').add(new Option(label, k));
 $('filter').onchange = (e) => changeFilter(e.target.value);
 $('clear').onclick = () => changeFilter('all');
-function update() {
+function update(manual = false) {
   if (!job) return;
+  fieldMonitor.reconcile();
+  const oldVisible = visible,
+    oldActive = active;
   mountSets();
   visible = [];
   const counts = {
@@ -466,6 +562,8 @@ function update() {
     for (const key of Object.keys(counts)) if (match(r, key)) counts[key]++;
     if (match(r, filter)) visible.push(i);
   });
+  const recordingAs = [...$('tasteRole').options].find((o) => o.value === job.taste?.role)?.text;
+  text('tasteHub', job.taste?.enabled ? '选片偏好 · ' + recordingAs + '记录中' : '选片偏好');
   if (filter.startsWith('group:')) visible = job.groups[+filter.slice(6)].indices.slice();
   if (!visible.includes(active)) {
     active = visible.find((i) => i >= active) ?? visible.at(-1) ?? 0;
@@ -475,7 +573,14 @@ function update() {
   if (!chosen.size && visible.length) chosen.add(active);
   $('filter').querySelector('[data-custom]')?.remove();
   if (![...$('filter').options].some((o) => o.value === filter)) {
-    const option = new Option(filter.startsWith('group:') ? '当前分组' : '组合筛选', filter);
+    const option = new Option(
+      filter.startsWith('clear:')
+        ? names[filter.slice(6)] + ' · 仅正常'
+        : filter.startsWith('group:')
+          ? '当前分组'
+          : '组合筛选',
+      filter,
+    );
     option.dataset.custom = '1';
     $('filter').add(option);
   }
@@ -497,24 +602,39 @@ function update() {
     ),
   })) {
     const b = button(label, () => changeFilter(k));
+    b.dataset.group = k;
     b.append(node('span', counts[k]));
     press(b, k === filter);
     list.append(b);
   }
   $('rescan').hidden = !job.directory;
   $('undo').disabled = !job.canUndo || !!job.task;
+  press($('mediaGuard'), !!job.mediaGuard);
+  text('mediaGuard', job.mediaGuard ? '关闭保护' : '开启保护');
+  text('mediaGuardNote', job.mediaGuard
+    ? '已开启 · 本项目仅允许媒体席交接。不会收回已有文件，也不限制其他项目或原盘访问。'
+    : '未开启 · 普通输出不受临时名册限制。开启后阻止常规输出、图层、商品、侧车、普通交接与快照迁移。');
   $('handoff').hidden = !job.output;
   text('location', job.output || '');
   $('download').disabled = !job.applied;
-  text('phase', job.task || job.draft ? '未完成' : job.applied ? '已完成' : '待处理');
-  text('mainPick', job.task || job.draft ? '继续检测' : job.applied ? '重新设置' : '开始挑图');
-  $('progress').hidden = !job.task;
+  text('phase', job.draft ? '已暂停' : job.task ? '未完成' : job.scoresOffline ? '原片离线 · 复核表暂停' : job.applied ? '已完成' : '待处理');
+  pickControls(job.task || job.draft ? 'resume' : 'idle');
+  showSourceCheck();
+  const pausedForResources = !!(job.draft && !job.task && job.pauseReason && job.pauseReason !== 'source');
+  $('pauseResources').hidden = !pausedForResources;
+  $('progress').hidden = !job.task && !job.draft;
   $('progress').max = job.total;
   $('progress').value = job.done;
   text(
     'status',
     job.task || job.draft
-      ? '测量进度 ' + job.done + ' / ' + job.total + '。可继续上次任务。'
+      ? '测量进度 ' + job.done + ' / ' + job.total + '。' +
+        (job.pauseReason === 'background' ? '转入后台后已自动暂停。点击「继续检测」恢复。'
+          : job.pauseReason === 'source' ? '原片读取中断，已保留检测设置和进度。'
+          : job.pauseReason === 'queue' ? '等待解码超时，已保留进度。稍后可继续检测。'
+          : pausedForResources ? (job.pauseReason === 'disk'
+          ? '上次因项目盘空间不足暂停。腾出空间后可继续。'
+          : '上次因系统负载或内存压力暂停。草稿已保留。') : '可继续上次任务。')
       : job.applied
         ? '已测 ' +
           job.done +
@@ -531,7 +651,17 @@ function update() {
           ? '先按 1 锁定必交照片，再设置精选上限。'
           : '仅在本机测量画面和人脸质量。',
   );
-  switchView(detail, false);
+  if (
+    manual &&
+    oldActive === active &&
+    oldVisible.length === visible.length &&
+    visible.every((i, n) => oldVisible[n] === i)
+  ) {
+    // Reuse decoded pixels and preserve zoom, edits and scroll during a verdict.
+    for (const card of space.children) refreshVerdict(card, job.rows[+card.dataset.index]);
+    inspect();
+    paint();
+  } else switchView(detail, false);
   remember();
 }
 let layoutWidth = 0;
@@ -545,6 +675,35 @@ function layout() {
   space.style.height = Math.ceil(visible.length / columns) * pitch + 'px';
   space.replaceChildren();
   paint();
+}
+function refreshVerdict(card, r) {
+  card.setAttribute(
+    'aria-label',
+    [
+      r.name,
+      r.manual ? verdict[r.manual] : r.selected ? '精选' : '',
+      r.label,
+      r.issues?.length ? '有风险' : '',
+    ]
+      .filter(Boolean)
+      .join('，'),
+  );
+  card.querySelector('.tag[data-status]')?.remove();
+  if (r.darkFrame) {
+    const badge = node('span', '暗场 · 不交付', 'tag');
+    badge.dataset.status = 'dark';
+    card.append(badge);
+  } else if (r.manual || r.selected) {
+    const t = node('span', r.manual ? verdict[r.manual] : '精选', 'tag');
+    t.dataset.status = r.manual || 'pick';
+    card.append(t);
+  }
+}
+let earlyJpeg = storage('pixcull.studio.earlyJpeg') === 'on';
+function toggleEarlyJpeg() {
+  earlyJpeg = !earlyJpeg;
+  storage('pixcull.studio.earlyJpeg', earlyJpeg ? 'on' : 'off');
+  saveFeedback(earlyJpeg ? '下次载入图库时优先预取大 JPEG 缩略图' : '已恢复默认加载顺序', 'ok');
 }
 function paint() {
   if (!job) return;
@@ -564,6 +723,18 @@ function paint() {
   );
   const old = new Map([...space.children].map((e) => [+e.dataset.index, e]));
   const frag = document.createDocumentFragment();
+  // Reorder only requests already needed for this paint. Keep DOM and keyboard order intact.
+  const ahead = new Map();
+  if (earlyJpeg && !old.size && end - first > 6) {
+    const top = visible
+      .slice(first + 1, Math.min(first + 12, end))
+      .filter((i) => job.rows[i].largeJpegBytes)
+      .sort((a, b) => job.rows[b].largeJpegBytes - job.rows[a].largeJpegBytes)[0];
+    if (top !== undefined) {
+      ahead.set(visible[first], img(visible[first]));
+      ahead.set(top, img(top));
+    }
+  }
   for (let j = first; j < end; j++) {
     const i = visible[j],
       r = job.rows[i];
@@ -573,7 +744,9 @@ function paint() {
       card.id = 'frame' + i;
       card.dataset.index = i;
       card.setAttribute('role', 'option');
-      card.setAttribute('aria-label', r.name);
+      card.setAttribute('aria-posinset', j + 1);
+      card.setAttribute('aria-setsize', visible.length);
+      card.title = r.name;
       card.style.cssText =
         'width:calc(' +
         100 / columns +
@@ -585,12 +758,12 @@ function paint() {
         ((j % columns) * 100) / columns +
         '%';
       card.append(
-        img(i),
-        node('small', String(i + 1).padStart(3, '0') + ' · ' + r.name),
+        ahead.get(i) || img(i),
+        node('span', String(i + 1).padStart(3, '0'), 'indexLabel'),
+        node('small', r.name),
         node('span', r.label || '', 'mark'),
       );
-      if (r.manual || r.selected)
-        card.append(node('span', r.manual ? '◆ ' + verdict[r.manual] : '精选', 'tag'));
+      refreshVerdict(card, r);
       if (r.issues?.length || r.metrics?.error)
         card.append(node('span', r.metrics?.error ? '不可读' : '! ' + r.issues.length, 'tag warn'));
       if (r.sets?.length) card.append(node('span', facets[r.memberships[0]], 'groupBadge'));
@@ -632,6 +805,17 @@ $('density').oninput = () => {
   reveal();
   remember();
 };
+function selectVisible() {
+  if (!visible.length) return;
+  chosen = new Set(visible);
+  anchor = active;
+  if (detail) {
+    for (const b of $('strip').children) b.classList.add('syncSelected');
+  }
+  paint();
+  saveFeedback('已选中当前范围 ' + chosen.size + ' 张', 'ok');
+}
+
 function select(i, e = {}) {
   const t = performance.now();
   if (e.shiftKey && visible.includes(anchor)) {
@@ -685,7 +869,7 @@ function info() {
   else $('exif').hidden = true;
 }
 $('metadata').onclick = info;
-function pair() {
+function pairSelection() {
   if (visible.length < 2) throw Error('至少需要两张可见照片');
   let indices = [...chosen];
   if (indices.length < 2) {
@@ -693,7 +877,11 @@ function pair() {
     indices = [active, visible[pos + 1] ?? visible[pos - 1]];
   }
   if (indices.length > 4) throw Error('请用 Shift 或 ⌘ 选择 2–4 张照片');
-  syncPair(indices);
+  if (indices.some((i) => !visible.includes(i))) throw Error('请选择可见的比片对象');
+  return indices;
+}
+function pair() {
+  syncPair(pairSelection());
 }
 $('pickPair').onclick = $('pair').onclick = () => safe(pair);
 function inspect() {
@@ -701,6 +889,7 @@ function inspect() {
   else if (!$('exif').hidden) safe(showInfo);
   const r = visible.length ? job.rows[active] : null;
   text('name', r?.name || '没有照片');
+  text('frameName', r?.name || '');
   text(
     'evidence',
     r?.metrics?.error ||
@@ -718,6 +907,8 @@ function inspect() {
             )
             .join('\n')),
   );
+  if (r?.metrics?.face_error && r.checks && [r.checks.eyes, r.checks.blur].includes('unknown'))
+    $('evidence').append(node('small', '人脸检测未完成。请手动复核闭眼和人脸清晰度。'));
   if (r?.checks) $('evidence').append(node('small', '曝光仅指预览图高光和暗部截断，请另查主体亮度。'));
   const levels = job.summary?.thresholds;
   $('evidence').title = levels
@@ -773,8 +964,8 @@ function inspect() {
         (person.laugh ? ' · 大笑' : '') +
         (person.frontal ? ' · 正脸' : '');
       press(b, r.subject === i);
-      b.onmouseenter = () => outline(person);
-      b.onmouseleave = () => $('boxes').replaceChildren();
+      b.onfocus = b.onmouseenter = () => outline(person);
+      b.onblur = b.onmouseleave = () => $('boxes').replaceChildren();
       faces.append(b);
     });
   }
@@ -805,6 +996,8 @@ function outline(p) {
 function drawDetail() {
   loadRecipe();
   const pos = visible.indexOf(active);
+  endPan();
+  previewAnimation?.cancel();
   $('stage').classList.remove('zoom');
   $('boxes').replaceChildren();
   $('strip').replaceChildren();
@@ -816,14 +1009,21 @@ function drawDetail() {
   const current = img(active, true);
   current.id = 'big';
   current.alt = job.rows[active].name;
-  current.onclick = () => zoom();
+  current.draggable = false;
+  current.onclick = (event) => {
+    if (!$('maskTool').value && !suppressTap) zoom(event);
+  };
   $('big').replaceWith(current);
   const width = Math.min(13, Math.max(3, Math.floor($('canvas').clientWidth / 80)));
   const first = Math.max(0, Math.min(pos - Math.floor(width / 2), visible.length - width));
   for (const i of visible.slice(first, first + width)) {
-    const b = button('', () => select(i));
+    const b = node('button');
+    b.type = 'button';
+    b.onclick = (event) => safe(() => select(i, event));
+    b.classList.toggle('syncSelected', chosen.has(i));
     b.append(img(i));
     b.title = job.rows[i].name;
+    b.setAttribute('aria-label', b.title);
     press(b, i === active);
     $('strip').append(b);
   }
@@ -845,11 +1045,98 @@ function switchView(value, save = true) {
   paint();
   if (save) remember();
 }
-function zoom() {
+const stage = $('stage');
+let previewAnimation,
+  panGesture,
+  suppressTap = false;
+function animateView(el, start) {
+  if (!el.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  return el.animate([start, { transform: 'none', opacity: 1 }], {
+    duration: 155,
+    easing: 'cubic-bezier(.2,0,0,1)',
+  });
+}
+// Preserve a point in image coordinates when the viewport or the scale changes.
+function reframe(change, pointer) {
+  const photo = $('big');
+  previewAnimation?.cancel();
+  if (!detail || !photo.naturalWidth) {
+    change();
+    return;
+  }
+  const from = photo.getBoundingClientRect(),
+    pane = stage.getBoundingClientRect();
+  if (!from.width || !from.height) {
+    change();
+    return;
+  }
+  const x = ((pointer?.clientX ?? pane.left + pane.width / 2) - from.left) / from.width;
+  const y = ((pointer?.clientY ?? pane.top + pane.height / 2) - from.top) / from.height;
+  change();
+  if (stage.classList.contains('zoom')) {
+    const resized = photo.getBoundingClientRect(),
+      next = stage.getBoundingClientRect();
+    stage.scrollLeft +=
+      resized.left + x * resized.width - (pointer?.clientX ?? next.left + next.width / 2);
+    stage.scrollTop +=
+      resized.top + y * resized.height - (pointer?.clientY ?? next.top + next.height / 2);
+  } else stage.scrollTo(0, 0);
+  const to = photo.getBoundingClientRect();
+  if (
+    !to.width ||
+    !to.height ||
+    (to.x === from.x && to.y === from.y && to.width === from.width && to.height === from.height)
+  )
+    return;
+  previewAnimation = animateView(photo, {
+    transform:
+      'translate(' +
+      (from.x - to.x) +
+      'px,' +
+      (from.y - to.y) +
+      'px) scale(' +
+      from.width / to.width +
+      ',' +
+      from.height / to.height +
+      ')',
+  });
+}
+function zoom(pointer) {
   if (!visible.length) return;
   if (!detail) switchView(true);
-  $('stage').classList.toggle('zoom');
+  $('boxes').replaceChildren();
+  reframe(() => stage.classList.toggle('zoom'), pointer);
 }
+stage.addEventListener('pointerdown', (e) => {
+  if (!e.isPrimary || e.button !== 0 || e.target !== $('big')) return;
+  suppressTap = false;
+  previewAnimation?.cancel();
+  if ($('maskTool').value || !stage.classList.contains('zoom')) return;
+  e.target.setPointerCapture(e.pointerId);
+  panGesture = {
+    id: e.pointerId,
+    x: e.clientX,
+    y: e.clientY,
+    left: stage.scrollLeft,
+    top: stage.scrollTop,
+  };
+});
+stage.addEventListener('pointermove', (e) => {
+  if (!panGesture || e.pointerId !== panGesture.id) return;
+  const dx = panGesture.x - e.clientX,
+    dy = panGesture.y - e.clientY;
+  if (!suppressTap && Math.hypot(dx, dy) < 4) return;
+  suppressTap = true;
+  stage.classList.add('panning');
+  stage.scrollTo(panGesture.left + dx, panGesture.top + dy);
+});
+function endPan(e) {
+  if (!panGesture || (e && e.pointerId !== panGesture.id)) return;
+  stage.classList.remove('panning');
+  panGesture = null;
+}
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
+  stage.addEventListener(type, endPan);
 $('gridView').onclick = () => {
   switchView(false);
   viewport.focus({ preventScroll: true });
@@ -857,53 +1144,150 @@ $('gridView').onclick = () => {
 $('detailView').onclick = () => switchView(true);
 $('focus').onclick = () => switchView(!detail);
 function togglePanel() {
-  $('work').classList.toggle(matchMedia('(max-width:960px)').matches ? 'show' : 'solo');
+  reframe(() => $('work').classList.toggle(matchMedia('(max-width:960px)').matches ? 'show' : 'solo'));
+  const panel = $('inspector');
+  if (panel.getClientRects().length) animateView(panel, { transform: 'translateX(10px)', opacity: 0.4 });
 }
 $('panelToggle').onclick = $('closePanel').onclick = $('info').onclick = togglePanel;
 let actionHistory = [];
+function viewSnapshot() {
+  return { active, anchor, filter, chosen: new Set(chosen), top: viewport.scrollTop, detail };
+}
+async function commitMutation(action, extra, snapshot) {
+  const currentId = job.id;
+  const result = await api(action, action === 'undo' ? {...extra, owner: stepOwner} : extra);
+  if (job?.id !== currentId) throw Error('项目已切换，请核对原项目');
+  if (action === 'manual' && result.decisions) {
+    if (result.id !== job.id || result.revision !== job.revision + 1)
+      throw Error('项目版本已更改，请重新打开');
+    for (const [i, value] of Object.entries(result.decisions)) {
+      job.rows[i].manual = value;
+      job.rows[i].selected = value === 'keep';
+    }
+    job.revision = result.revision;
+    job.canUndo = result.canUndo;
+    if (result.taste) job.taste = result.taste;
+  } else job = result;
+  if (action === 'syncApply') editDrafts.delete(draftKey(extra.anchor));
+  if (action === 'edit') for (const i of extra.indices) editDrafts.delete(draftKey(i));
+  const previous = action === 'undo' ? actionHistory.pop() : null;
+  if (previous) ({ active, anchor, filter, chosen, detail } = previous);
+  if (action === 'rescan') {
+    actionHistory = [];
+    if (job.prompt) {
+      text('batch', '有至少 150 张新照片，是否按上次规则挑图？');
+      $('ask').showModal();
+    }
+  } else if (!['undo', 'setTaste', 'forgetTaste', 'tasteChange', 'mediaGuard'].includes(action)) {
+    actionHistory.push(snapshot);
+    if (actionHistory.length > 32) actionHistory.shift();
+  }
+  update(action === 'manual');
+  if (!previous && !detail) {
+    reveal();
+    paint();
+  }
+  if (previous) {
+    viewport.scrollTop = previous.top;
+    paint();
+  }
+  if (action === 'rescan') showError('目录已核对 · 共 ' + job.total + ' 张');
+}
 async function mutate(action, extra = {}) {
   if (saving || running || job.task) throw Error('请先完成当前操作');
   saving = true;
   try {
-    const snapshot = {
-      active,
-      anchor,
-      filter,
-      chosen: new Set(chosen),
-      top: viewport.scrollTop,
-      detail,
-    };
-    job = await api(action, extra);
-    const previous = action === 'undo' ? actionHistory.pop() : null;
-    if (previous) ({ active, anchor, filter, chosen, detail } = previous);
-    if (action === 'rescan') {
-      actionHistory = [];
-      if (job.prompt) {
-        text('batch', '有至少 150 张新照片，是否按上次规则挑图？');
-        $('ask').showModal();
-      }
-    } else if (action !== 'undo') actionHistory.push(snapshot);
-    update();
-    if (!previous && !detail) {
-      reveal();
-      paint();
-    }
-    if (previous) {
-      viewport.scrollTop = previous.top;
-      paint();
-    }
-    if (action === 'rescan') showError('目录已核对 · 共 ' + job.total + ' 张');
+    await commitMutation(action, extra, viewSnapshot());
   } finally {
     saving = false;
   }
 }
+// Keep navigation immediate. Freeze the target on keydown, but read the latest
+// committed revision only when its turn to write arrives.
+const decisions = [];
+let feedbackTimer;
+function saveFeedback(message, state, problem = null) {
+  clearTimeout(feedbackTimer);
+  $('saveIssue').hidden = !problem;
+  if (problem) {
+    text('saveIssueSource', problem.source);
+    text('saveIssueCount', problem.labels.length + ' 项未确认 · 不会自动重试');
+    $('saveIssueList').replaceChildren(...problem.labels.map(label => node('li', label)));
+  } else if ($('saveIssueList').childElementCount) {
+    text('saveIssueSource', '');
+    text('saveIssueCount', '');
+    $('saveIssueList').replaceChildren();
+  }
+  const el = $('saveFeedback');
+  el.dataset.state = state;
+  el.textContent = message;
+  el.title = message;
+  if (state === 'ok') feedbackTimer = setTimeout(() => saveFeedback('', ''), 1800);
+}
+$('saveIssue').onclick = () => {
+  clearTimeout(noticeTimer);
+  $('notice').hidden = true;
+  $('saveIssueDialog').showModal();
+};
+function guardExit(event) {
+  event.preventDefault();
+  event.returnValue = true;
+}
+async function drainDecisions() {
+  saving = true;
+  $('work').setAttribute('aria-busy', 'true');
+  window.addEventListener('beforeunload', guardExit);
+  try {
+    while (decisions.length) {
+      const { id, action, extra, view, label } = decisions[0];
+      if (job?.id !== id) throw Error('项目已切换，请核对原项目');
+      await commitMutation(action, extra, view);
+      decisions.shift();
+      if (decisions.length) saveFeedback('正在保存 · ' + decisions.length, 'pending');
+      else saveFeedback(label + ' · 已保存', 'ok');
+    }
+  } catch (err) {
+    const message = decisions.length + ' 项未确认 · ' + decisions[0].label;
+    if (err.code === 'analysis_source') {
+      saveFeedback(decisions.length + ' 项未确认 · ' + err.message, 'error', {
+        source: Number.isInteger(err.index) && job.rows[err.index]
+          ? '第 ' + (err.index + 1) + ' 张 · ' + job.rows[err.index].name : err.message,
+        labels: decisions.map(d => d.label),
+      });
+      throw Error('未保存本次判片。' + err.message);
+    }
+    saveFeedback(message, 'error');
+    throw Error(message + '。请核对后重试。' + err.message);
+  } finally {
+    decisions.length = 0;
+    saving = false;
+    $('work').removeAttribute('aria-busy');
+    window.removeEventListener('beforeunload', guardExit);
+  }
+}
+function enqueueDecision(action, extra, label) {
+  if (running || job.task || (saving && !decisions.length)) return showError('请先完成当前操作');
+  decisions.push({ id: job.id, action, extra, label, view: viewSnapshot() });
+  saveFeedback('正在保存 · ' + decisions.length, 'pending');
+  if (decisions.length === 1) return safe(drainDecisions);
+}
 function decide(value) {
   if (!chosen.size) return;
-  return safe(() => mutate('manual', { indices: [...chosen], value }));
+  const indices = [...chosen];
+  const scope = indices.length === 1 ? '第 ' + (indices[0] + 1) + ' 张' : indices.length + ' 张';
+  return enqueueDecision(
+    'manual',
+    { indices, value, incremental: true, origin: 'human', shown: visibleRecommendations(indices) },
+    scope + ' · ' + (verdict[value] || '取消标记'),
+  );
+}
+function undoDecision() {
+  if (decisions.length) return enqueueDecision('undo', {}, '撤销');
+  if (job.canUndo) return safe(() => mutate('undo'));
 }
 all('[data-v]').forEach((b) => (b.onclick = () => decide(b.dataset.v)));
 $('unlock').onclick = () => decide(null);
-$('undo').onclick = () => safe(() => mutate('undo'));
+$('undo').onclick = undoDecision;
 $('rescan').onclick = () => safe(() => mutate('rescan'));
 $('download').onclick = () => download(job, 'pixcull-studio');
 for (const [k, label] of Object.entries(scenes)) $('scene').add(new Option(label, k));
@@ -991,6 +1375,10 @@ function fill(cfg) {
   describe();
 }
 function settings() {
+  if (!$('sourceCheck').hidden && $('sourceCheck').dataset.state === 'checking') {
+    text('sourceFeedback', '仍在核对原片，完成后可继续检测。');
+    return;
+  }
   if (job.task) {
     safe(run);
     return;
@@ -1043,51 +1431,233 @@ async function launch(proposal) {
   }
   await run();
 }
+const resourceReason = { load: '系统繁忙', memory: '内存紧张', quiet: '低占用' };
+let endRest;
+function restBetweenBatches(ms) {
+  return new Promise((resolve) => {
+    const timer = setTimeout(finish, ms);
+    function finish() {
+      clearTimeout(timer);
+      endRest = null;
+      resolve();
+    }
+    endRest = finish;
+  });
+}
+let sourceAttempt = null;
+function showSourceCheck() {
+  const panel = $('sourceCheck');
+  panel.hidden = !job?.draft || !!job.task || job.pauseReason !== 'source';
+  const previous = sourceAttempt;
+  if (panel.hidden || previous?.id !== job.id || previous?.revision !== job.revision) {
+    previous?.controller.abort();
+    sourceAttempt = null;
+  } else if (previous) return;
+  if (panel.hidden) {
+    panel.removeAttribute('data-state');
+    panel.removeAttribute('aria-busy');
+    text('sourceFeedback', '');
+    text('sourceName', '');
+    return;
+  }
+  panel.dataset.state = 'paused';
+  panel.removeAttribute('aria-busy');
+  text('sourceTitle', '第 ' + (job.pauseIndex + 1) + ' 张 · 待核对');
+  text('sourceName', job.rows[job.pauseIndex]?.name || '');
+  text('sourceFeedback', '接回原盘并恢复原目录。核对只检查这张照片，不会启动检测。');
+  $('retrySource').disabled = false;
+  text('retrySource', '重新核对原片');
+}
+$('retrySource').onclick = async () => {
+  if (running || saving || !job?.draft || job.pauseReason !== 'source' || $('retrySource').disabled) return;
+  const panel = $('sourceCheck');
+  const attempt = sourceAttempt = { id: job.id, revision: job.revision, controller: new AbortController() };
+  const current = () => sourceAttempt === attempt && !panel.hidden &&
+    job?.id === attempt.id && job.revision === attempt.revision;
+  $('retrySource').disabled = true;
+  panel.dataset.state = 'checking';
+  panel.setAttribute('aria-busy', 'true');
+  text('sourceTitle', '正在核对第 ' + (job.pauseIndex + 1) + ' 张');
+  text('sourceFeedback', '检查目录和文件信息，不会改动原片。');
+  const timer = setTimeout(() => attempt.controller.abort(), 8000);
+  try {
+    const check = await api('analysisCheck', {}, attempt.controller.signal);
+    if (!current()) return;
+    if (check.index !== job.pauseIndex) throw Error('项目已变更，请重新打开。');
+    panel.dataset.state = check.available ? 'ready' : 'unavailable';
+    text('sourceTitle', check.available ? '原片信息已核对' : '原片离线或信息已变');
+    text('sourceFeedback', check.available
+      ? '点击「继续检测」确认设置。应用前会再次核对原片。'
+      : '请检查连接和原目录。如果照片已被替换，请另建项目，保留这次判片。');
+    if (check.available && (document.activeElement === document.body ||
+        document.activeElement === $('retrySource'))) $('mainPick').focus({ preventScroll: true });
+  } catch (err) {
+    if (!current()) return;
+    panel.dataset.state = 'unavailable';
+    text('sourceTitle', '核对未完成');
+    text('sourceFeedback', attempt.controller.signal.aborted
+      ? '等待原片超时，进度已保留。请检查连接后重试。' : err.message);
+  } finally {
+    clearTimeout(timer);
+    if (current()) {
+      panel.removeAttribute('aria-busy');
+      $('retrySource').disabled = false;
+      if (document.activeElement === document.body && panel.dataset.state !== 'ready')
+        $('retrySource').focus({ preventScroll: true });
+    }
+  }
+};
+function pickControls(mode) {
+  const paused = mode === 'stopping', busy = mode === 'running' || paused;
+  const resume = mode === 'resume';
+  const verb = paused ? '正在暂停…' : busy ? '暂停检测' : resume ? '继续检测' : '挑图设置';
+  text('mainPick', mode === 'idle' ? (job.applied ? '重新设置' : '开始挑图') : verb);
+  for (const id of ['configure', 'pickRail']) {
+    const icon = studioSymbol(busy ? 'pause' : resume ? 'play' : 'sliders');
+    icon.classList.add('studioIcon');
+    const short = paused ? '稍候' : busy ? '暂停' : resume ? '继续' : '挑图';
+    $(id).replaceChildren(icon, id === 'pickRail' ? short : verb);
+    $(id).setAttribute('aria-label', verb);
+  }
+  for (const control of all('.pick')) control.setAttribute('aria-disabled', String(paused));
+}
 let stopRequested = false,
+  preparingAnalysis = false,
+  backgroundPause = false,
+  stepPending = false,
   pendingView;
+function pauseAnalysis(background = false) {
+  if (!running || !job?.task || stopRequested) return;
+  stopRequested = true;
+  backgroundPause = background;
+  endRest?.();
+  const task = job.task;
+  if (stepPending) {
+    // Best effort. If the signal is lost, the regular pause below still
+    // saves a draft at the next boundary without launching another step.
+    api('pauseRequest', { task, background }).catch(() => {
+      if (running && job?.task === task && stopRequested)
+        text('status', '暂停请求未送达，将在本批结束后重试。');
+    });
+  }
+  text('status', stepPending ? '正在暂停，已开始的照片会先测完。' : '正在保存进度…');
+  text('phase', '正在暂停');
+  pickControls('stopping');
+  refreshAssistantProgress();
+}
+$('pauseFromAssistant').onclick = () => pauseAnalysis();
+function checkQuietBackground() {
+  if (document.hidden && job?.resourceMode === 'quiet') pauseAnalysis(true);
+}
+document.addEventListener('visibilitychange', checkQuietBackground);
 async function run() {
   if (running) return;
-  running = true;
   stopRequested = false;
-  text('mainPick', '暂停检测');
+  backgroundPause = false;
+  running = true;
+  preparingAnalysis = false;
+  let analysisEnded = '检测已结束';
+  refreshAssistantProgress();
+  text('phase', '检测中');
+  pickControls('running');
+  showSourceCheck();
+  $('pauseResources').hidden = true;
   $('progress').hidden = false;
+  text('status', job.done ? '正在继续检测 · 已测 ' + job.done + ' / ' + job.total + ' 张'
+    : '正在准备本机检测 · 共 ' + job.total + ' 张');
   const start = performance.now();
   try {
     while (job.task) {
-      const res = await api(stopRequested ? 'pause' : 'step', { task: job.task });
+      checkQuietBackground();
+      stepPending = !stopRequested;
+      const waitHint = stepPending ? setTimeout(() => {
+        if (!stopRequested && !document.hidden)
+          text('status', '已测 ' + (job.done || 0) + ' / ' + job.total +
+            ' 张。正在等待本机处理，可随时请求暂停。');
+      }, 2400) : null;
+      let res;
+      try {
+        res = await api(stopRequested ? 'pause' : 'step', {
+          task: job.task, adaptive: true, prepare: true, background: backgroundPause,
+        });
+      } finally {
+        clearTimeout(waitHint);
+        stepPending = false;
+      }
       if (res.rows) {
+        if (res.draft) analysisEnded = '检测已暂停';
         if (!res.draft && pendingView) actionHistory.push(pendingView);
         pendingView = null;
         job = res;
         update();
+        if (res.pauseReason === 'background') {
+          analysisEnded = '页面转入后台，低占用模式已暂停检测';
+        } else if (res.pauseReason === 'source') {
+          analysisEnded = '原片读取中断，请在图库核对原片';
+        } else if (res.pauseReason === 'queue') {
+          analysisEnded = '等待解码超时，检测已暂停';
+        } else if (res.pauseReason === 'disk') {
+          analysisEnded = '项目盘可用空间不足 512 MiB，检测已暂停。腾出空间后可继续。';
+          text('status', '已测 ' + res.done + ' / ' + res.total + ' 张。' + analysisEnded);
+        } else if (res.pauseReason === 'pressure') {
+          analysisEnded = '系统负载持续过高或内存紧张，已保留进度。负载恢复后可继续检测。';
+          text('status', '已测 ' + res.done + ' / ' + res.total + ' 张。' + analysisEnded);
+        }
         break;
       }
       job.done = res.done;
+      preparingAnalysis = res.preparing === true;
+      job.resourceMode = res.reason === 'quiet' ? 'quiet' : 'auto';
+      checkQuietBackground();
+      refreshAssistantProgress();
       $('progress').value = res.done;
-      text('status', '已测 ' + res.done + ' / ' + job.total + ' 张');
+      if (!stopRequested) {
+        const mode = resourceReason[res.reason];
+        text('phase', res.preparing ? '准备中' : '检测中');
+        text('status', res.preparing
+          ? '正在加载本机检测组件，首次启动可能较慢。可暂停并保留设置。'
+          : '已测 ' + res.done + ' / ' + job.total + ' 张' + (mode ? ' · ' + mode + '，间歇检测' : ''));
+        if (res.restMs) await restBetweenBatches(res.restMs);
+      }
     }
     perf('analysis', start);
   } catch (err) {
+    analysisEnded='检测中断';
     pendingView = null;
     job = await api('open');
     update();
     throw err;
   } finally {
     running = false;
+    preparingAnalysis = false;
+    stepPending = false;
+    refreshAssistantProgress(analysisEnded);
   }
 }
 all('.pick').forEach(
   (b) =>
     (b.onclick = () => {
-      if (running) {
-        stopRequested = true;
-        text('status', '完成当前小批后暂停…');
-        return;
-      }
+      if (running) return pauseAnalysis();
       if (!job?.task) settings();
       else safe(run);
     }),
 );
+// Touch activation and WebKit clicks do not always focus the opener.
+for (const [sheet, opener] of Object.entries({
+  sceneSheet: 'sceneOpen',
+  journeyDesk: 'journeyOpen',
+  nightSheet: 'nightOpen',
+  peopleSheet: 'peopleOpen',
+  briefSheet: 'openBrief',
+  fieldSheet: 'fieldOpen',
+  exchangeSheet: 'exchangeOpen',
+})) {
+  $(sheet).addEventListener('close', () => {
+    const target = $(opener);
+    if (!dialog() && target.getClientRects().length && !target.closest('[inert]'))
+      target.focus({ preventScroll: true });
+  });
+}
 for (const b of all('[data-close]')) b.onclick = () => b.closest('dialog').close();
 function theme() {
   const v = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
@@ -1095,15 +1665,159 @@ function theme() {
   storage('pixcull_theme', v);
 }
 $('theme').onclick = theme;
+let thumbSession = 0;
+$('pauseResources').onclick = () => openThumbDesk(true);
+function openThumbDesk(fromPause = false) {
+  const desk = $('thumbDesk'), id = job.id, session = ++thumbSession;
+  const live = () => desk.open && session === thumbSession && job?.id === id;
+  const controls = all('#thumbDesk button:not([data-close]), #thumbDesk select');
+  const toggle = (busy) => controls.forEach((el) => { el.disabled = busy; });
+  async function updateThumb(action, hint = '') {
+    if (!live()) return;
+    if (action === 'thumbClear' && !confirm('清空本项目的缩略图和大图预览缓存？原片与未应用的调整会保留。')) return;
+    if (action !== 'thumbStatus') thumbnailStops.set(id, Symbol());
+    toggle(true);
+    text('thumbResult', '正在读取本机用量…');
+    try {
+      const state = await api(action, {
+        id,
+        checkPause: true,
+        confirm: action === 'thumbClear',
+        mib: Number($('thumbLimit').value),
+        parallel: Number($('thumbParallel').value),
+        mode: $('resourceMode').value,
+        order: $('thumbOrder').value,
+      });
+      if (!live()) return;
+      const policy = state.resources;
+      job.resourceMode = policy.mode;
+      checkQuietBackground();
+      const advice = $('resourceAdvice');
+      advice.hidden = !state.analysisPause && !job.pauseReason;
+      advice.textContent = state.analysisPause === 'disk'
+        ? '项目盘可用空间低于 512 MiB。请先腾出空间，再刷新用量。'
+        : state.analysisPause === 'pressure'
+          ? '当前仍有资源压力，检测会在读取下一张前暂停。低占用模式也保留这项保护。'
+          : job.pauseReason === 'background' ? '进度已保存。返回图库后点击「继续检测」，或切换为自动模式以允许后台检测。'
+          : job.pauseReason === 'queue' ? '上次等待解码超时。请等其他预览或输出结束，再返回图库继续检测。'
+          : job.pauseReason ? '当前未触发暂停条件。关闭后可继续上次检测，启动时会再次核对。' : '';
+      if (state.parallel === 1) constrainedGallery.add(id);
+      else constrainedGallery.delete(id);
+      const lanes = Math.min(policy.limit, state.parallel);
+      text('resourceLive', (resourceReason[policy.reason] || '自动') +
+        ' · 预览读取最多 ' + lanes + ' 路 · 每批 ' + policy.batch + ' 张');
+      const usage = (n, b) => n + ' 张 · ' + b.toLocaleString('zh-CN') + ' 字节';
+      text('thumbUsage', usage(state.count, state.bytes) + ' · ' +
+        (state.mib ? '上限 ' + state.mib + ' MiB' : '已关闭缓存'));
+      text('cachedTiles', usage(state.count - state.largeCount, state.bytes - state.largeBytes));
+      text('cachedViews', usage(state.largeCount, state.largeBytes));
+      const missing = failedPreviews(id).length;
+      $('thumbRetry').hidden = !missing;
+      text('thumbRetry', '重试未加载的预览 · ' + missing + ' 张');
+      $('thumbGauge').max = Math.max(1, state.mib * 1024 * 1024);
+      $('thumbGauge').value = state.bytes;
+      if (action === 'thumbPolicy' || !desk.dataset.loaded) {
+        $('resourceMode').value = policy.mode;
+        $('thumbLimit').value = String(state.mib);
+        $('thumbOrder').value = state.order;
+        $('thumbParallel').value = String(state.parallel);
+        desk.dataset.loaded = '1';
+      }
+      text('thumbResult', hint + '处理中 ' + state.active + ' 项 · 排队 ' + state.waiting + ' 项' +
+        (state.parallel === 1 ? ' · 低带宽模式下，连接恢复后请手动重试。' : ''));
+    } catch {
+      if (live()) text('thumbResult', '未能确认缓存状态，请刷新用量。');
+    } finally {
+      if (live()) {
+        toggle(false);
+        if (!desk.dataset.loaded) {
+          toggle(true);
+          $('thumbRefresh').disabled = false;
+        }
+      }
+    }
+  }
+  delete desk.dataset.loaded;
+  $('resourceAdvice').hidden = true;
+  text('resourceAdvice', '');
+  text('resourceLive', '');
+  text('thumbUsage', '');
+  text('cachedTiles', '—');
+  text('cachedViews', '—');
+  $('thumbRetry').hidden = true;
+  $('thumbRetry').onclick = () => {
+    if (!live()) return;
+    for (const task of failedPreviews(id)) task.run();
+    $('thumbRetry').hidden = true;
+    $('thumbRefresh').focus();
+    text('thumbResult', '已重新请求当前页面中未加载的预览，稍后可刷新用量。');
+  };
+  $('thumbGauge').value = 0;
+  $('thumbApply').onclick = () => updateThumb('thumbPolicy', '已应用 · ');
+  $('thumbCancel').onclick = () => updateThumb('thumbCancel', '已停止排队 · ');
+  $('thumbClear').onclick = () => updateThumb('thumbClear', '已清空 · ');
+  $('thumbRefresh').onclick = () => updateThumb('thumbStatus');
+  desk.onclose = () => {
+    if (session === thumbSession && !desk.open && !dialog()) {
+      if (fromPause === true && $('pauseResources').getClientRects().length) return $('pauseResources').focus();
+      const trigger = $('cmd').getClientRects().length ? $('cmd') : $('compactCommands');
+      trigger.focus();
+    }
+  };
+  desk.showModal();
+  return updateThumb('thumbStatus');
+}
+
 function commands() {
   $('command').value = '';
   const items = [
+    ['选片助手', '', assistant],
+    ['个人模型', '', () => $('modelHub').click()],
+    ['独立成品核对', '', () => $('verifyDelivery').click()],
     ['切换明暗主题', '', theme],
     ['返回主页', '', home],
   ];
   if (job)
     items.push(
-      ['挑图设置', '', settings],
+      ['全选当前筛选范围', '⌘ / Ctrl A', selectVisible],
+      [earlyJpeg ? '关闭大 JPEG 优先预取' : '开启大 JPEG 优先预取', '试验', toggleEarlyJpeg],
+      ['拍摄清单与客户改选', '', () => $('openBrief').click()],
+      ['题材检查与焦点序列', '', () => $('sceneOpen').click()],
+      ['旅行合集 · 地点、时区与曝光组封面', '', () => $('journeyOpen').click()],
+      ['色彩校样 · ICC、灰卡与肤色、软打样', '', () => openColorDesk()],
+      ['摄影任务盲测 · 时间、漏交和疲劳', '', () => openPairedTrial()],
+      ['渠道交付 · 合同授权、遮挡、签收和撤单', '', () => openDispatch()],
+      ['归档与还原 · 抽检和介质迁移', '', () => openArchiveDesk(true)],
+      ['相册跨页 · 装订、出血与安全边距', '', () => openAlbumDesk()],
+      ['星野序列与暗场校准', '', () => $('nightOpen').click()],
+      ['合影逐人核查', '', () => $('peopleOpen').click()],
+      ['离线交接与客户反馈', '', () => $('exchangeOpen').click()],
+      ['修图师快修分包 · 继续本机计划', '', () => {
+        $('exchangeOpen').click();
+        if (!$('exchangeSheet').open) return;
+        $('exchangeRole').value = 'editor';
+        $('exchangeRole').onchange();
+        if ($('deviceMode').checked) {
+          text('deviceHint','仅配对模式保持开启。普通快修分包不可用。');
+          $('deviceMode').focus();
+          return;
+        }
+        $('rushDesk').open = true;
+        $('rushDesk').querySelector('summary').focus();
+      }],
+      ['现场核查 · 婚礼与赛事候选、机位对照', '', () => {
+        $('fieldOpen').click();
+        if (!$('fieldSheet').open) return;
+        $('eventDesk').open = true;
+        $('eventDesk').querySelector('summary').focus();
+      }],
+      ['性能与低占用 · 项目缩略图缓存与低带宽模式', '', openThumbDesk],
+      ['项目快照与迁移核对', '', openCatalogDesk],
+      ['选片偏好与试选', '', () => $('tasteHub').click()],
+      [$('configure').textContent.trim(), '', () => $('configure').click()],
+      ['组合筛选', '', () => $('multi').click()],
+      ['项目标记', '', () => $('applyTag').click()],
+      ['相似分组', '', () => $('sets').click()],
       ['图库 / 精修预览', 'Enter', () => switchView(!detail)],
       ['放大预览', 'Z', zoom],
       ['照片信息', 'H', info],
@@ -1111,10 +1825,23 @@ function commands() {
       ['保留', '1', () => decide('keep')],
       ['待定', '2', () => decide('maybe')],
       ['淘汰', '3', () => decide('cull')],
-      ['撤销', '⌘ Z', () => mutate('undo')],
+      ['撤销', '⌘ Z', undoDecision],
       ['上一张', 'K', () => move(-1)],
       ['下一张', 'J', () => move(1)],
     );
+  let cursor = 0;
+  function highlight(target) {
+    const list = all('#cmdList button');
+    $('cmdEmpty').hidden = !!list.length;
+    if (!list.length) {
+      $('command').removeAttribute('aria-activedescendant');
+      return;
+    }
+    cursor = (target + list.length) % list.length;
+    list.forEach((b, i) => b.setAttribute('aria-selected', String(i === cursor)));
+    $('command').setAttribute('aria-activedescendant', list[cursor].id);
+    list[cursor].scrollIntoView({ block: 'nearest' });
+  }
   function refresh() {
     const list = $('cmdList');
     list.replaceChildren();
@@ -1124,37 +1851,55 @@ function commands() {
         $('commands').close();
         return fn();
       });
-      b.append(node('kbd', key));
+      if (key) b.append(node('kbd', key));
+      b.id = 'commandOption' + list.childElementCount;
+      b.setAttribute('role', 'option');
+      b.tabIndex = -1;
       list.append(b);
     }
+    highlight(0);
   }
   $('command').oninput = refresh;
   $('command').onkeydown = (e) => {
-    if (e.key === 'Enter') $('cmdList').querySelector('button')?.click();
+    if (e.isComposing) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      highlight(cursor + (e.key === 'ArrowDown' ? 1 : -1));
+    }
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      $('cmdList').children[cursor]?.click();
+    }
   };
   refresh();
   $('commands').showModal();
   $('command').focus();
 }
-$('cmd').onclick = $('actions').onclick = commands;
+$('cmd').onclick = $('actions').onclick = $('compactCommands').onclick = commands;
 function move(offset, e = {}) {
   const i = visible[Math.max(0, Math.min(visible.length - 1, visible.indexOf(active) + offset))];
   if (i != null) select(i, e);
 }
 document.addEventListener('keydown', (e) => {
-  if (dialog() || e.isComposing || e.target.closest('input,textarea,select,[contenteditable=true]'))
-    return;
+  if (dialog() || e.isComposing) return;
   const k = e.key.toLowerCase(),
     cmd = e.metaKey || e.ctrlKey;
+  if (e.target.closest('input,textarea,select,[contenteditable=true]') &&
+      !(cmd && k === 'k' && e.target.matches('input[type=range]'))) return;
   if (cmd && k === 'k') {
     e.preventDefault();
     commands();
     return;
   }
   if (!job || e.altKey) return;
+  if (cmd && !e.shiftKey && k === 'a') {
+    e.preventDefault();
+    selectVisible();
+    return;
+  }
   if (cmd && k === 'z') {
     e.preventDefault();
-    if (job.canUndo) safe(() => mutate('undo'));
+    undoDecision();
     return;
   }
   if (cmd) return;
@@ -1175,7 +1920,8 @@ document.addEventListener('keydown', (e) => {
   else if (k === '\\') safe(pair);
   else if (k === 'enter' && !e.target.closest('button,a')) switchView(!detail);
   else if (k === 'escape') {
-    if (!$('exif').hidden) $('exif').hidden = true;
+    if (panelOverlay) $('closePanel').click();
+    else if (!$('exif').hidden) $('exif').hidden = true;
     else if ($('stage').classList.contains('zoom')) zoom();
     else if (detail) switchView(false);
     else if (filter !== 'all') changeFilter('all');
@@ -1183,3 +1929,334 @@ document.addEventListener('keydown', (e) => {
   } else return;
   e.preventDefault();
 });
+
+function wireCatalogComparison(id, revision, live) {
+  const section = $('catalogCompare'), prior = $('catalogPrior'), rows = $('catalogRows');
+  const tell = (message) => text('catalogCompareStatus', message);
+  let count = 0;
+  function clear() {
+    ++count;
+    rows.replaceChildren();
+    $('catalogDiff').hidden = true;
+    $('catalogPrevious').onclick = $('catalogNext').onclick = null;
+    tell('');
+  }
+  section.open = false;
+  prior.replaceChildren();
+  clear();
+  section.ontoggle = async () => {
+    if (!live()) return;
+    clear();
+    prior.replaceChildren();
+    if (!section.open) return;
+    const token = count;
+    prior.disabled = true;
+    tell('正在读取最近项目…');
+    try {
+      const list = await api('recent');
+      if (!live() || token !== count) return;
+      prior.add(new Option('请选择要对照的项目', ''));
+      for (const item of list) {
+        if (item.id === id || item.task) continue;
+        const option = new Option(
+          prior.length + ' · ' + item.title + ' · ' + item.total + ' 张 · 修订 ' + item.revision,
+          item.id,
+        );
+        option.dataset.revision = item.revision;
+        prior.add(option);
+      }
+      prior.disabled = prior.length === 1;
+      tell(prior.disabled ? '最近项目中暂无其他已停止检测的记录。' : '选择后只读对照，无需连接原盘。');
+    } catch (error) {
+      if (live() && token === count) tell(error.message);
+    }
+  };
+  prior.onchange = async () => {
+    clear();
+    if (!prior.value) return;
+    const token = count;
+    tell('正在逐项比较…');
+    try {
+      const data = await api('catalogCompare', {
+        id, revision, prior: prior.value, priorRevision: Number(prior.selectedOptions[0].dataset.revision),
+      });
+      if (!live() || token !== count || !section.open) return;
+      if (job.revision !== revision) return tell('项目已变化，请重新打开。');
+      tell('旧项目 ' + data.priorFiles + ' 张 → 当前 ' + data.currentFiles +
+        ' 张 · ' + data.differences.length + ' 张有差异 · ' + data.issues.length + ' 处记录异常');
+      const total = data.issues.length + data.differences.length;
+      if (!total) return;
+      const size = 16;
+      function render(start) {
+        rows.replaceChildren();
+        for (let i = start; i < Math.min(total, start + size); ++i) {
+          const row = node('div');
+          row.setAttribute('role', 'listitem');
+          if (i < data.issues.length) {
+            row.className = 'invalid';
+            row.append(node('b', data.issues[i]));
+          } else {
+            const d = data.differences[i - data.issues.length];
+            row.append(node('b', '旧 ' + (d.old || '—') + ' → 当前 ' + (d.current || '—')));
+            for (const change of d.changes) row.append(node('span', change));
+          }
+          rows.append(row);
+        }
+        rows.scrollTop = 0;
+        text('catalogPage', start / size + 1 + ' / ' + Math.ceil(total / size));
+        $('catalogPages').hidden = total <= size;
+        for (const [key, offset] of [['catalogPrevious', -size], ['catalogNext', size]]) {
+          $(key).disabled = start + offset < 0 || start + offset >= total;
+          $(key).onclick = () => { render(start + offset); rows.focus(); };
+        }
+      }
+      $('catalogDiff').hidden = false;
+      render(0);
+    } catch (error) {
+      if (live() && token === count) tell(error.message);
+    }
+  };
+  return () => {
+    clear();
+    section.ontoggle = prior.onchange = null;
+    prior.replaceChildren();
+    section.open = false;
+  };
+}
+let catalogSession = 0;
+function openCatalogDesk() {
+  const desk = $('catalogDesk'), file = $('catalogFile'), apply = $('catalogApply'),
+    problems = $('catalogProblems'), save = $('catalogExport'), id = job.id, revision = job.revision;
+  const session = ++catalogSession;
+  const live = () => desk.open && session === catalogSession && job?.id === id;
+  const clearComparison = wireCatalogComparison(id, revision, live);
+  const tell = (message) => text('catalogStatus', message);
+  const lock = (busy) => { file.disabled = save.disabled = busy; };
+  const summary = (data) => data.files + ' 张 · 判片 ' + data.decisions + ' · 标记 ' + data.marks + ' · 配方 ' + data.edits;
+  function reset() {
+    apply.disabled = true;
+    apply.onclick = null;
+    problems.replaceChildren();
+    problems.hidden = true;
+    tell('');
+  }
+  file.value = '';
+  reset();
+  lock(false);
+  save.onclick = async () => {
+    reset();
+    lock(true);
+    tell('正在逐张计算原片摘要…');
+    try {
+      const data = await api('catalogExport', { id, revision });
+      if (!live() || job.revision !== revision) return;
+      const a = node('a');
+      a.download = 'PixCull-Catalog-v1.json';
+      a.href = URL.createObjectURL(new Blob([data.snapshot], { type: 'application/json' }));
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2500);
+      tell('已生成快照 · ' + summary(data));
+    } catch (err) {
+      if (live()) tell(err.message);
+    } finally {
+      if (live()) lock(false);
+    }
+  };
+  file.onchange = async () => {
+    reset();
+    const selected = file.files[0];
+    file.value = '';
+    if (!selected || !selected.size || selected.size > 6 * 1024 ** 2)
+      return tell('请选择非空且不超过 6 MiB 的快照。');
+    lock(true);
+    tell('正在核对照片和配方，尚未写入…');
+    try {
+      const snapshot = await selected.text();
+      if (!live()) return;
+      const data = await api('catalogReview', { id, revision, snapshot });
+      if (!live()) return;
+      if (job.revision !== revision) return tell('项目已变化，请重新打开。');
+      tell(summary(data) + (data.issues.length ? ' · ' + data.issues.length + ' 处差异，暂不恢复' : ' · 可恢复'));
+      if (data.issues.length) {
+        problems.hidden = false;
+        for (const issue of data.issues) problems.append(node('p', issue));
+        return;
+      }
+      apply.disabled = false;
+      apply.onclick = async () => {
+        if (!live() || job.revision !== revision || !confirm('在当前空白项目恢复判片和精修配方？可撤销。')) return;
+        reset();
+        lock(true);
+        tell('正在再次核对原片并恢复…');
+        try {
+          await mutate('catalogApply', { id, revision, stamp: data.stamp, snapshot, confirm: true });
+          if (live()) desk.close();
+        } catch (err) {
+          if (live()) {
+            tell(err.message + '。请重新打开项目核对结果。');
+            lock(false);
+          }
+        }
+      };
+    } catch (err) {
+      if (live()) tell(err.message);
+    } finally {
+      if (live()) lock(false);
+    }
+  };
+  desk.onclose = () => {
+    if (session !== catalogSession || desk.open) return;
+    clearComparison();
+    reset();
+    file.value = '';
+    file.onchange = save.onclick = null;
+    if (!dialog()) ($('cmd').getClientRects().length ? $('cmd') : $('compactCommands')).focus();
+  };
+  desk.showModal();
+}
+
+const openArchiveDesk = (() => {
+  const desk = $('archiveDesk'), select = $('archiveList'), status = $('archiveStatus'),
+    target = $('archivePath'), rights = $('archiveRights'), controls = $('archiveActions');
+  let busy = false, rows = [], pending = null;
+  const date = at => new Date(at * 1000).toLocaleString('zh-CN', {hour12: false});
+  const current = () => rows.find(x => x.key === select.value);
+  function cancel() {
+    controls.hidden = true;
+    pending = null;
+    status.textContent = '';
+  }
+  function render() {
+    const row = current();
+    $('archiveInfo').hidden = !row;
+    $('archiveReference').value = row?.content || '';
+    $('archiveKey').hidden = !row || row.status === 'isolated';
+    if (!row) return;
+    const bad = row.status === 'isolated';
+    $('archiveRestore').disabled = $('archiveMove').disabled = bad;
+    text('archiveLocation', row.path);
+    text('archiveHealth', (bad ? '已隔离 · 修复后需完整校验' : row.due ? '已到 30 天抽检期' : '上次完整校验通过') +
+      ' · ' + row.count + ' 个文件 · ' + (row.size / 1048576).toFixed(2) + ' MiB');
+    text('archiveDate', '完整校验 ' + date(row.full) + (row.from ? ' · 迁移自 ' + row.from.slice(-8) : ''));
+    const history = $('archiveHistory');
+    history.replaceChildren(...row.history.slice().reverse().map(h => node('li',
+      date(h.time) + (h.spot ? ' 抽检 ' : ' 完整检查 ') + h.checked + ' 项 · ' +
+      (h.failed ? h.failed + ' 项异常 ' + h.issues.join('、') : '所查项目一致'))));
+    if (!history.children.length) history.append(node('li', '写入时已逐份回读。'));
+  }
+  async function reload(key) {
+    rows = (await api('archiveList')).copies;
+    select.replaceChildren(...rows.map(r => new Option(
+      (r.status === 'isolated' ? '已隔离 · ' : r.due ? '待抽检 · ' : '') + r.title + ' · ' + date(r.created) + ' · ' + r.key.slice(-8),r.key)));
+    if (rows.some(r => r.key === key)) select.value = key;
+    if (!rows.length) select.append(new Option('还没有登记的副本',''));
+    render();
+  }
+  async function run(verb, payload = {}) {
+    if (busy) return;
+    busy = true;
+    cancel();
+    const key = select.value;
+    desk.setAttribute('aria-busy','true');
+    const enabled = [...desk.querySelectorAll('button, input, select')].filter(b => !b.disabled);
+    enabled.forEach(b => b.disabled = true);
+    status.textContent = verb === 'List' ? '读取本机记录…' : '正在逐份核对，请保持磁盘连接…';
+    try {
+      let result;
+      if (verb !== 'List') result = await api('archive' + verb, payload);
+      await reload(result?.key || key);
+      if (result?.id) {
+        await openProject(result.id);
+        desk.close();
+        showError((result.reused ? '已打开上次还原的项目，保留后续修改' : '已还原到独立项目') +
+          (result.dependencies.length ? ' · ' + result.dependencies.join('，') : ''));
+        return;
+      }
+      const row = current(), check = row?.history.at(-1);
+      if (verb === 'Register') {
+        $('archiveCode').value = $('archiveMedia').value = '';
+        $('archiveImport').open = false;
+      }
+      status.textContent = (verb === 'List' ? '只检查本机登记的副本。到期提醒在打开本页时更新。' :
+        row?.status === 'isolated' ? '已隔离这份副本，未修改文件。请核对检查记录或选择另一份副本。' :
+        verb === 'Register' ? '已完整核验并登记，确认无误后可还原为独立项目。' :
+        verb === 'Move' ? '目标已回读校验，来源副本仍保留。' :
+        verb === 'Save' ? '独立副本已保存并回读校验。' :
+        verb === 'Spot' ? '本次抽检 ' + check.checked + ' 项一致，未检查其余文件。' :
+        '完整校验通过。') + (row?.dependencies?.join('，') || '');
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      enabled.forEach(b => b.disabled = false);
+      busy = false;
+      desk.removeAttribute('aria-busy');
+      render();
+      if (verb === 'Register' && !$('archiveImport').open) select.focus();
+    }
+  }
+  function prepare(verb, label) {
+    cancel();
+    const registering = verb === 'Register';
+    const reference = $('archiveCode').value.trim();
+    const destination = registering ? $('archiveMedia') : target;
+    if (verb !== 'Restore' && !destination.value.trim()) {
+      if (registering) {
+        destination.focus();
+        status.textContent = '请填写要读取的副本目录。';
+        return;
+      }
+      target.focus();
+      status.textContent = '请填写归档目标目录。';
+      return;
+    }
+    if (verb === 'Save' && !rights.value.trim()) {
+      rights.focus();
+      status.textContent = '请先说明授权范围。';
+      return;
+    }
+    if (registering && !/^[a-f0-9]{64}$/i.test(reference)) {
+      $('archiveCode').focus();
+      status.textContent = '请从原工作台单独保存的记录中填写完整的 64 位校验码。';
+      return;
+    }
+    pending = {verb, payload:registering ? {confirm:true, destination:destination.value, reference} :
+      {key:select.value, confirm:true, rights:rights.value,
+      id:job?.id, revision:job?.revision, destination:target.value}};
+    status.textContent = verb === 'Restore' ? '先完整核验。重复还原会打开原先的还原项目，保留已有修改。' :
+      registering ? '将只读核对 ' + destination.value + '。校验通过后仅在本机登记，请确认校验码来自可信记录。' :
+      '将在 ' + target.value + ' 写入包含私人照片的未加密副本。';
+    text('archiveConfirm', label);
+    controls.hidden = false;
+    $('archiveCancel').focus();
+  }
+  $('archiveConfirm').onclick = () => pending && run(pending.verb,pending.payload);
+  $('archiveCancel').onclick = cancel;
+  $('archiveSelect').onclick = () => {
+    $('archiveReference').focus();
+    $('archiveReference').select();
+  };
+  $('archiveRegister').onclick = () => prepare('Register','确认核验并登记');
+  $('archiveRefresh').onclick = () => run('List');
+  $('archiveSave').onclick = () => prepare('Save','确认创建');
+  $('archiveMove').onclick = () => prepare('Move','确认迁移');
+  $('archiveRestore').onclick = () => prepare('Restore','核验并打开');
+  for (const verb of ['Spot','Check']) $('archive'+verb).onclick = () => run(verb,{key:select.value,confirm:true});
+  target.oninput = rights.oninput = $('archiveCode').oninput = $('archiveMedia').oninput = cancel;
+  $('archiveImport').ontoggle = () => {
+    if (!$('archiveImport').open && pending?.verb === 'Register') cancel();
+  };
+  select.onchange = () => {cancel();render();};
+  desk.oncancel = e => { if (busy) e.preventDefault(); };
+  desk.onclose = () => {
+    cancel();
+    rights.value = target.value = $('archiveCode').value = $('archiveMedia').value = '';
+    $('archiveKey').open = $('archiveImport').open = false;
+  };
+  return (inProject = false) => {
+    $('archiveSource').hidden = $('archiveSave').hidden = !inProject;
+    text('archiveCurrent', inProject ? job.title + ' · ' + job.total + ' 张原片' : '');
+    desk.showModal();
+    run('List');
+  };
+})();
+$('archiveHome').onclick = () => openArchiveDesk();

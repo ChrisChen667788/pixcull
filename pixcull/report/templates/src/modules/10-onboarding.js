@@ -2,7 +2,7 @@
     const KEY = "pixcull_onboarded_v1";
     let done = false;
     try { done = localStorage.getItem(KEY) === "1"; } catch (e) {}
-    if (done) return;
+    if (done || window.matchMedia("(max-width: 640px) and (pointer: coarse)").matches) return;
 
     // 1. Pulse the three floating affordances, staggered so the
     //    user's eye is drawn from one to the next.

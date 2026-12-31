@@ -354,3 +354,20 @@ def test_the_summary_does_not_carry_the_shoot_directory():
     assert "Chen-Wedding" not in err and str(Path.home()) not in err
     assert "DSCF7587.JPG" in err and err.startswith("FileNotFoundError")
     assert "Chen-Wedding" not in RF.no_results_message(s)
+
+
+def test_cli_exits_nonzero_even_when_a_previous_run_left_scores(monkeypatch, no_cache, tmp_path):
+    from typer.testing import CliRunner
+    from pixcull.cli import app
+    from pixcull.pipeline import worker
+
+    monkeypatch.setattr(worker, "analyze_one", _timeout)
+    src, out = tmp_path / "input", tmp_path / "output"
+    _two_fake_photos(src)
+    out.mkdir()
+    prior = out / "scores.csv"
+    prior.write_text("previous results", encoding="utf-8")
+    run = CliRunner().invoke(app, ["run", str(src), "-o", str(out), "--vlm-mode", "off"])
+    assert run.exit_code == 1, run.output
+    assert "ConnectionError" in run.output
+    assert prior.read_text(encoding="utf-8") == "previous results"

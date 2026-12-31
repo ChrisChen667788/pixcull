@@ -2,9 +2,8 @@
   "PixCull · 历史时间线": "PixCull · History",
   "← 上传页": "← Upload page",
   "历史时间线": "History",
-  "所有跑过的 run · 按时间排序 · 点卡片跳回 grid": "Every run, newest first. Click a card to reopen its grid.",
+  "按时间查看选片记录，选择一次拍摄继续评审。": "Every run, newest first. Click a card to reopen its grid.",
   " 个 run": " runs",
-  "还没有跑过任何 run": "No runs yet",
   "30 秒": "30 seconds",
   "看到完整 PixCull 选片流程,": "of the full PixCull culling flow,",
   "🎬 用示例数据 30 秒体验": "🎬 Try the sample in 30 seconds",
@@ -14,5 +13,7 @@
   "上传": "Upload",
   " 张 · ": " photos · ",
   "不需要先上传你自己的照片 — 用 32 张内置示例照片就能 ": "You do not need your own photos: 32 built-in samples show",
-  "包括 6 轴评分 · 逐张读解 · 客户分享链接。": "including the six-axis rubric, the per-photo reading and the client share link."
+  "包括 6 轴评分 · 逐张读解 · 客户分享链接。": "including the six-axis rubric, the per-photo reading and the client share link.",
+  " 次拍摄": " runs",
+  "还没有选片记录": "No runs yet"
 }

@@ -114,8 +114,8 @@
       <button class="go" type="submit" id="goBtn">搜索</button>
     </form>
   </header>
-  <main id="results">
-    <div class="hint" id="hint"></div>
+  <main id="results" aria-live="polite">
+    <div class="hint" id="hint">正在读取图库索引…</div>
   </main>
 
 <script>
@@ -128,7 +128,8 @@
   // Library status drives the empty state: an unindexed library should
   // say how to build it, not just show "no results".
   fetch("/api/v1/library/status").then(r => r.json()).then(st => {
-    if (!st || !st.ok) return;
+    if (!$("hint")) return;
+    if (!st || !st.ok) throw Error();
     $("libStat").textContent =
       `${st.n_photos.toLocaleString()} 张 · ${st.n_runs} 次拍摄` +
       (st.n_stale ? ` · ${st.n_stale} 张暂不可达` : "");
@@ -136,7 +137,9 @@
       ? "输入一句描述,跨所有拍摄找回照片。"
       : "全库索引还是空的 —— 先跑 <code>pixcull library index</code> " +
         "把已有拍摄加进来。<br>索引复用每次拍摄已生成的向量缓存,通常是秒级。";
-  }).catch(() => {});
+  }).catch(() => {
+    if ($("hint")) $("hint").textContent = "暂时无法读取图库索引。请刷新页面重试。";
+  });
 
   function render(data) {
     const root = $("results");

@@ -99,7 +99,7 @@
 
   function render(sum) {
     if (!sum) return;                 // clean run: no chip, no chrome
-    const bar = document.querySelector(".toolbar") || document.body;
+    const bar = document.getElementById("filters") || document.querySelector(".toolbar") || document.body;
     if (document.getElementById("sessionHealthChip")) return;
     const chip = document.createElement("button");
     chip.id = "sessionHealthChip";
@@ -107,7 +107,11 @@
     chip.className = "pill session-health " + sum.level;
     chip.textContent = (sum.level === "fault" ? "⚠ " : "◐ ") + sum.headline;
     chip.title = _t("health.open", "点开看这次运行哪些环节降级了");
-    chip.addEventListener("click", function () { openPanel(sum); });
+    chip.setAttribute("aria-expanded", "false");
+    chip.addEventListener("click", function () {
+      openPanel(sum);
+      chip.setAttribute("aria-expanded", String(!document.getElementById("sessionHealthPanel").hidden));
+    });
     bar.appendChild(chip);
   }
 
@@ -141,7 +145,9 @@
            "「退回」= 该环节试过但用了兜底结果;「未做」= 该环节按配置根本没试。"
            + "两者不是一回事,分开记。")
       + "</p>";
-    (document.querySelector("main") || document.body).appendChild(el);
+    const tools = document.getElementById("filters");
+    if (tools) tools.after(el);
+    else (document.querySelector("main") || document.body).appendChild(el);
   }
 
   function load() {

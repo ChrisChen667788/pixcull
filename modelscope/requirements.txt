@@ -17,6 +17,7 @@ rich>=13.7
 # CV
 opencv-python>=4.9,<6
 rawpy>=0.19
+tifffile>=2024.5.22
 
 # DL — CPU wheels are fine for the Studio's free tier.
 #
@@ -27,7 +28,7 @@ rawpy>=0.19
 # ceiling existed, so the one install a visitor cannot inspect was the
 # one install with no protection. Kept in step by
 # tests/test_dependency_pins_agree.py — do not edit one file alone.
-torch>=2.7,<3
+torch>=2.7,<2.16
 torchvision>=0.22,<1
 transformers>=4.40,<6,!=5.20.0
 safetensors>=0.4

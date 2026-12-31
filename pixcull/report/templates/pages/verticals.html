@@ -2,7 +2,7 @@
 <html lang="zh">
 <head>
   <meta charset="utf-8">
-  <title>PixCull — 垂类样本采集</title>
+  <title>PixCull — 题材与样片</title>
   <style>
     /* v2.35 — adopt the shared design system. This page carried a
        hand-rolled pre-v2.21 palette (--accent #d5b584, the old
@@ -517,30 +517,28 @@
 </head>
 <body>
   <header>
-    <h1>垂类样本采集</h1>
+    <h1>题材与样片</h1>
     <a href="/">← 返回上传</a>
     <a href="/admin">管理面板 →</a>
-    <a href="#" onclick="window._pcShowGuide(); return false;">📖 再看教程</a>
+    <a href="#" data-pc-icon="guide" onclick="window._pcShowGuide(); return false;">再看教程</a>
   </header>
   <main>
     <div class="intro">
       为下面 10 类摄影各上传一些<b>你自己拍过 / 你欣赏的样片</b>,
-      标记 <span style="color:var(--keep)">👍 好片</span> 或
-      <span style="color:var(--cull)">👎 该剔除</span>。
-      之后 PixCull 在评分这类照片时会自动倾向你的审美 —
-      建议每类各上传 20+ 张,样本越多越精准。
+      标记 <span style="color:var(--keep)">好片</span> 或
+      <span style="color:var(--cull)">该剔除</span>。先从常拍的题材开始，两类样片的目标数量见下方。
       <br>所有样本都<b>留在你本机</b>:
       <code>~/Library/Application Support/PixCull/verticals/</code>。
     </div>
 
     <!-- V17.9 — filter + sort toolbar -->
     <div class="vtoolbar" id="vtoolbar">
-      <div class="vtabs" id="vtabs" role="tablist">
-        <button class="vtab active" data-filter="all" role="tab">全部</button>
-        <button class="vtab" data-filter="has-samples" role="tab">已有样本</button>
-        <button class="vtab" data-filter="tuned" role="tab">🎯 已调参</button>
-        <button class="vtab" data-filter="phrased" role="tab">✨ 有 AI 话术</button>
-        <button class="vtab" data-filter="empty" role="tab">未开始</button>
+      <div class="vtabs" id="vtabs" role="group">
+        <button class="vtab active" data-filter="all" aria-pressed="true">全部</button>
+        <button class="vtab" data-filter="has-samples" aria-pressed="false">已有样本</button>
+        <button class="vtab" data-filter="tuned" aria-pressed="false">已调参</button>
+        <button class="vtab" data-filter="phrased" aria-pressed="false">有 AI 话术</button>
+        <button class="vtab" data-filter="empty" aria-pressed="false">未开始</button>
       </div>
       <label class="vsort">
         <span>排序:</span>
@@ -576,7 +574,7 @@
        aria-labelledby="guideTitle">
     <div class="guide-card">
       <div class="guide-step" id="guideStepCount">第 1 / 3 步</div>
-      <h2 id="guideTitle" class="guide-title">为常拍的题材定制评分</h2>
+      <h2 aria-live="polite" id="guideTitle" class="guide-title">为常拍的题材定制评分</h2>
       <div class="guide-body" id="guideBody"></div>
       <div class="guide-progress">
         <div class="guide-dot active"></div>
@@ -646,8 +644,8 @@
                   background: rgba(0,0,0,0.3); color: var(--fg);
                   border: 1px solid var(--border); border-radius: 4px;
                   font: inherit; font-size: 13px">
-            <option value="good">👍 好片(参考)</option>
-            <option value="bad">👎 待剔除</option>
+            <option value="good">好片(参考)</option>
+            <option value="bad">待剔除</option>
           </select>
         </div>
         <div style="width: 90px">
@@ -1429,7 +1427,7 @@
       vlist.innerHTML = filtered.map(v => `
         <div class="vcard" data-key="${esc(v.key)}">
           <div class="vhead">
-            <span class="vicon">${esc(v.icon)}</span>
+            <span class="vicon"></span>
             <span class="vname">${esc(vName(v))}</span>
           </div>
           <div class="vdesc">${esc(vDesc(v))}</div>
@@ -1437,15 +1435,15 @@
             <div class="progress-bar" style="width: ${(v.progress*100).toFixed(0)}%"></div>
           </div>
           <div class="vstats">
-            <span class="pill good clickable" data-bucket="good" data-key="${esc(v.key)}"
-                  title="点击查看好片样本">👍 ${v.counts.good}</span>
-            <span class="pill bad clickable" data-bucket="bad" data-key="${esc(v.key)}"
-                  title="点击查看待剔除样本">👎 ${v.counts.bad}</span>
+            <button type="button" class="pill good clickable" data-bucket="good" data-key="${esc(v.key)}"
+                  title="点击查看好片样本">好片 ${v.counts.good}</button>
+            <button type="button" class="pill bad clickable" data-bucket="bad" data-key="${esc(v.key)}"
+                  title="点击查看待剔除样本">待剔除 ${v.counts.bad}</button>
             ${v.policy && v.policy.is_override ?
-              `<span class="pill tuned" title="已自动调参 · F1 ${(v.policy.baseline_f1||0).toFixed(2)} → ${(v.policy.tuned_f1||0).toFixed(2)}">🎯 已调参</span>`
+              `<span class="pill tuned" title="已自动调参 · F1 ${(v.policy.baseline_f1||0).toFixed(2)} → ${(v.policy.tuned_f1||0).toFixed(2)}">已调参</span>`
               : ''}
             ${v.phrases && v.phrases.is_override ?
-              `<span class="pill phrased" title="已生成 AI 专属话术,样本 n=${v.phrases.n_samples_seen||0}">✨ AI 话术</span>`
+              `<span class="pill phrased" title="已生成 AI 专属话术,样本 n=${v.phrases.n_samples_seen||0}">AI 话术</span>`
               : ''}
             <span class="target-label">目标各 ${v.sample_target} 张</span>
           </div>
@@ -1459,41 +1457,41 @@
             <div class="row primary">
               <button class="good" data-key="${esc(v.key)}" data-bucket="good"
                       title="上传一张这个垂类的好片(参考样本)">
-                <span class="ic">👍</span>+ 好片
+                <span class="ic" data-symbol="ok"></span>+ 好片
               </button>
               <button class="bad" data-key="${esc(v.key)}" data-bucket="bad"
                       title="上传一张该被剔除的样本(反例)">
-                <span class="ic">👎</span>+ 待剔除
+                <span class="ic" data-symbol="close"></span>+ 待剔除
               </button>
             </div>
             <!-- Row 2: secondary tools — disabled until samples exist -->
             <div class="row secondary">
               <a class="bulk-link" href="/verticals/bulk/${encodeURIComponent(v.key)}"
                  title="选个文件夹 → pipeline 自动分类 → 一键灌入 sample bank">
-                <span class="ic">📥</span>批量导入
+                <span class="ic" data-symbol="import"></span>批量导入
               </a>
               <button class="unsplash" data-key="${esc(v.key)}"
                       title="从 Unsplash (CC0) 拉取参考样本(婚纱/拍鸟/cosplay/儿童 这些没有第一方素材时用)">
-                <span class="ic">🌐</span>Unsplash
+                <span class="ic" data-symbol="search"></span>Unsplash
               </button>
               <button class="tune" data-key="${esc(v.key)}"
                       title="用收集的好/坏样本自动调阈值"
                       ${(v.counts.good < 1 || v.counts.bad < 1) ? 'disabled' : ''}>
-                <span class="ic">🎯</span>调参
+                <span class="ic" data-symbol="calibrate"></span>调参
               </button>
               <button class="llm-phrases" data-key="${esc(v.key)}"
                       title="用 DeepSeek 基于好样本生成业务话术"
                       ${v.counts.good < 3 ? 'disabled' : ''}>
-                <span class="ic">✨</span>AI 话术
+                <span class="ic" data-symbol="chat"></span>AI 话术
               </button>
               <button class="eval" data-key="${esc(v.key)}"
                       title="看当前 policy 在你样本上的 F1 / 混淆矩阵"
                       ${v.counts.total < 1 ? 'disabled' : ''}>
-                <span class="ic">📊</span>报告
+                <span class="ic" data-symbol="chart"></span>报告
               </button>
               <button class="manage" data-key="${esc(v.key)}"
                       title="管理已上传的样本(查看/删除)">
-                <span class="ic">⋯</span>管理
+                <span class="ic" data-symbol="more"></span>管理
               </button>
             </div>
           </div>
@@ -1502,7 +1500,7 @@
               <button data-bucket="good" class="active">好片 (${v.counts.good})</button>
               <button data-bucket="bad">待剔除 (${v.counts.bad})</button>
             </div>
-            <div class="drop-zone" data-key="${esc(v.key)}">
+            <div class="drop-zone" role="button" tabindex="0" data-key="${esc(v.key)}">
               拖拽文件到此 · 或点击选择
               <input type="file" hidden accept="image/*" multiple>
             </div>
@@ -1516,6 +1514,10 @@
 
     function wireCard(card) {
       const key = card.dataset.key;
+      card.querySelector(".vicon").append(PixCullUI.icon(PixCullUI.has(key) ? key : "photo"));
+      for(const mark of card.querySelectorAll("[data-symbol]")) {
+        mark.append(PixCullUI.icon(mark.dataset.symbol));
+      }
       const detail = card.querySelector(".vdetail");
       const tabs = card.querySelectorAll(".vdetail-tabs button");
       const dropZone = card.querySelector(".drop-zone");
@@ -1652,7 +1654,15 @@
       });
 
       // Drop zone
-      dropZone.addEventListener("click", () => fileInput.click());
+      dropZone.addEventListener("click", ev => {
+        if (ev.target !== fileInput) fileInput.click();
+      });
+      dropZone.addEventListener("keydown", ev => {
+        if (ev.key === "Enter" || ev.key === " ") {
+          ev.preventDefault();
+          fileInput.click();
+        }
+      });
       ["dragenter", "dragover"].forEach(ev => {
         dropZone.addEventListener(ev, e => {
           e.preventDefault(); dropZone.classList.add("over");
@@ -1751,9 +1761,9 @@
       {
         title: "三个层次的\"定制\"",
         body: `每个垂类卡有 3 个工具:<br><br>
-          <b>🎯 调参</b> · 用你的好/坏样本网格搜索最优 keep/cull 阈值,
+          <b>调参</b> · 用你的好/坏样本网格搜索最优 keep/cull 阈值,
             实时显示 F1 提升<br>
-          <b>✨ AI 话术</b> · DeepSeek 根据你的样本生成<b>专属点评</b>,
+          <b>AI 话术</b> · DeepSeek 根据你的样本生成<b>专属点评</b>,
             告别"主体占画 30%+"这种通用句<br>
           <b>📊 报告</b> · 看当前 policy 在你样本上的混淆矩阵 + 误判清单`
       },
@@ -1786,7 +1796,12 @@
         d.classList.toggle("active", i <= _guideIdx);
       });
     }
+    let guideReturn, guideBackground = [];
     function dismissGuide() {
+      for (const el of guideBackground) el.inert = false;
+      guideBackground = [];
+      const target = guideReturn === document.body ? document.querySelector(".vtab.active") : guideReturn;
+      target?.focus({preventScroll:true});
       guideOverlay.classList.remove("show");
       try { localStorage.setItem(GUIDE_KEY, "1"); } catch (e) {}
     }
@@ -1796,7 +1811,12 @@
       } catch (e) {}
       _guideIdx = 0;
       paintGuide();
+      guideReturn = document.activeElement;
+      guideBackground = Array.from(document.body.children).filter(el =>
+        el !== guideOverlay && !el.inert && !el.matches("script,style"));
+      for (const el of guideBackground) el.inert = true;
       guideOverlay.classList.add("show");
+      guideNext.focus({preventScroll:true});
     }
     guideNext.addEventListener("click", () => {
       if (_guideIdx >= GUIDE_STEPS.length - 1) {
@@ -1811,6 +1831,10 @@
       if (e.target === guideOverlay) dismissGuide();
     });
     document.addEventListener("keydown", e => {
+      if (e.key === "Tab" && guideOverlay.classList.contains("show")) {
+        e.preventDefault();
+        (document.activeElement === guideSkip ? guideNext : guideSkip).focus();
+      }
       if (e.key === "Escape" && guideOverlay.classList.contains("show")) {
         dismissGuide();
       }
@@ -1825,8 +1849,10 @@
     // V17.9 — wire filter / sort / search controls
     document.querySelectorAll(".vtab").forEach(tab => {
       tab.addEventListener("click", () => {
-        document.querySelectorAll(".vtab").forEach(t =>
-          t.classList.toggle("active", t === tab));
+        document.querySelectorAll(".vtab").forEach(t => {
+          t.classList.toggle("active", t === tab);
+          t.setAttribute("aria-pressed", String(t === tab));
+        });
         viewState.filter = tab.dataset.filter;
         render();
       });

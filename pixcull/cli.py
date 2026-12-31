@@ -117,7 +117,7 @@ def run(
     ),
 ) -> None:
     """Run full culling + scoring pipeline on a folder."""
-    from pixcull.pipeline.orchestrator import run_pipeline
+    from pixcull.pipeline.orchestrator import NoAnalyzableImages, run_pipeline
 
     # v3.69 — before anything is decided, say which PIXCULL_* names in
     # this environment PixCull does not read. A misspelt setting used to
@@ -180,17 +180,22 @@ def run(
             "explain, but decisions stay with the rule stack. "
             "`--vlm-authority rescue` lets it overturn a hard cull.")
 
-    run_pipeline(
-        folder, output,
-        vlm_authority=vlm_authority,
-        scene_override=scene,
-        strictness=strictness,
-        rescorer_mode=rescorer_mode,
-        rescorer_path=rescorer_path,
-        keep_n=keep_n,
-        vlm_mode=vlm_mode,
-        meta_mode=meta_mode or "off",
-    )
+    try:
+        run_pipeline(
+            folder, output,
+            vlm_authority=vlm_authority,
+            scene_override=scene,
+            strictness=strictness,
+            rescorer_mode=rescorer_mode,
+            rescorer_path=rescorer_path,
+            keep_n=keep_n,
+            vlm_mode=vlm_mode,
+            meta_mode=meta_mode or "off",
+            fail_on_empty=True,
+        )
+    except NoAnalyzableImages as exc:
+        console.print(str(exc), markup=False)
+        raise typer.Exit(code=1) from exc
 
 
 @app.command()

@@ -33,7 +33,8 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).parent.parent
-MODEL_PATH = REPO_ROOT / "models" / "rescorer_v1.joblib"
+# Check the public wheel asset even if a local training run exists.
+MODEL_PATH = REPO_ROOT / "pixcull" / "models" / "rescorer_v1.joblib"
 
 #: A score that is MAYBE on the shipped thresholds — the rescorer only
 #: adjudicates MAYBE rows, so every test below needs one.
@@ -266,8 +267,6 @@ def test_adjudicate_demote_fires_when_enabled(core):
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.skipif(not MODEL_PATH.exists(),
-                    reason="rescorer_v1.joblib absent — run scripts/train_rescorer.py first")
 def test_load_rescorer_returns_artifact_with_expected_shape():
     mod = _import_rescorer()
     art = mod.load_rescorer(str(MODEL_PATH))
@@ -298,7 +297,6 @@ def test_load_rescorer_none_path_returns_none():
     assert mod.load_rescorer(None) is None
 
 
-@pytest.mark.skipif(not MODEL_PATH.exists(), reason="rescorer_v1.joblib absent")
 def test_score_row_returns_pred_and_prob():
     mod = _import_rescorer()
     art = mod.load_rescorer(str(MODEL_PATH))
@@ -321,7 +319,6 @@ def test_score_row_returns_pred_and_prob():
     assert (out["pred"] == "keep") == (out["prob_keep"] > 0.5)
 
 
-@pytest.mark.skipif(not MODEL_PATH.exists(), reason="rescorer_v1.joblib absent")
 def test_score_row_handles_sparse_input():
     """Rows with most features missing must still produce an answer — the
     pipeline's imputer handles NaN. No crash, no None."""

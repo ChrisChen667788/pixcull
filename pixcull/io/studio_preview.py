@@ -47,23 +47,69 @@ def _canon(path, side):
             image.draft("RGB", (side, side))
         photo = ImageOps.exif_transpose(image).convert("RGB")
         photo.thumbnail((side, side), Image.Resampling.LANCZOS)
+        extra = Image.Exif()
         if b"CMT2" in data[:i]:
-            extra = Image.Exif()
             extra.load(_box(data, b"CMT2"))
-            for tags, keys in ((primary, (272, 306)), (extra, (42033, 36867, 37521))):
-                for key in keys:
-                    if key in tags:
-                        photo.getexif()[key] = tags[key]
+        # Some bodies store capture tags in CMT1 only. A JPEG embedded by
+        # an editor can have an unrelated creation date and camera serial.
+        tags = photo.getexif()
+        if 34665 in tags:
+            del tags[34665]
+        for key in (
+            272,
+            306,
+            42033,
+            50735,
+            36867,
+            37520,
+            37521,
+            36880,
+            36881,
+            37380,
+            37382,
+            37386,
+            33434,
+            33437,
+            34855,
+        ):
+            value = extra.get(key, primary.get(key))
+            if value is not None:
+                tags[key] = value
+            elif key in tags:
+                del tags[key]
+        photo.info["pixcull_preview"] = "embedded"
         return photo
 
 
-def load_preview(path, max_side):
+def load_preview(path, max_side, *, raise_io=False):
     if path.suffix.lower() == ".cr3":
         try:
             return _canon(path, max_side)
-        except Exception:
+        except Exception as exc:
+            if raise_io and isinstance(exc, OSError) and exc.errno is not None:
+                raise
             # Absent, malformed or unsupported camera layout. Use LibRaw.
             pass
     from pixcull.io.loader import load_image
 
-    return load_image(path, max_side=max_side)
+    return load_image(path, max_side=max_side, raise_io=raise_io)
+
+
+def gallery_preview(path, side):
+    """Reduce JPEGs inside the decoder. Only used by the gallery, never by scoring."""
+    if path.suffix.lower() not in (".jpg", ".jpeg"):
+        return load_preview(path, side)
+    try:
+        with Image.open(path, formats=["JPEG"]) as original:
+            if original.mode not in ("RGB", "L"):
+                return load_preview(path, side)
+            # Ask libjpeg to keep at least the requested *long* edge before
+            # orientation. Square requests overdecode panoramas and portraits.
+            scale = min(1.0, side / max(original.size))
+            target = tuple(max(1, round(n * scale)) for n in original.size)
+            original.draft(original.mode, target)
+            result = ImageOps.exif_transpose(original).convert("RGB")
+            result.thumbnail((side, side), Image.Resampling.LANCZOS)
+            return result
+    except (ValueError, OSError, SyntaxError):
+        return load_preview(path, side)

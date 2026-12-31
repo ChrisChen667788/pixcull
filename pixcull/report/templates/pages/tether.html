@@ -85,18 +85,19 @@
 </head>
 <body>
   <main>
-    <h1>Tethered Live <span class="live-dot" id="liveDot" style="display:none"></span></h1>
-    <p class="sub">监听某个 tether 文件夹 — 新照片落地即刻分析,grid 实时刷新。</p>
+    <a class="studioBack" href="/studio">← PixCull</a>
+    <h1>联机拍摄 <span class="live-dot" id="liveDot" style="display:none"></span></h1>
+    <p class="sub">新照片写入文件夹后，自动分析并更新图库。</p>
 
     <section class="panel">
       <h2>开始监听</h2>
       <div class="row">
         <label for="tetherFolder">文件夹路径</label>
         <input type="text" id="tetherFolder" placeholder="/Users/you/Pictures/tether 或 拖文件夹到这里"/>
-        <button id="startBtn" type="button">▶ 开始</button>
+        <button id="startBtn" type="button">开始监听</button>
       </div>
       <label><input type="checkbox" id="personalized"> 本次应用个人偏好（需已有有效档案）</label>
-      <p class="note">支持本地任意文件夹。session 启动时会快照当前已有文件,只对新增的文件分析(不会重新分析已有照片)。</p>
+      <p class="note">仅分析启动后新增的照片。文件夹中已有的照片保持不变。</p>
     </section>
 
     <section class="panel">
@@ -180,7 +181,7 @@
             </div>
             <div style="display:flex;gap:6px">
               <button class="ghost stop-btn" data-sid="${s.session_id}" type="button" ${s.running ? '' : 'disabled'}>⏹ 停止</button>
-              <a class="openrun" href="/results/${s.run_id}" target="_blank">查看 grid →</a>
+              <a class="openrun" href="/results/${s.run_id}" target="_blank">查看图库 →</a>
             </div>
           </div>
           <div class="status-grid">

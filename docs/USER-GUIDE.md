@@ -359,6 +359,7 @@ PixCull 读取下面这些环境变量,**只有这些**。设了别的名字,程
 | `PIXCULL_LUTS_DIR` | folder of .cube LUTs for the video grade menu (default ~/.pixcull/luts) |
 | `PIXCULL_LOG_LEVEL` | logging level |
 | `PIXCULL_MEASURE_STRIP` | measure the film-strip effect |
+| `PIXCULL_MLX_DEVICE` | Set to `cpu` to run Studio MLX speech recognition on the CPU. Unset uses the device selected by Studio. |
 | `PIXCULL_MLX_WHISPER_MODEL` | MLX Whisper model id for transcription |
 | `PIXCULL_NL_EXPLAIN` | natural-language explanations on/off |
 | `PIXCULL_NL_MODEL_PATH` | local GGUF model for explanations |

@@ -43,11 +43,11 @@ text-decoration:none;padding:7px 14px;border-radius:8px;font-size:12px}
 </header>
 <div class="wrap">
   <div class="legend">
-    <span><span class="dot" style="background:var(--accent-hi)"></span>照片(本 run)</span>
+    <span><span class="dot" style="background:var(--accent-hi)"></span>本次拍摄</span>
     <span><span class="dot" style="background:var(--accent-deep)"></span>视频片段(可审片)</span>
     <span id="tally"></span>
   </div>
-  <div id="list"></div>
+  <div id="list" aria-live="polite"></div>
 </div>
 <script>
 "use strict";
@@ -79,10 +79,10 @@ function render(d){
     const it=items[i];
     if(it.kind==='video'){
       html+='<div class="row"><div class="time">'+fmt(it.iso,it.t)+'</div><div class="body">'+
-        '<div class="vcard"><span class="ic">🎬</span><div><div class="t">'+esc(it.source_name||it.run_id)+'</div>'+
+        '<div class="vcard"><span class="ic"></span><div><div class="t">'+esc(it.source_name||it.run_id)+'</div>'+
         '<div class="sub">'+(it.duration_s?it.duration_s+'s · ':'')+(it.frame_count||0)+' 帧 · '+
         (it.candidate_count||0)+' 个候选'+(it.best_why?(' · '+esc(it.best_why)):'')+'</div></div>'+
-        '<a href="/video/'+encodeURIComponent(it.run_id)+'">📹 审片 →</a></div></div></div>';
+        '<a href="/video/'+encodeURIComponent(it.run_id)+'">审片</a></div></div></div>';
       i++;
     } else {
       // gather a run of photos
@@ -92,11 +92,13 @@ function render(d){
       const t0=fmt(photos[0].iso,photos[0].t);
       html+='<div class="row"><div class="time">'+t0+'</div><div class="body">'+
         '<div class="count">'+photos.length+' 张照片</div><div class="photos">'+
-        photos.slice(0,60).map(p=>'<a href="/results/'+encodeURIComponent(RUN_ID)+'"><img loading="lazy" class="'+esc(p.decision)+'" src="'+esc(p.thumb)+'" title="'+esc(p.filename)+(p.score!=null?(' · '+p.score.toFixed(2)):'')+'"></a>').join('')+
+        photos.slice(0,60).map(p=>'<a href="/results/'+encodeURIComponent(RUN_ID)+'"><img loading="lazy" class="'+esc(p.decision)+'" src="'+esc(p.thumb)+'" alt="'+esc(p.filename)+'" title="'+esc(p.filename)+(p.score!=null?(' · '+p.score.toFixed(2)):'')+'"></a>').join('')+
         (photos.length>60?('<span class="count">+'+(photos.length-60)+' 更多…</span>'):'')+
         '</div></div></div>';
     }
   }
-  $('list').innerHTML=html||'<div class="err">这个 run 还没有可显示的项目。</div>';
+  $('list').innerHTML=html||'<div class="err">暂时没有可显示的照片或视频。</div>';
+  $('list').querySelectorAll('.vcard .ic').forEach(el=>el.append(PixCullUI.icon('film')));
+  $('list').querySelectorAll('.vcard a').forEach(el=>el.append(PixCullUI.icon('right')));
 }
 </script></body></html>

@@ -21,12 +21,8 @@ on:
 # torchvision::nms registration mismatch you'd otherwise hit on a
 # Linux runner.
 #
-# Two jobs:
-#   import — pip install resolves + import sanity (fast, must pass)
-#   pytest — runs the local test suite minus the fixtures-required
-#            test_v1_1_scripts.py file (matches the local
-#            `pytest --ignore=tests/test_v1_1_scripts.py` invocation
-#            that gets 240/240 on the maintainer's Apple Silicon)
+# The original V1.1 CLI and V1.2 integration tests now use public fixtures
+# and the packaged rescorer. Keep both in the default Python matrix.
 
 jobs:
   import:
@@ -162,6 +158,8 @@ jobs:
         run: |
           pytest -q -p no:randomly \
             tests/test_studio_browser.py \
+            tests/test_studio_replay.py \
+            tests/test_interface.py \
             tests/test_visual_smoke.py \
             tests/test_lightbox_stability.py \
             tests/test_client_present.py \
@@ -335,11 +333,6 @@ jobs:
 
       - name: Run hermetic tests
         run: |
-          # Skip:
-          #   - test_v1_1_scripts.py    fixtures not in public repo
-          #   - test_v1_2_rescorer_integration.py joblib weights not in public repo
-          # The remaining suite is hermetic (no model download
-          # required for the assertions we check).
           # -m "not slow" leaves out the one journey that runs the real
           # pipeline; it needs weights and lives in the realmodel lane.
           set -o pipefail
@@ -347,8 +340,6 @@ jobs:
           # reads them. Without it the audit has nothing to check and
           # says so rather than passing quietly.
           pytest -q -rs -m "not slow" \
-            --ignore=tests/test_v1_1_scripts.py \
-            --ignore=tests/test_v1_2_rescorer_integration.py \
             | tee /tmp/hermetic-report.txt
 
       # v3.51 — a skip has to be a decision, once.
@@ -407,16 +398,15 @@ jobs:
           PIP_EXTRA_INDEX_URL: https://download.pytorch.org/whl/cpu
         run: |
           python -m pip install --upgrade pip
-          # v3.91.1 — NOT pinned, for the same reason as the smoke lane
-          # and a sharper one. This lane's stated job is to catch
-          # dependency drift, and it pinned `torch==2.4.1` while
-          # transformers floated: transformers 5.18 needs torch >= 2.5,
-          # so on the first run that actually reached a model it printed
-          # "Disabling PyTorch because PyTorch >= 2.5 is required but
-          # found 2.4.1" and CLIPModel could not be constructed. The pin
-          # had made the lane incapable of the one thing it is for, and
-          # the skips had hidden that too. The pair still goes in
-          # together, from the CPU index.
+          # pyiqa loads CLIP via torch.jit.load, removed in 2.16.
+          # Resolve the newest supported CPU pair within the product bounds.
+          python - <<'PY' > "$RUNNER_TEMP/model-limits.txt"
+          import tomllib
+          with open("pyproject.toml","rb") as f:
+              deps = tomllib.load(f)["project"]["dependencies"]
+          print(*(d for d in deps if d.startswith(("torch>", "torchvision>"))), sep="\n")
+          PY
+          export PIP_CONSTRAINT="$RUNNER_TEMP/model-limits.txt"
           pip install --index-url https://download.pytorch.org/whl/cpu \
                       --extra-index-url https://pypi.org/simple \
                       torch torchvision
@@ -425,6 +415,7 @@ jobs:
         run: |
           python - <<'PY'
           import torch, torchvision, transformers
+          assert callable(getattr(torch.jit, "load", None)), "pyiqa requires torch.jit.load"
           print("torch", torch.__version__, "torchvision",
                 torchvision.__version__, "transformers",
                 transformers.__version__)

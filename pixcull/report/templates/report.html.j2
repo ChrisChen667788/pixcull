@@ -1,30 +1,45 @@
-{# PixCull HTML report template — V0.3+ #}
-<!DOCTYPE html>
-<html lang="zh">
+<!doctype html>
+<html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <title>PixCull Report — {{ project_name }}</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PixCull · {{ project_name | e }}</title>
   <style>
-    body { font-family: -apple-system, sans-serif; font-size: 13px; }
-    td { padding: 8px; vertical-align: top; border-bottom: 1px solid #eee; }
-    .keep  { background: #2b9e2b22; }
-    .maybe { background: #d0a00022; }
-    .cull  { background: #c94c4c22; }
+    :root {color-scheme:light dark;font:14px/1.6 system-ui,sans-serif}
+    body {max-width:1120px;margin:auto;padding:clamp(16px,4vw,48px)}
+    h1 {font-size:1.65rem;letter-spacing:-.02em;margin:.3em 0 1em}
+    .table {overflow:auto}
+    table {border-spacing:0;width:100%;text-align:left;font-variant-numeric:tabular-nums}
+    td,th {padding:12px;vertical-align:middle;border-bottom:1px solid color-mix(in srgb,CanvasText 18%,Canvas)}
+    thead {background:color-mix(in srgb,CanvasText 6%,Canvas)}
+    img {display:block;max-width:24vw;height:auto;border-radius:6px}
+    td:last-child,th[scope=row] {overflow-wrap:anywhere;min-width:8em}
+    td:nth-child(3) {white-space:nowrap}
+    .keep b {color:light-dark(darkgreen,palegreen)}
+    .maybe b {color:light-dark(saddlebrown,wheat)}
+    .cull b {color:light-dark(firebrick,salmon)}
+    @media print { :root {color-scheme:light;font-size:10pt} body {padding:0} tr {break-inside:avoid} .table {overflow:visible} img {max-width:24mm} }
   </style>
 </head>
 <body>
-<h2>PixCull — {{ df | length }} images</h2>
-<table>
-{% for row in df %}
-  <tr class="{{ row.decision }}">
-    <td><img src="thumbs/{{ row.filename }}.jpg" width="{{ thumb_px }}"></td>
-    <td><b>{{ row.filename }}</b><br>scene: {{ row.scene }}</td>
-    <td>sharp={{ "%.2f" | format(row.score_sharpness) }}
-        expo={{ "%.2f" | format(row.score_exposure) }}
-        aes={{ "%.2f" | format(row.score_aesthetic) }}</td>
-    <td><b>{{ row.decision | upper }}</b><br>{{ row.reason }}</td>
-  </tr>
-{% endfor %}
-</table>
+<main>
+  <div>PixCull · 选片报告 · {{ df | length }} 张照片</div>
+  <h1>{{ project_name | e }}</h1>
+  <div class="table" role="region" aria-label="照片评审结果" tabindex="0">
+    <table>
+      <thead><tr><th scope="col">预览</th><th scope="col">照片与场景</th><th scope="col">评分</th><th scope="col">判定与依据</th></tr></thead>
+      <tbody>
+      {% for row in df %}
+        <tr class="{{ row.decision | e }}">
+          <td><img src="thumbs/{{ row.filename | urlencode }}.jpg" alt="" width="{{ thumb_px | int }}"></td>
+          <th scope="row">{{ row.filename | e }}<br>{{ row.scene | e }}</th>
+          <td>清晰度 {{ "%.2f" | format(row.score_sharpness) }}<br>曝光 {{ "%.2f" | format(row.score_exposure) }}<br>美感 {{ "%.2f" | format(row.score_aesthetic) }}</td>
+          <td><b>{{ row.decision | upper | e }}</b><br>{{ row.reason | e }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</main>
 </body>
 </html>

@@ -509,6 +509,10 @@ def _report_unculled_bursts(df_export, console) -> None:
     )
 
 
+class NoAnalyzableImages(RuntimeError):
+    """No new scores were written for this invocation."""
+
+
 def run_pipeline(
     folder: Path,
     output: Path,
@@ -548,6 +552,7 @@ def run_pipeline(
     vlm_authority: str = "primary",
     meta_mode: str = "off",
     vertical: str | None = None,
+    fail_on_empty: bool = False,
 ) -> Path:
     """Run the full culling pipeline on `folder` and write `scores.csv`.
 
@@ -647,7 +652,10 @@ def run_pipeline(
         console.print("[red]No analyzable images.[/]")
         if progress_cb is not None:
             progress_cb(total, total, no_results_message(failure_summary))
-        return completed()
+        result = completed()
+        if fail_on_empty:
+            raise NoAnalyzableImages(no_results_message(failure_summary))
+        return result
 
     if progress_cb is not None:
         progress_cb(total, total, "聚类与连拍检测…")

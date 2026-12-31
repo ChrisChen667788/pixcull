@@ -91,9 +91,9 @@
       <h2>你的选片偏好(基于人工标注历史)</h2>
       <div class="summary-row">
         <div class="stat"><div class="v" id="prefsTotal">--</div><div class="k">累计人工标注</div></div>
-        <div class="stat"><div class="v" id="prefsKeepRate">--</div><div class="k">人工 keep 占比</div></div>
-        <div class="stat"><div class="v" id="prefsTopScene">--</div><div class="k">最常 keep 的题材</div></div>
-        <div class="stat"><div class="v" id="prefsTopReason">--</div><div class="k">最常 cull 的原因</div></div>
+        <div class="stat"><div class="v" id="prefsKeepRate">--</div><div class="k">人工保留比例</div></div>
+        <div class="stat"><div class="v" id="prefsTopScene">--</div><div class="k">最常保留的题材</div></div>
+        <div class="stat"><div class="v" id="prefsTopReason">--</div><div class="k">最常剔除的原因</div></div>
       </div>
       <div style="margin-top:14px">
         <div style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px">题材分布</div>
@@ -116,10 +116,9 @@
     </div>
 
     <div class="card">
-      <h2>V2.1 多轴 rescorer 训练</h2>
+      <h2>训练个人评分模型</h2>
       <div class="muted" style="margin-bottom: 10px">
-        把累计的人工 rubric 标注 + auto/goldenset 数据训成 6 个 per-axis 回归模型。
-        训完后下次跑 pipeline 自动启用,与 auto rubric 并排显示。
+        用你的标注和下方勾选的数据，分别训练六项评分模型。下次分析时，个人评分和自动评分会并排显示。
       </div>
       <div id="retrainStatus" style="margin-bottom:10px;font-size:12px"></div>
       <table class="global-cache" id="axisModelsTable" style="margin-bottom:8px">
@@ -129,16 +128,16 @@
       <div class="actions">
         <button id="retrainBtn">立即训练</button>
         <label style="font-size:11px;color:var(--muted);display:flex;align-items:center;gap:4px">
-          <input type="checkbox" id="retrainGoldenset" checked> 含 goldenset 冷启动数据
+          <input type="checkbox" id="retrainGoldenset" checked> 使用基准样本
         </label>
         <label style="font-size:11px;color:var(--muted);display:flex;align-items:center;gap:4px">
-          <input type="checkbox" id="retrainIncludeAuto" checked> 含 auto rubric 数据
+          <input type="checkbox" id="retrainIncludeAuto" checked> 使用自动评分数据
         </label>
       </div>
     </div>
 
     <div class="card">
-      <h2>本 demo 占用</h2>
+      <h2>项目存储</h2>
       <div class="summary-row">
         <div class="stat"><div class="v" id="totalSize">--</div><div class="k">总占用</div></div>
         <div class="stat"><div class="v" id="totalRuns">--</div><div class="k">分析记录数</div></div>
@@ -153,7 +152,7 @@
     </div>
 
     <div class="card">
-      <h2>每次分析记录</h2>
+      <h2>分析记录</h2>
       <table id="runsTable">
         <thead><tr>
           <th>run_id</th>
@@ -190,7 +189,7 @@
         如果你之前评过一版,把那次的 <code>eval_*.json</code> 喂回去 (<code>--baseline</code>)
         就能告诉你新模型究竟是否变好。
       </div>
-      <pre style="background: rgba(0,0,0,0.3); padding: 10px 12px; border-radius: 6px;
+      <pre tabindex="0" style="background: rgba(0,0,0,0.3); padding: 10px 12px; border-radius: 6px;
                   border: 1px solid var(--border); font-size: 11px; overflow-x:auto;
                   margin-bottom: 10px">
 # 数据布局

@@ -173,43 +173,45 @@
 </head>
 <body>
 <a class="back" href="/admin">← 返回管理面板</a>
-<h1>性能监控 · /admin/perf</h1>
-<p class="lead">每 4 秒刷新。打开开发者控制台后输入 <span class="mono">window.PixCullStorage._stats()</span> 可查看 localStorage 容量。</p>
+<h1>性能监控</h1>
+<p class="lead"><span class="dot"></span><span id="dtHealth" role="status">每 4 秒刷新</span></p>
 
 <div class="panel">
-  <h2><span class="dot"></span>进程状态</h2>
+  <h2 data-pc-icon="pulse">进程状态</h2>
   <div class="stat-grid" id="processGrid">
-    <div class="stat"><div class="label">Resident memory</div><div class="val" id="rssVal">…</div><div class="sub" id="rssSub"></div></div>
-    <div class="stat"><div class="label">Active runs</div><div class="val" id="runsVal">…</div></div>
+    <div class="stat"><div class="label">进程内存</div><div class="val" id="rssVal">…</div><div class="sub" id="rssSub"></div></div>
+    <div class="stat"><div class="label">活跃项目</div><div class="val" id="runsVal">…</div></div>
   </div>
 </div>
 
 <div class="panel">
-  <h2><span class="dot"></span>磁盘 · /tmp/pixcull_demo</h2>
+  <h2 data-pc-icon="disk">磁盘与缓存</h2>
   <div class="stat-grid">
-    <div class="stat"><div class="label">Cache total</div><div class="val" id="diskTotal">…</div></div>
-    <div class="stat"><div class="label">Partition free</div><div class="val" id="diskFree">…</div>
+    <div class="stat"><div class="label">缓存大小</div><div class="val" id="diskTotal">…</div></div>
+    <div class="stat"><div class="label">分区可用空间</div><div class="val" id="diskFree">…</div>
       <div class="gauge"><div class="fill" id="diskGauge" style="width:0%"></div></div>
     </div>
   </div>
 </div>
 
 <div class="panel">
-  <h2><span class="dot"></span>Per-run 数据表</h2>
+  <h2 data-pc-icon="columns">项目资源占用</h2>
   <div class="dt-bar">
     <span class="dt-meta" id="dtRowCount">…</span>
     <span class="dt-meta">最后刷新 <span id="dtLastTs">—</span></span>
     <span class="dt-spacer"></span>
     <div class="dt-pop" id="dtColsPop">
-      <button class="dt-btn" id="dtColsBtn" type="button">列设置</button>
+      <button class="dt-btn" id="dtColsBtn" type="button" aria-expanded="false" aria-controls="dtColsMenu">列设置</button>
       <div class="dt-pop-menu" id="dtColsMenu"></div>
     </div>
     <button class="dt-btn" id="dtResetBtn" type="button" title="恢复默认列顺序 + 显示">重置</button>
   </div>
+  <div class="dt-scroll" tabindex="0" role="region" aria-labelledby="dtRowCount">
   <table class="dt-table" id="dtRunsTable">
     <thead><tr id="dtHeadRow"></tr></thead>
     <tbody id="dtBody"></tbody>
   </table>
+  </div>
 </div>
 
 <script>
@@ -241,8 +243,8 @@ function fmtSizeChip(n) {
 //   render    — cell HTML; defaults to mono-text of the value
 // ===================================================================
 const DT_COLS_DEFAULT = [
-  { key: "run_id",   label: "run_id",
-    render: r => `<span class="mono">${r.run_id}</span>` },
+  { key: "run_id",   label: "项目",
+    render: r => `<span class="mono">${String(r.run_id).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;")}</span>` },
   { key: "rows",     label: "行数", numeric: true,
     render: r => `<span class="mono">${r.rows ?? "—"}</span>` },
   { key: "size",     label: "缓存", numeric: true,
@@ -276,11 +278,12 @@ function loadDtPrefs() {
       // Keep only known keys; append any newly-introduced cols at the
       // end so a future schema addition doesn't disappear.
       const known = new Set(DT_COLS_DEFAULT.map(c => c.key));
-      const filtered = j.order.filter(k => known.has(k));
+      const filtered = [...new Set(j.order.filter(k => known.has(k)))];
       DT_COLS_DEFAULT.forEach(c => { if (!filtered.includes(c.key)) filtered.push(c.key); });
       dtState.order = filtered;
     }
-    if (Array.isArray(j.hidden)) dtState.hidden = new Set(j.hidden);
+    if (Array.isArray(j.hidden)) dtState.hidden = new Set(j.hidden.filter(k => dtState.order.includes(k)));
+    if (dtState.order.length === dtState.hidden.size) dtState.hidden.delete("run_id");
   } catch (_e) { /* private mode / corruption → defaults */ }
 }
 function saveDtPrefs() {
@@ -304,8 +307,8 @@ function renderDtHead() {
     const dir = dtState.sortKey === key ? dtState.sortDir : 0;
     const cls = dir === 1 ? "asc" : dir === -1 ? "desc" : "";
     const num = c.numeric ? ' data-numeric="1"' : "";
-    cells.push(`<th class="${cls}" data-key="${key}"${num} draggable="true">
-        ${c.label}<span class="sort-glyph"></span>
+    cells.push(`<th class="${cls}" data-key="${key}"${num} draggable="true" scope="col" aria-sort="${dir===1?"ascending":dir===-1?"descending":"none"}">
+        <button type="button" class="sortColumn">${c.label}<span aria-hidden="true" class="sort-glyph"></span></button>
       </th>`);
   }
   row.innerHTML = cells.join("");
@@ -322,8 +325,10 @@ function renderDtHead() {
         dtState.sortKey = k;
         dtState.sortDir = 1;
       }
+      const keyboard = th.contains(document.activeElement);
       renderDtHead();
       renderDtBody();
+      if (keyboard) row.querySelector('[data-key="'+k+'"] button')?.focus();
     });
   });
   // Drag-to-reorder column handlers
@@ -407,22 +412,49 @@ function renderDtColsMenu() {
   m.querySelectorAll("input").forEach(cb => {
     cb.addEventListener("change", () => {
       const k = cb.dataset.key;
+      if (!cb.checked && dtState.order.length - dtState.hidden.size <= 1) {
+        cb.checked = true;
+        return;
+      }
       if (cb.checked) dtState.hidden.delete(k);
       else            dtState.hidden.add(k);
       saveDtPrefs();
       renderDtHead();
       renderDtBody();
+      updateColumnCount();
+      protectLastColumn();
     });
   });
+  protectLastColumn();
 }
 
+function protectLastColumn() {
+  const remaining = dtState.order.length - dtState.hidden.size;
+  document.querySelectorAll("#dtColsMenu input").forEach(cb => cb.disabled = remaining === 1 && cb.checked);
+}
+function updateColumnCount() {
+  document.getElementById("dtRowCount").textContent =
+    dtState.data.length + " 个项目 · " + (dtState.order.length - dtState.hidden.size) + " 列可见";
+}
+const columnsButton = document.getElementById("dtColsBtn");
+const popup = document.getElementById("dtColsPop");
+function openColumns(open) {
+  popup.classList.toggle("open",open);
+  columnsButton.setAttribute("aria-expanded",String(open));
+}
+popup.addEventListener("keydown", e => {
+  if (e.key === "Escape") {openColumns(false); columnsButton.focus();}
+});
+popup.addEventListener("focusout", e => {
+  if (e.relatedTarget && !popup.contains(e.relatedTarget)) openColumns(false);
+});
 document.getElementById("dtColsBtn").addEventListener("click", e => {
   e.stopPropagation();
-  document.getElementById("dtColsPop").classList.toggle("open");
+  openColumns(!popup.classList.contains("open"));
 });
 document.addEventListener("click", e => {
   if (!e.target.closest("#dtColsPop")) {
-    document.getElementById("dtColsPop").classList.remove("open");
+    openColumns(false);
   }
 });
 document.getElementById("dtResetBtn").addEventListener("click", () => {
@@ -433,11 +465,21 @@ document.getElementById("dtResetBtn").addEventListener("click", () => {
   renderDtHead();
   renderDtBody();
   renderDtColsMenu();
+  updateColumnCount();
 });
 
+let refreshing = false;
 async function refresh() {
+  if (refreshing) return;
+  refreshing = true;
+  const health = document.getElementById("dtHealth");
+  const setStatus = (message,stale) => {
+    if (health.textContent !== message) health.textContent = message;
+    health.parentElement.classList.toggle("stale",stale);
+  };
   try {
     const res = await fetch("/admin/perf.json");
+    if (!res.ok) throw Error();
     const d = await res.json();
     document.getElementById("rssVal").textContent = fmtBytes(d.rss_bytes);
     document.getElementById("runsVal").textContent = String(d.active_runs ?? "—");
@@ -458,13 +500,14 @@ async function refresh() {
       rows:   n,
       size:   sizes[rid],
     }));
-    document.getElementById("dtRowCount").textContent =
-      dtState.data.length + " 个 run · " +
-      (dtState.order.length - dtState.hidden.size) + " 列可见";
+    updateColumnCount();
+    setStatus("每 4 秒刷新", false);
     document.getElementById("dtLastTs").textContent =
       new Date().toLocaleTimeString();
     renderDtBody();
-  } catch (_e) {}
+  } catch (_e) {
+    setStatus("刷新失败，正在重试",true);
+  } finally {refreshing = false;}
 }
 renderDtHead();
 renderDtColsMenu();

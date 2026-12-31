@@ -49,11 +49,19 @@ def check(base, request, walk, write):
     if not confirmed and not cancelled:
         raise ValueError("缺少确认或取消清单")
     mapping = {}
+    expected_hashes = {}
     for pair in request["mapping"]:
-        if not isinstance(pair, list) or len(pair) != 2:
-            raise ValueError("映射应为原片与成品两列")
-        a, b = map(_name, pair)
+        if not isinstance(pair, list) or len(pair) not in (2, 3):
+            raise ValueError("映射须为原片、成品及可选的验收摘要")
+        a, b = map(_name, pair[:2])
         key = _key(a)
+        if len(pair) == 3:
+            import re
+
+            if not isinstance(pair[2], str) or not re.fullmatch("[0-9A-Fa-f]{64}", pair[2]):
+                raise ValueError("验收摘要应为 64 位 SHA-256")
+            if expected_hashes.setdefault(key, pair[2].lower()) != pair[2].lower():
+                raise ValueError("同一原片的验收摘要冲突")
         if key not in confirmed and key not in cancelled:
             raise ValueError("映射含未登记原片")
         if key in mapping and mapping[key] != b:
@@ -67,6 +75,10 @@ def check(base, request, walk, write):
         "cancelled": cancelled,
         "mapping": mapping,
     }
+    if expected_hashes:
+        if not request.get("originals"):
+            raise ValueError("摘要复验须提供原片目录")
+        doc["expected_hashes"] = expected_hashes
     record = store / f"{version}.json"
     newest = max([int(f.stem) for f in store.glob("*.json") if f.stem.isdigit()], default=0)
     if newest > version:
@@ -96,6 +108,15 @@ def check(base, request, walk, write):
     for k, names in files.items():
         if k not in used:
             results.append({"original": None, "expected": None, "found": names, "status": "extra"})
+    content = bool(request.get("originals"))
+    issues = sum(r["status"] not in ("cancelled", "matched") for r in results)
+    if content:
+        from pixcull.studio_proof import enrich
+
+        store.mkdir(parents=True, exist_ok=True)
+        issues = enrich(results, doc, folder, store, request, write)
+    elif "approve" in request:
+        raise ValueError("请先指定原片目录")
     fresh = not record.exists()
     if fresh:
         store.mkdir(parents=True, exist_ok=True)
@@ -105,5 +126,7 @@ def check(base, request, walk, write):
         "version": version,
         "imported": fresh,
         "rows": results,
-        "issues": sum(r["status"] not in ("cancelled", "matched") for r in results),
+        "issues": issues,
+        "content": content,
+        "ready": content and issues == 0,
     }

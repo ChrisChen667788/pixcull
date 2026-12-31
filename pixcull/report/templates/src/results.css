@@ -2492,3 +2492,85 @@
 }
 .session-health-panel .health-faults { margin: 0 0 10px; padding-left: 18px; color: var(--cull); }
 .session-health-panel .health-note { margin: 10px 0 0; opacity: .75; }
+
+    /* Secondary review tools keep the photograph as the primary visual target. */
+    .grid-pane .tools-bar :is(button, select, input:not([type=checkbox],[type=radio])) {
+      min-height: 32px; border-radius: 7px; font: inherit;
+    }
+    .grid-pane .tools-bar :is(button, select):enabled { cursor: pointer; }
+    .grid-pane .tools-bar :is(button, select):enabled:hover {
+      border-color: var(--accent); color: var(--fg);
+    }
+    .grid-pane .tools-bar :focus-visible, .grid-pane .card:focus-visible,
+    .filter-group :focus-visible, .library-panel :focus-visible {
+      outline: 2px solid var(--accent); outline-offset: 2px;
+    }
+    .grid-pane .card:hover { transform: none; }
+    .grid-pane .card .thumb-wrap { background-color: var(--bg-card); }
+    .grid-pane :is(.count, .ai-num) { font-variant-numeric: tabular-nums; }
+    @media (pointer:coarse) {
+      .grid-pane .tools-bar :is(button,select) { min-height: 42px; }
+      .grid-pane .tools-bar input[type=search] { font-size: 16px; }
+    }
+    @media (prefers-reduced-motion:reduce) {
+      .grid-pane *, .library-panel *, .modal * {
+        animation-duration: .01ms !important; transition-duration: .01ms !important;
+        animation-iteration-count: 1 !important; scroll-behavior: auto !important;
+      }
+    }
+
+
+    .workspace-bar .stats .stat-aux, #reviewProgress {opacity:1;color:var(--muted);font-size:12px}
+    #a11yToggleBtn, #themeToggleBtn {opacity:1;min-height:32px}
+    #a11yToggleBtn:not(.on), #themeToggleBtn {background:var(--bg-card);color:var(--fg-2)}
+    #sessionHealthChip {background:var(--bg-card);color:var(--fg);padding:4px 10px;font-size:12px}
+    #sessionHealthChip[aria-expanded=true] {background:var(--surface-2);border-color:var(--accent)}
+    #sessionHealthPanel {margin:10px 0;max-height:42vh;overflow:auto;flex-shrink:0}
+    #bucketsCloseBtn {background:transparent;border:0;color:var(--fg);min-width:32px;min-height:32px}
+    #bucketsPanel .bk-foot input {min-width:0}
+    .thumb-wrap.unavailable .thumb {opacity:0}
+    .thumb-wrap.unavailable::before {
+      content:"";position:absolute;left:50%;top:44%;width:30px;height:22px;
+      transform:translate(-50%,-50%);border:1px dashed var(--muted);border-radius:4px;
+      background:linear-gradient(135deg,transparent 48%,var(--muted) 49% 51%,transparent 52%);
+    }
+    #showLibrary {display:none}
+    #clientPresentBtn {display:inline-flex;align-items:center;gap:5px}
+    #clientPresentBtn[aria-pressed=true] {background:var(--accent);color:var(--on-accent)}
+    #clientPresentBtn .icon {width:15px;height:15px}
+    .workspace-bar {padding-right:120px;flex-wrap:wrap}
+    @media (max-width:900px) {
+      #showLibrary {display:inline-flex}
+      body.hero-revealing #libraryPanel:not(.open) {animation:none;transform:translateX(-100%)}
+      #libraryPanel:not(.open) {visibility:hidden}
+      #libraryPanel {height:100dvh;max-width:85vw}
+      .workspace-bar .stats {flex-wrap:wrap}
+      .workspace-bar .stats .stat-aux {display:none}
+      #filters.tools-bar {justify-content:flex-start;align-items:center;gap:7px}
+      #filters.tools-bar > span[style="flex:1"] {display:none}
+      #filters.tools-bar > :is(select,button) {min-height:38px}
+    }
+    #moreReviewTools { display:none }
+    @media (max-width:640px) {
+      .workspace-bar {padding-right:106px;gap:6px}
+      .workspace-bar .crumb-divider,.workspace-bar .crumb-back {display:none}
+      .workspace-bar .stats {order:3;width:100%;gap:6px}
+      .workspace-bar .lang-switcher {margin-left:auto}
+      #moreReviewTools {display:inline-flex}
+      #filters.tools-bar:not(.expanded-tools)>:not(#showLibrary,#moreReviewTools,#clientPresentBtn,.export-menu,#sessionHealthChip,#exportStatus) {display:none!important}
+      #filters.tools-bar {padding:10px;flex-wrap:wrap}
+      #filters.tools-bar #moreReviewTools {order:1;margin-left:auto}
+      #filters.tools-bar #sessionHealthChip {order:2}
+      #filters.tools-bar .export-status:empty {display:none}
+      .onboard-tip {max-width:calc(100vw - 30px);bottom:102px}
+    }
+    @media (max-width:640px) {
+      #cmpPickTray.show {top:68px;flex-wrap:wrap;gap:6px;border-radius:12px}
+      body:has(#bucketsPanel.show) #cmpPickTray {visibility:hidden}
+    }
+    /* Never obscure delivery or expose the verdict tutorial to a client. */
+    html.pc-client .onboard-tip, body:has(#bucketsPanel.show) .onboard-tip {display:none!important}
+    @media (max-width:640px) {
+      .onboard-tip {display:none}
+      #clientPresentIndicator {bottom:102px;max-width:92vw;width:max-content}
+    }
