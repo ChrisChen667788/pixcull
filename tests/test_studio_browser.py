@@ -352,6 +352,8 @@ def test_provider_consent_barge_in_and_stop(local_page, monkeypatch):
     assert page.is_disabled("#execute")
     page.click("#copilot [data-close]")
     page.wait_for_selector("#copilot", state="hidden")
+    # A dialog's close event runs after its open flag has been cleared.
+    page.wait_for_function("() => turns.stops > 0")
     assert page.evaluate("turns.stops") == 1
 
 
@@ -2963,7 +2965,8 @@ def test_style_scope_cannot_retarget_or_leave_local_rules_unforgettable(local_pa
     assert p.evaluate("job.taste.events") == 0
     p.once("dialog", lambda d: d.accept())
     p.click("#tasteForget")
-    p.wait_for_selector("#tasteForget:disabled")
+    # The button is also disabled while the write is pending.
+    p.wait_for_function("() => !styleEditor.open && tasteForget.disabled")
     p.click("#styleEditor summary")
     p.wait_for_selector("#styleSave:enabled")
     assert p.input_value("#style-detail") == "0" and p.is_disabled("#styleClear")
@@ -5029,6 +5032,7 @@ def test_field_handoff_two_workstations_compare_without_overwrite(local_page):
         other.wait_for_selector("#fieldComparison:has-text('阶段记录一致')")
         other.tap("#fieldStages button:text('延后')")
         other.wait_for_selector("#fieldReminder", state="hidden")
+        other.wait_for_selector("#fieldChoose:enabled")
         other.set_input_files("#fieldPeer", path)
         other.wait_for_selector("#fieldDifferences:has-text('提醒')")
         assert "本机 待补拍 · 已延后" in other.inner_text("#fieldDifferences")
@@ -10232,6 +10236,7 @@ def test_pano_bracket_alternatives_keep_original_ev_gaps_and_overlap(local_page)
     assert "替代待核" in cells.first.inner_text()
     p.click("#panoUndo")
     p.wait_for_selector("#panoUndo:disabled")
+    playwright.expect(cells.nth(1)).to_contain_text("替代待核")
     assert "替代待核" in cells.nth(1).inner_text()
     with p.expect_download() as capture:
         p.click("#panoSave")
@@ -10703,6 +10708,7 @@ def test_agency_quota_region_undo_touch_and_offline_details(local_page, tmp_path
         detail_file.set_input_files(
             {"name": "wrong.json", "mimeType": "application/json", "buffer": b"{}"}
         )
+        a.get_by_text("细节文件不匹配").wait_for()
         assert a.get_by_text("细节文件不匹配").is_visible()
         detail_file.set_input_files(detail)
         a.get_by_text("细节已载入").wait_for()
@@ -11390,6 +11396,7 @@ def test_people_series_group_warning_loupe_and_replaced_output(local_page):
 def test_people_series_preview_changes_reference_and_clears(local_page):
     p, folder = local_page
     _person_series(p, folder, output=False)
+    p.wait_for_function("() => personSeriesCount.textContent.length > 0")
     assert p.is_disabled("#personSeriesVerify")
     p.select_option("#personStage", "measurement")
     p.wait_for_selector("#personSeriesCount:has-text('4 / 4')")
@@ -11517,6 +11524,7 @@ def test_product_slate_adjusts_both_boundaries_and_never_adopts_a_missing_scan(l
     p.click("#productUndo")
     assert not p.locator("#productGrid img").count()
     p.click("#briefSheet [data-close]")
+    p.wait_for_function("() => !slateInput.value")
     assert p.input_value("#slateInput") == "" and p.evaluate("job.revision===0")
 
 
@@ -11707,6 +11715,7 @@ def test_product_repeated_sample_moves_keep_latest_only_and_cancel_on_close(loca
     p.wait_for_function("()=>proofWait.length===2")
     assert p.evaluate("requests") == pytest.approx([0.51, 0.54])
     p.click("#briefSheet [data-close]")
+    p.wait_for_function("() => !skuViews.childElementCount && !skuCardFile.value")
     p.evaluate("()=>proofWait[1]()")
     assert p.evaluate("!skuViews.childElementCount && !skuCardFile.value && job.revision===0")
 
@@ -13269,6 +13278,7 @@ def test_study_empty_balanced_sheet_missing_pairs_scale_and_aggregate(local_page
     p.click("#studyRun")
     p.wait_for_selector("#studyStatus:has-text('七级量表模板')")
     p.click("#pairedDesk [data-close]")
+    p.wait_for_function("() => !studyFile.value")
     assert not p.input_value("#studyFile") and p.evaluate("job.revision") == 0
 
 
@@ -13582,6 +13592,8 @@ def test_bandwidth_lost_disk_manual_retry_and_draft_survives_clear(local_page):
     p.click("#thumbRefresh")
     p.wait_for_selector("#cachedViews:has-text('1 张')")
     p.click("#thumbDesk [data-close]")
+    p.wait_for_selector("#thumbDesk", state="hidden")
+    p.wait_for_selector("#edit-exposure:enabled")
     p.locator("#edit-exposure").press("ArrowRight")
     p.wait_for_selector("#big[src^='blob:']")
     draft = p.input_value("#edit-exposure")
@@ -15308,6 +15320,9 @@ def test_review_keyboard_reverse_lookup_by_number_version_note_and_submit(local_
         assert guest.locator(".reviewHits > div").count() == 1
         key("Tab")
         key("Tab")
+        # The browser can deliver a pending <details> toggle after keyboard navigation.
+        guest.locator("#reviewFind").dispatch_event("toggle")
+        assert guest.evaluate("document.activeElement.getAttribute('aria-label')") == "第 2 张，定位版本"
         key("Enter")
         assert focused("article:nth-child(2) h2")
         key("/")
@@ -15448,6 +15463,7 @@ def test_dispatch_multi_target_touch_rects_drafts_and_per_channel_switch(local_p
             61, abs=0.8
         )
         p.tap("#dispatchUndoBox")
+        playwright.expect(p.get_by_label("人像区域", exact=True).locator("option")).to_have_count(1)
         assert p.get_by_label("人像区域", exact=True).locator("option").count() == 1
         _delivery_draw(p, (0.62, 0.51, 0.9, 0.84), cdp)
         p.select_option("#dispatchKind", "plate")
@@ -16083,6 +16099,7 @@ def test_card_group_page_bounds_clock_and_serial_disagreement(local_page):
     p.wait_for_selector("#cardReport .cardIssue:has-text('拍摄时刻不同')")
     p.click("#cardReport summary:has-text('重复内容')")
     group = p.locator("#cardReport details").filter(has_text="重复内容").last
+    group.get_by_text("1–16 / 35", exact=False).first.wait_for()
     assert "1–16 / 35" in group.inner_text()
     assert "copy_15.jpg" in group.inner_text() and "copy_16.jpg" not in group.inner_text()
     group.get_by_role("button", name="下一页").press("Enter")

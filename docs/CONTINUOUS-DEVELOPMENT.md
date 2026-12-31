@@ -17,7 +17,7 @@ pixcull serve --no-open
 
 | 场景 | 本次处理 | 回归入口 |
 | --- | --- | --- |
-| 选片与交付 | 统一待定复核、交付桶和剪贴板提示，补齐浏览器工作流 | [界面](../tests/test_interface.py) · [重放](../tests/test_studio_replay.py) |
+| 选片与交付 | 保持交接页检索时的键盘焦点，统一待定复核、交付桶和剪贴板提示，补齐浏览器工作流 | [界面](../tests/test_interface.py) · [重放](../tests/test_studio_replay.py) |
 | 多机位入库 | 对 JPEG 主图扫描数据核对结束标记，避免解码器容错掩盖传输中断 | [传输测试](../tests/test_studio_field.py) |
 | 竖拍与镜像 | 核对八种 EXIF 方向，按正确方向展示成品并拦截未归一的交接预览 | [方向测试](../tests/test_studio_orientation.py) |
 | 自动化 | 全部分析失败时，命令行返回非零状态。旧评分表不会充当本次成果 | [失败路径](../tests/test_dead_run_is_legible.py) |
@@ -29,6 +29,27 @@ pixcull serve --no-open
 当前路线图记录 23 项已验收、169 项待专项验收、8 项局部实现。独立摄影师盲评、实体多机位长场次、真人重叠语音与原生双工仍需专门实测。受限客户人像夹具未随项目公开。公开样片和离线合成测试只验证对应路径。
 
 ## 历史下载注意事项
+
+本次已逐一核对 47 个历史标签和 91 个下载附件的大小、摘要与包元数据，并在隔离目录中安装 46 个 wheel，调用它们声明的控制台入口。19 个可显示帮助，27 个缺少 Python 模块。入口可用只代表能够启动命令行。
+
+### 恢复 v2.23.0 至 v2.43.3
+
+这一区间有 27 个历史发布包缺少 `pixcull.cli`。旧的构建清单漏掉 Python 文件，直接从缺失文件的源码包再构建仍会失败。该清单已在 v2.43.4 修复。需要核对历史行为时，在独立目录中从对应 Git 标签直接生成 wheel。下面以 v2.43.3 为例。
+
+```bash
+git clone --depth 1 --branch v2.43.3 https://github.com/ChrisChen667788/pixcull.git pixcull-legacy-2433
+cd pixcull-legacy-2433
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install build
+python -m build --wheel
+python -m pip install dist/pixcull-2.43.3-py3-none-any.whl
+pixcull --help
+```
+
+已从 27 个原始标签对应的提交重建，并逐个验证控制台帮助入口。验证环境为 macOS、Python 3.12 和本机已有的兼容依赖。没有重新发布旧附件，也没有逐版本复测全部功能。日常使用建议选择上方的稳定版。
+
+### 其他版本差异
 
 - v2.46.0 与 v2.47.0 目前都指向 `f856bfc`，两个下载页的包版本均为 2.47.0。追溯 v2.46 源码请查看 [2e2b466](https://github.com/ChrisChen667788/pixcull/commit/2e2b466)，不要把 v2.46.0 标签当成一个独立的已构建版本。
 - v2.22.0 只有 wheel 附件。v0.7.0 未附安装包，该标签的项目元数据仍写作 0.1.0。

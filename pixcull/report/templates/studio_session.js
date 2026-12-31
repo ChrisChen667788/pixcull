@@ -7537,7 +7537,9 @@ const fieldMonitor = (() => {
       }
     }
     search.oninput=locate;
-    find.ontoggle=locate;
+    // Opening via "/" already populated the list. A deferred toggle may
+    // arrive after Tab has focused a hit. Rebuilding it would discard focus.
+    find.ontoggle=()=>{if(!hits.contains(document.activeElement)) locate();};
     document.addEventListener('keydown',ev=>{
       if (ev.defaultPrevented || ev.isComposing || ev.ctrlKey || ev.metaKey) return;
       if (waiting) {
