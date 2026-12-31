@@ -27,6 +27,7 @@ const openDispatch = (() => {
   const board=$('dispatchCanvas'), sketch=$('dispatchSketch'), kind=$('dispatchKind');
   let draft={}, edits=[], guide=null, drag=null, impact=null, bus=null, expiryTimer=0;
   const busy=()=>desk.getAttribute('aria-busy')==='true';
+  let undoTouch=null, touchHandled=false;
   const sketches=new Map();
   const pointOf=e=>{
     const rect=board.getBoundingClientRect();
@@ -43,6 +44,8 @@ const openDispatch = (() => {
     $('dispatchUndoBox').disabled=false;
   }
   function hideGuide() {
+    undoTouch=null;
+    touchHandled=false;
     drag=guide=null;
     board.width=board.height=0;
     sketch.hidden=true;
@@ -99,12 +102,37 @@ const openDispatch = (() => {
     status('已添加'+risks[key]+' '+(d.index+1)+'。请核对所有区域。');
   }
   $('dispatchHide').onclick=()=>{hideGuide();$('dispatchGuide').focus();};
-  $('dispatchUndoBox').onclick=()=>{
-    if(!edits.length) return;
+  const undoBox=$('dispatchUndoBox');
+  function undoMask(){
+    if(busy() || !edits.length || undoBox.disabled) return;
     draft=edits.pop();
-    $('dispatchUndoBox').disabled=!edits.length;
+    undoBox.disabled=!edits.length;
     for(const k of Object.keys(inputs))fillRegion(k);
     invalidate();paint();status('已撤销标记，请重新核对副本。');
+  }
+  // After drawing on the canvas a touch release can arrive without a click.
+  // Resolve that gesture once. Preserve mouse and keyboard activation.
+  undoBox.onpointerdown=e=>{
+    touchHandled=false;
+    undoTouch=e.pointerType==='touch' && e.isPrimary && e.button===0 && !busy()
+      ? {id:e.pointerId,x:e.clientX,y:e.clientY,history:edits,count:edits.length} : null;
+  };
+  undoBox.onpointercancel=()=>{undoTouch=null;};
+  undoBox.onpointerup=e=>{
+    const down=undoTouch;
+    if(!down || down.id!==e.pointerId) return;
+    undoTouch=null;
+    touchHandled=true;
+    const bounds=undoBox.getBoundingClientRect();
+    if(edits!==down.history || edits.length!==down.count ||
+       Math.hypot(e.clientX-down.x,e.clientY-down.y)>12 ||
+       e.clientX<bounds.left || e.clientX>bounds.right ||
+       e.clientY<bounds.top || e.clientY>bounds.bottom) return;
+    undoMask();
+  };
+  undoBox.onclick=e=>{
+    if(touchHandled && e.detail>0){touchHandled=false;return;}
+    undoMask();
   };
   const resizeBoard=new ResizeObserver(()=>{if(guide)paint();});
   resizeBoard.observe(board);

@@ -15468,6 +15468,26 @@ def test_dispatch_multi_target_touch_rects_drafts_and_per_channel_switch(local_p
         )
         undo = p.locator("#dispatchUndoBox")
         undo.evaluate("button => button.scrollIntoView({block:'center', behavior:'instant'})")
+        # Exercise a touch release even when the browser suppresses its
+        # compatibility click after a canvas drag. A later click must not
+        # consume the preceding edit as well.
+        undo.evaluate("""button => {
+          const r=button.getBoundingClientRect();
+          const send=(type,x)=>button.dispatchEvent(new PointerEvent(type,{
+            pointerId:9, pointerType:"touch", isPrimary:true,
+            clientX:x, clientY:r.top+r.height/2, bubbles:true
+          }));
+          const center=r.left+r.width/2;
+          send("pointerdown",center);send("pointercancel",center);
+          send("pointerdown",center);send("pointerup",r.right+20);
+          if (document.querySelectorAll("[aria-label=人像区域] option").length!==2)
+            throw Error("cancelled gesture removed a mask");
+          send("pointerdown",center);send("pointerup",center);
+        }""")
+        assert p.get_by_label("人像区域", exact=True).locator("option").count() == 1
+        undo.dispatch_event("click", {"detail": 1})
+        _delivery_draw(p, (0.62, 0.51, 0.9, 0.84), cdp)
+        undo.evaluate("button => button.scrollIntoView({block:'center', behavior:'instant'})")
         undo.tap()
         p.wait_for_selector("#dispatchStatus:has-text('已撤销标记')")
         playwright.expect(p.get_by_label("人像区域", exact=True).locator("option")).to_have_count(1)
@@ -16221,11 +16241,18 @@ def test_sync_pair_hidden_suspends_without_automatic_restart(local_page):
     assert page.evaluate("job.revision===0 && recipe.exposure===0.05")
 
 
-@pytest.mark.parametrize("mode", ["quiet", "auto", "lost"])
+@pytest.mark.parametrize("mode", ["quiet", "quiet-cold", "auto", "lost"])
 def test_analysis_interrupt_background_manual_and_signal_loss(local_page, monkeypatch, mode):
     from pixcull import studio_thumbnails
     from pixcull.studio_resources import Budget
 
+    # A fresh worker can poll the detector before the first measurement.
+    # Make both histories deterministic, regardless of test order or CI group.
+    cold = mode == "quiet-cold"
+    if cold:
+        mode = "quiet"
+    readiness = iter([False] if cold else [])
+    monkeypatch.setattr(studio._detection_preparation, "ready", lambda: next(readiness, True))
     gate = Budget(probe=lambda: (0, 1))
     monkeypatch.setattr(studio, "budget", gate)
     monkeypatch.setattr(studio_thumbnails, "budget", gate)
@@ -16257,10 +16284,14 @@ def test_analysis_interrupt_background_manual_and_signal_loss(local_page, monkey
         """lost => {
       const original = api;
       window.actions = [];
+      window.preparingPolls = [];
       api = (action, ...args) => {
         actions.push(action);
         if (lost && action === 'pauseRequest') return Promise.reject(Error('lost'));
-        return original(action, ...args);
+        return original(action, ...args).then(result => {
+          if (action === 'step' && result.preparing) preparingPolls.push(result.done);
+          return result;
+        });
       };
       window.visibility = value => {
         Object.defineProperty(document, 'hidden', {value, configurable:true});
@@ -16311,7 +16342,10 @@ def test_analysis_interrupt_background_manual_and_signal_loss(local_page, monkey
     assert p.evaluate("job.done") == len(reads) == expected
     assert p.get_attribute("#pickRail", "aria-label") == "继续检测"
     assert p.inner_text("#configure").strip() == "继续检测"
-    assert p.evaluate("actions.filter(x=>x==='step').length===1 && !progress.hidden")
+    assert p.evaluate("preparingPolls") == ([0] if cold else [])
+    assert p.evaluate("actions.filter(x=>x==='step').length") == 1 + int(cold)
+    assert p.evaluate("!actions.slice(actions.indexOf('pauseRequest')).includes('step')")
+    assert not p.is_hidden("#progress")
     assert p.evaluate("actions.includes('pause')") == (mode == "lost")
     if mode == "quiet":
         assert "后台" in p.inner_text("#status")
