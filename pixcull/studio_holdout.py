@@ -151,6 +151,27 @@ def inspect_copy(raw, omit, checkpoint):
     return report
 
 
+def _conflicted_comparison(doc):
+    """Legacy pairs have just indices and a winner. Never ignore explicit provenance."""
+    for comparison in doc.get("comparisons", []):
+        if not isinstance(comparison, dict):
+            raise ValueError("比片记录必须为独立对象")
+        if (
+            comparison.get("origin", "human") != "human"
+            or comparison.get("role", "photographer") != "photographer"
+            or comparison.get("choice", "preferred") != "preferred"
+            or comparison.get("source", doc.get("source")) != doc.get("source")
+            or comparison.get("status", "complete") != "complete"
+            or comparison.get("intent") == "technical"
+            or comparison.get("consent", True) is not True
+            or comparison.get("undone", False) is not False
+            or comparison.get("disputed", False) is not False
+            or "undo" in comparison
+        ):
+            return True
+    return False
+
+
 def audit(snapshot, *, checkpoint=None):
     """Recompute from scratch on every run, without reading previous models or metrics."""
     if snapshot.get("schema") != "pixcull.holdout.v1" or not isinstance(
@@ -169,6 +190,12 @@ def audit(snapshot, *, checkpoint=None):
         or doc.get("consent") is not True
         or doc.get("disputed") is not False
     }
+    # Removing only the bad pair would leave a potentially derived keep set in the fold.
+    conflicts = {
+        doc["shoot"] for doc in docs
+        if doc["shoot"] not in revoked and doc["shoot"] not in blocked and _conflicted_comparison(doc)
+    }
+    blocked.update(conflicts)
     assets = defaultdict(set)
     for d in docs:
         hashes = d.get("assets", [])
@@ -189,6 +216,8 @@ def audit(snapshot, *, checkpoint=None):
             excluded["withdrawn"] += 1
             continue
         if shoot in blocked:
+            if shoot in conflicts:
+                reasons["comparison"] += 1
             if doc.get("disputed") is not False:
                 reasons["disputed"] += 1
             if doc.get("status") != "complete":
@@ -219,6 +248,14 @@ def audit(snapshot, *, checkpoint=None):
                 "tested": len(reports),
                 "candidate": len(valid),
                 "fallback": len(reports) - len(valid),
+                "regressed": sum(
+                    any(
+                        row["base"][metric] is not None
+                        and row["candidate"][metric] < row["base"][metric]
+                        for metric in ("f1", "winRate")
+                    )
+                    for row in reports
+                ),
                 "newCriticalMisses": sum(v["candidate"]["newCriticalMisses"] for v in reports),
                 # Keep the same per-genre order for both axes. No original identifiers.
                 "folds": [
@@ -226,6 +263,7 @@ def audit(snapshot, *, checkpoint=None):
                         "fold": index,
                         "fit": row["fit"],
                         "evidence": row["evidence"],
+                        "independent": row["independent"],
                         "groupCount": row["groupCount"],
                         "base": row["base"],
                         "candidate": row["candidate"],
@@ -247,7 +285,7 @@ def audit(snapshot, *, checkpoint=None):
                 )
                 # Recovering a different critical frame cannot offset losing one that
                 # the baseline preserved, even when the aggregate miss count is flat.
-                lost = summary["newCriticalMisses"] > 0
+                lost = summary["newCriticalMisses"] > 0 or summary["regressed"] > 0
                 summary["status"] = "inspect" if gain and not lost else "keepBaseline"
             item[key] = summary
         result[genre] = item

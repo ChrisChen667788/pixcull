@@ -78,3 +78,30 @@ def test_100_target_queue_keeps_members_when_work_moves_to_acceptance(monkeypatc
     assert updated[0]["status"] == "待专项验收"
     with pytest.raises(ValueError):
         release_plan.development_batch(rows[18:])
+
+
+def test_followup_150_is_stable_and_does_not_replace_the_100(monkeypatch, capsys):
+    import json
+    import sys
+    from dataclasses import replace
+
+    from scripts import release_plan
+
+    rows = targets()
+    subset = release_plan.development_batch(rows, 150)
+    assert len(subset) == len({r.index for r in subset}) == 150
+    assert subset[0].index == 3 and subset[-1].index == 173
+    assert {r.index for r in subset}.isdisjoint({1, 2, 4, 5, 12, 33, 104, 116, 158, 165, 167})
+    rows[2] = replace(rows[2], status="已验收")
+    rows[1] = replace(rows[1], status="局部实现")
+    monkeypatch.setattr(release_plan, "targets", lambda: rows)
+    monkeypatch.setattr(sys, "argv", ["release_plan.py", "--batch-150", "--json"])
+    release_plan.main()
+    current = json.loads(capsys.readouterr().out)
+    assert [r["index"] for r in current] == [r.index for r in subset]
+    assert current[0]["status"] == "已验收"
+    with pytest.raises(ValueError):
+        release_plan.development_batch(rows[:172], 150)
+    with pytest.raises(SystemExit):
+        monkeypatch.setattr(sys, "argv", ["release_plan.py", "--batch", "--batch-150"])
+        release_plan.main()

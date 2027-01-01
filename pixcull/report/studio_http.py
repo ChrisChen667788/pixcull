@@ -76,11 +76,14 @@ def _dispatch(handler, path):
 
             req = json.loads(data)
             proof = path.endswith("proof")
-            payload = (thumbnail if proof else studio.render_preview)(req)
+            motion = []
+            payload = thumbnail(req) if proof else studio.render_preview(req, motion=motion)
             paired = not proof and "syncStamp" in req
             handler.send_response(200)
             handler.send_header("Content-Type", "application/octet-stream" if paired else "image/jpeg")
             handler.send_header("Content-Length", str(len(payload)))
+            if motion:
+                handler.send_header("X-PixCull-Brush", json.dumps(motion, allow_nan=False))
             handler.send_header("Cache-Control", "private, no-store")
             handler.end_headers()
             return handler.wfile.write(payload)

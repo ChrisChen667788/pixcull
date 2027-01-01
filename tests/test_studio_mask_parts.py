@@ -251,3 +251,38 @@ def test_color_png_with_different_channel_low_bits_needs_a_native_decoder(tmp_pa
     with pytest.raises(ValueError, match="高位深 PNG"):
         edit._decode(path)
     assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("orientation", range(1, 9))
+@pytest.mark.parametrize("mirror", [True, False])
+def test_inverse_brush_step_matches_native_projection_and_cache(tmp_path, orientation, mirror):
+    from PIL import Image
+
+    path = tmp_path / "asymmetric.jpg"
+    exif = Image.Exif()
+    exif[274] = orientation
+    Image.new("RGB", (319, 207), "gray").save(path, exif=exif)
+    native = (207, 319) if orientation > 4 else (319, 207)
+    original = {"aspect": "3:2", "rotate": 3, "mirror": not mirror, "straighten": -3}
+    part = BASE | {"x": 0.5, "anchor": original, "op": "subtract"}
+    for index, aspect in enumerate(("1:1", "4:5", "16:9")):
+        recipe = {
+            "aspect": aspect, "x": -20, "y": 15, "mirror": mirror,
+            "rotate": (orientation + index) % 4, "straighten": 2,
+            "masks": [MASK | {"anchor": {}, "parts": [part]}],
+        }
+        delta = []
+        data = edit.jpeg(path, recipe, 200, motion=delta)
+        cached = []
+        assert edit.jpeg(path, recipe, 200, motion=cached) == data and cached == delta
+        transform = np.array(delta).reshape(2, 3)
+        here = edit._placed(recipe, native)["masks"][0]["parts"][0]
+        centre = np.array([here["x"], here["y"]])
+        np.testing.assert_allclose(transform @ [*centre, 1], [0.5, 0.5], atol=1e-10)
+        for step in ([0.05, 0], [0, -0.005]):
+            x, y = transform @ [*(centre + step), 1]
+            moved = part | {"x": x, "y": y}
+            updated = recipe | {"masks": [MASK | {"anchor": {}, "parts": [moved]}]}
+            result = edit._placed(updated, native)["masks"][0]["parts"][0]
+            np.testing.assert_allclose([result["x"], result["y"]], centre + step, atol=1e-10)
+    assert part["x"] == part["y"] == 0.5 and part["anchor"] == original

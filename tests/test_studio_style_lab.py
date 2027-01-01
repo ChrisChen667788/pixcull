@@ -358,3 +358,36 @@ def test_two_saved_histories_independent_after_forgetting_one(two_sessions):
     assert after["model"] == before["model"] and after["after"] == before["after"]
     assert len(call(1, "tasteVersions")["sources"]) == 1
     assert call(1, "tasteReport")["events"] == []
+
+
+def test_invalid_observations_and_lost_subject_never_explain_a_preference():
+    from pixcull import studio_taste as taste
+
+    ref = {"frontal": True, "area": 0.3, "laugh": 0.9}
+    lost = {"score": 0.5, "subject": 1, "metrics": {"people": [ref]}}
+    assert taste.evidence(lost) == {}
+    for value in (None, "unknown", -1, float("inf"), float("nan"), 10**500):
+        broken = {"frontal": value, "area": value, "laugh": value}
+        bad = {"score": 0.5, "metrics": {"detail": value, "people": [broken]}}
+        assert taste.evidence(bad) == {}
+        clean = {"score": 0.5, "metrics": {"detail": 44, "people": [ref]}}
+        assert lab.factors([clean, bad], [0, 1], [0, 1], dict.fromkeys(taste.AXES, 2)) == []
+    mixed = {"metrics": {"detail": 0, "people": [None, {"area": "bad"}, ref]}}
+    assert taste.evidence(mixed) == {"detail": 0.0, "frontal": 1.0, "area": 0.3, "laugh": 0.9}
+
+
+def test_three_rank_factors_are_real_and_shared_by_the_entire_comparison():
+    rows = [
+        {"score": 0.5, "metrics": {"detail": 200, "people": [
+            {"frontal": True, "area": 0.8, "laugh": 0.5}
+        ]}},
+        {"score": 0.5, "metrics": {"detail": 199, "people": [
+            {"frontal": False, "area": 0.3, "laugh": 0.8}
+        ]}},
+    ]
+    factors = lab.factors(rows, [0, 1], [0, 1], dict.fromkeys(["frontal", "detail", "area", "laugh"], 1))
+    assert [f["field"] for f in factors] == ["frontal", "area", "laugh"]
+    assert [f["effect"] for f in factors] == pytest.approx([0.04, 0.02, -0.012])
+    assert factors[0]["values"] == [1.0, 0.0]
+    rows.append({"score": 0.5, "metrics": {}})
+    assert not lab.factors(rows, [0, 1, 2], [0, 1, 2], {"detail": 1, "area": 2})

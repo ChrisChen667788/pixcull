@@ -407,7 +407,7 @@ function createCardCheck() {
         const part=node('p');
         if(row.reason)part.append(node('span',pairReasons[row.reason]||'需要人工核对','cardIssue'));
         if(ids.length>count)part.append(node('small','第 '+(index+1)+' 组 · '+(offset+1)+'–'+(offset+count)+' / '+ids.length));
-        render(part,ids.slice(offset,offset+count));
+        render(part,ids.slice(offset,offset+count),row);
         batch.append(part);
         shown+=count;
         offset+=count;
@@ -433,8 +433,12 @@ function createCardCheck() {
   }
   function sideReport(data) {
     const { files, identical, common, onlyA, onlyB, conflicts, copies, unassigned, unmatched } = data;
-    text('cardCompareNote', (identical ? '文件内容与份数一致' : '两侧文件有差异') +
-      ' · 同名异片 ' + conflicts.length + ' 组 · 机身未知 ' + unassigned.length + ' 份');
+    const reviews = data.copyReview || [];
+    const uncertain = new Set(reviews.filter(row => row.ambiguous).map(row => files[row.ids[0]].group));
+    text('cardCompareNote', (reviews.length ? '副本待核 ' + reviews.length + ' 组 · ' : '') + (identical ? '文件内容与份数一致' : '两侧文件有差异') +
+      ' · 同名异片 ' + conflicts.length + ' 组' +
+      (data.renamed?.length ? ' · 同片异名 ' + data.renamed.length + ' 对' : '') +
+      ' · 机身未知 ' + unassigned.length + ' 份');
     const notes = {
       sameFilesystem: ['同一文件系统', '一旦离线，两个目录都可能无法访问。请另存一份到独立设备。'],
       samePhysicalDevice: ['同一物理盘的不同分区', '两个卷共用同一设备。请把另一份备份放到独立设备。'],
@@ -455,12 +459,28 @@ function createCardCheck() {
       stats.append(cell);
     }
     results.append(stats);
+    // Both the roll-up and the file list are paged. Camera counts are based
+    // on exact contents and multiplicity, never on matching file names.
+    if (data.byCamera?.length) {
+      const bodies = node('div', null, 'cardBodies');
+      bodies.append(node('small', '按机身查看两侧份数。未配对多的排在前面，机身未知的文件单列。'));
+      cardList(bodies, '按机身核对', data.byCamera, (part, [body]) => {
+        const line = node('span', null, 'sourceRecord');
+        const info = node('span');
+        info.append(node('b', body.camera ? '机身 ' + body.camera : '机身未知'),
+          node('small', '来源 A　' + body.A + ' 份 · 未配对 ' + body.onlyA + ' 份'),
+          node('small', '来源 B　' + body.B + ' 份 · 未配对 ' + body.onlyB + ' 份'));
+        line.append(node('strong', body.onlyA || body.onlyB ? '核对' : '齐全'), info);
+        part.append(line);
+      });
+      results.append(bodies);
+    }
     const file = (i) => {
       const f = files[i];
       const row = node('span', null, 'sourceRecord');
       const info = node('span');
       info.append(node('b', f.name),
-        node('small', ['内容组 ' + f.group, f.camera?.slice(0, 6) || '机身未知',
+        node('small', ['内容组 ' + f.group, f.camera || '机身未知',
           f.sequence && '帧 ' + f.sequence].filter(Boolean).join(' · ')),
         node('small',cardTime(f)));
       row.append(node('strong', f.side), info);
@@ -469,16 +489,34 @@ function createCardCheck() {
     function section(title,rows){
       cardList(results,title,rows,(part,ids)=>{for(const i of ids)part.append(file(i));});
     }
+    if (reviews.length) {
+      cardList(results,'副本待核',reviews,(part,ids,group)=>{
+        const label = ['A ' + group.A + ' 份 · B ' + group.B + ' 份'];
+        if (group.formats) label.push('内容相同但扩展名不同，请确认实际格式');
+        if (group.ambiguous) label.push('配对不唯一，无法确定各副本的对应关系');
+        part.append(node('span',label.join(' · '),'cardIssue'));
+        for (const i of ids) part.append(file(i));
+      });
+      results.append(node('small','已计入上方份数。配对不唯一时只在本组列出候选，请逐份核对。'));
+    }
     section('同名异片', conflicts);
+    if (data.renamed?.length) {
+      section('同片异名', data.renamed);
+      results.append(node('small', '按内容先对齐同路径、再对齐同名，余下副本按清单顺序计数。配对不代表改名来源，移除副本前请核对两侧文件。'));
+    }
     section('跨来源 RAW 与 JPEG 候选', data.crossPairs || []);
     section('机身、时间或份数待核', data.crossIssues || data.crossUncertain || []);
     if(data.crossPairs?.length || data.crossUncertain?.length)
       results.append(node('small','同名 RAW 和 JPEG 仅在机身与拍摄时刻一致、两侧各一份时列为候选。两种格式不能互作备份。'));
-    section('A 未配对', unmatched.A);
-    section('B 未配对', unmatched.B);
+    for (const side of ['A','B']) {
+      const certain = unmatched[side].filter(i => !uncertain.has(files[i].group));
+      const pending = unmatched[side].length - certain.length;
+      section(side + ' 未配对', certain);
+      if (pending) results.append(node('small',side + ' 另有 ' + pending + ' 份未配对，请展开「副本待核」确认。'));
+    }
     section('两侧都有的内容', copies);
     section('机身未知', unassigned);
-    results.append(node('small', '按内容和份数配对。同内容多份时按目录顺序列出余项。结果仅代表本次核对。'));
+    results.append(node('small', '按内容和份数核对，结果仅代表本次检查。相同内容无法证明备份设备彼此独立。'));
   }
   async function compareCards() {
     if (!progress?.report || pending || check.disabled) return;
@@ -581,7 +619,8 @@ function createCardCheck() {
     const count = Object.keys(cards).length;
     text('cardNote', [files.length + ' 份文件', count ? count + ' 个来源子目录' : '当前目录',
       bodies.size ? bodies.size + ' 台已知机身' : '机身未知',
-      zones.size ? zones.size + ' 个已知时区' : '时区未知'].join(' · '));
+      zones.size ? zones.size + ' 个已知时区' : '时区未知'].join(' · ') +
+      (pending.length ? '。还有 ' + pending.length + ' 份待核，暂不能对照或入库。' : ''));
     if (!pending.length) panel.append(node('small', '当前目录 A · 来源子目录统计'));
     const flags = node('div', null, 'cardCounts');
     for (const [n, label] of [[twins.length, '同内容目录组'], [conflicts.length, '同名异片'], [copies.length, '重复内容']]) {
@@ -602,6 +641,12 @@ function createCardCheck() {
           part.append(row);
         }
       });
+    }
+    if (pending.length) {
+      const writing = pending.filter(i => files[i].state === 'pending').length;
+      panel.append(node('small', writing
+        ? writing + ' 份可能仍在写入。传输结束后至少等 1 秒再重新预检。若仍未就绪，请核对空文件、拍摄设备时间和读卡器连接。'
+        : '展开待核文件，检查离线、不可读或内容有变化的文件，重新连接后再次预检。'));
     }
     group('待核文件', pending);
     cardList(panel,'子目录内容与份数相同',twins,(part,names)=>part.append(names.join('　/　')));
@@ -2130,20 +2175,23 @@ function eventTimeStudy(host, report, valid) {
     const report = node('details',null,'sportManifest');
     const hold = tasks.filter(t=>t.held || t.issues.length);
     const allowed = tasks.filter(t=>!t.media.blocked);
+    const repeat = tasks.filter(t=>t.bibRounds > 1);
     report.append(node('summary','分发清单 · ' + allowed.length + ' 项待逐张核实 / ' +
       (tasks.length-allowed.length) + ' 项暂缓'));
     const filter = node('select'), body = node('div');
     filter.setAttribute('aria-label','筛选分发清单');
-    for (const [name,rows] of [['所有任务',tasks],['冲突或归属待核',hold],['待逐张核实',allowed]])
+    for (const [name,rows] of [['所有任务',tasks],['冲突或归属待核',hold],['待逐张核实',allowed],['跨场复用号码',repeat]])
       filter.add(new Option(name + ' · ' + rows.length,filter.length));
     const renderRows = () => {
       body.replaceChildren();
-      const group = [tasks,hold,allowed][filter.selectedIndex];
+      const group = [tasks,hold,allowed,repeat][filter.selectedIndex];
       for (const t of group) {
         const line=node('div'),who=button(t.key+' · '+t.stage+' / '+t.scope[1]+' · '+t.identity,()=>{
           if (valid()) locate(t.key);
         });
         const blocked=t.candidates.filter(r=>r.attempt && (r.issues.length || t.issues.length));
+        if (t.bibRounds > 1)
+          line.append(node('small', t.scope[2] + ' 号 · ' + t.bibRounds + ' 场复用，请按场次核对', 'bibRounds'));
         line.append(who,node('small', t.count + ' 张合格 · ' + t.held + ' 张待核 · ' +
           (t.media.blocked || '须逐张核对同框和收件代号')));
         for (const r of blocked.slice(0,3)) {
@@ -2161,6 +2209,9 @@ function eventTimeStudy(host, report, valid) {
   }
   function mediaPanel(task, result) {
     const panel = node('div', null, 'mediaProof'), access = task.media;
+    if (task.bibRounds > 1)
+      panel.append(node('small', task.scope[2] + ' 号跨场复用 · 仅限 ' + task.stage +
+        ' / ' + task.scope[1] + ' → ' + task.identity, 'bibRounds'));
     if (access.blocked) {
       panel.append(node('small', '媒体席 · ' + access.blocked));
       return panel;

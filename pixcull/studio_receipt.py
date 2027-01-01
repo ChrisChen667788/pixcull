@@ -6,7 +6,6 @@ import re
 import uuid
 from pathlib import Path
 
-from pixcull.studio_edit import receipt_path
 from pixcull.studio_proof import digest
 
 
@@ -25,6 +24,8 @@ def project_for(directory, base):
 
 
 def index(project, state, result, side, kind, *, pending=None):
+    from pixcull.studio_edit import receipt_path
+
     variants = []
     for output in result.get("variants") or [result]:
         directory = Path(output["directory"])
@@ -59,6 +60,8 @@ def summary(state):
 
 
 def _verified(project, state, items, request):
+    from pixcull.studio_edit import receipt_path
+
     current = summary(state)
     if not current or current["batch"] != request.get("batch"):
         raise ValueError("输出批次或项目已变更，请重新打开项目")

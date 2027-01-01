@@ -47,7 +47,7 @@ def test_recognition_languages_use_only_configured_local_files(monkeypatch, tmp_
     assert studio.command({"action": "voiceLanguages"})["whisper"] is False
     (tmp_path / "weights.safetensors").write_bytes(b"fixture")
     assert studio.command({"action": "voiceLanguages"}) == {"whisper": True}
-    for locale, actual in [("ja", "ja"), ("mixed", "zh"), ("en", "en")]:
+    for locale, actual in [("ja", "ja"), ("mixed", "zh"), ("zh-fast", "zh"), ("en", "en")]:
         reply = studio.command(signal(speechLanguage=locale, partial=True, path="ignore"))
         assert reply["partial"] and "12枚" in reply["text"]
         assert calls[-1]["path_or_hf_repo"] == str(tmp_path.resolve())
@@ -57,7 +57,7 @@ def test_recognition_languages_use_only_configured_local_files(monkeypatch, tmp_
         else:
             assert "ストップ" not in calls[-1]["initial_prompt"]
         assert not calls[-1]["condition_on_previous_text"]
-    assert len(calls) == 3
+    assert len(calls) == 4
     for cue, lang, partial, field in [
         (True, "ja", False, False),
         ("seven", "ja", False, False),
@@ -550,3 +550,149 @@ def test_actual_spawned_voice_pipe_preserves_pcm_and_language_between_calls():
         assert worker.warm and ready == [worker.process.pid] * 3
     finally:
         worker.close()
+
+
+def test_cold_direct_utterance_prepares_once_and_never_extends_audio_deadline(monkeypatch):
+    sent, budgets = [], []
+    answers = iter(["ready", "", "ready", "停止", "ready", "下一张"])
+    worker = studio_recognizer.LocalRecognizer(timeout=3, preload_timeout=8)
+    worker.pipe = SimpleNamespace(
+        poll=lambda t: budgets.append(t) or True,
+        recv=lambda: next(answers),
+        send=sent.append,
+    )
+    monkeypatch.setattr(studio_recognizer.time, "monotonic", lambda: 0)
+    assert worker.transcribe([1])["text"] == "停止"
+    assert worker.transcribe([2])["text"] == "下一张"
+    assert sent == [(None, {}), ([1], {}), ([2], {})]
+    assert budgets == [3, 8, 3, 3, 3, 3]
+
+
+@pytest.mark.parametrize("during", ["preload", "audio"])
+def test_cancel_during_last_poll_discards_late_reply_and_never_replays(during):
+    import threading
+
+    sent = []
+    cancelled = threading.Event()
+    worker = studio_recognizer.LocalRecognizer(timeout=3, preload_timeout=8)
+    answers = iter(["ready", "", "ready", "late", "ready", "next"])
+
+    def receive():
+        reply = next(answers)
+        if reply == ("" if during == "preload" else "late"):
+            cancelled.set()
+        return reply
+
+    worker.pipe = SimpleNamespace(poll=lambda _: True, recv=receive, send=sent.append)
+    with pytest.raises(studio_recognizer.RecognitionCancelledError):
+        worker.transcribe([1], cancel_event=cancelled)
+    assert sent == [(None, {})] + ([] if during == "preload" else [([1], {})])
+    if during == "audio":
+        assert worker.transcribe([2])["text"] == "next"
+        assert sent.count(([1], {})) == 1
+
+
+def test_caption_waits_for_model_only_before_strict_stop_deadline(monkeypatch):
+    from pixcull.studio_voice import Turns
+
+    registry = Turns(lifetime=60, caption_timeout=1.5)
+    key = "0" * 32
+    state = registry.begin(key)
+    waits = []
+
+    def wait(predicate, timeout):
+        waits.append(timeout)
+        if len(waits) == 1:
+            registry.decoder_ready(state)
+        else:
+            registry.end_caption(state)
+        return predicate()
+
+    try:
+        assert registry.start_caption(state, loading=True, load_budget=50)
+        monkeypatch.setattr(registry._lock, "wait_for", wait)
+        assert registry.finish(state)
+        assert waits == [50, 1.5]
+    finally:
+        registry.end(key)
+
+def test_fast_zh_preload_and_failure_are_local_and_never_retranscribed(monkeypatch, tmp_path):
+    calls = []
+    monkeypatch.setattr(assistant, "_local_whisper", lambda: tmp_path)
+
+    def local(samples, **kwargs):
+        calls.append((samples is None, kwargs))
+        if samples is not None:
+            raise ValueError("invalid")
+        return {"text": ""}
+
+    monkeypatch.setattr(studio_recognizer.recognizer, "transcribe", local)
+    monkeypatch.setattr(studio_recognizer.chinese, "transcribe", lambda *a, **kw: pytest.fail())
+    result = studio.command({"action": "voicePrepare", "speechLanguage": "zh-fast"})
+    assert result["ready"] and not result["streaming"]
+    with pytest.raises(ValueError, match="MLX Whisper"):
+        studio.command(signal(speechLanguage="zh-fast", initial_prompt="private prompt"))
+    assert [s for s, _ in calls] == [True, False]
+    assert calls[1][1]["language"] == "zh" and "private" not in calls[1][1]["initial_prompt"]
+    with pytest.raises(ValueError, match="流式"):
+        studio.command(signal(speechLanguage="zh-fast", streamOffset=0, partial=True))
+
+
+def test_alignment_import_uses_real_source_only_when_accessed(tmp_path, monkeypatch):
+    import importlib.util
+
+    path = tmp_path / "signal"
+    path.mkdir()
+    (path / "__init__.py").write_text("loaded = 17\n")
+    loader = studio_recognizer._DeferSignal
+    search = [str(tmp_path)]
+    assert loader.find_spec("other.signal", search) is None
+    assert loader.find_spec("scipy.signal", search, object()) is None
+    spec = loader.find_spec("scipy.signal", search)
+    assert isinstance(spec.loader, importlib.util.LazyLoader)
+    signal = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, spec.name, signal)
+    namespace = vars(signal)
+    spec.loader.exec_module(signal)
+    assert "loaded" not in namespace
+    assert signal.loaded == 17
+
+
+def test_whisper_import_restores_finders_after_failed_import(monkeypatch):
+    import builtins
+
+    original = builtins.__import__
+    initial = list(sys.meta_path)
+    monkeypatch.delitem(sys.modules, "mlx_whisper", raising=False)
+    monkeypatch.delitem(sys.modules, "scipy.signal", raising=False)
+    monkeypatch.setattr(studio_recognizer.multiprocessing, "current_process",
+                        lambda: SimpleNamespace(daemon=True))
+
+    def fail(name, *args, **kwargs):
+        if name == "mlx_whisper":
+            assert studio_recognizer._DeferSignal in sys.meta_path
+            raise ImportError("local package unavailable")
+        return original(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", fail)
+    with pytest.raises(ImportError):
+        studio_recognizer._whisper_imports()
+    assert sys.meta_path == initial
+
+
+def test_phase_report_limits_metadata_and_distinguishes_preload_and_warm():
+    client = studio_recognizer.LocalRecognizer()
+    messages = iter([
+        "ready", ("", {"weightsMs": 0, "importsMs": 0, "path": "private", "recognizeMs": True}),
+        "ready", ("ok", {"recognizeMs": 0, "weightsMs": -1, "importsMs": 10**12}),
+        "ready", "not measured",
+    ])
+    sent = []
+    client.pipe = SimpleNamespace(poll=lambda _: True, recv=lambda: next(messages), send=sent.append)
+    cold, warm = {}, {}
+    assert client.transcribe(None, timing=cold) == {"text": ""}
+    assert client.transcribe(b"a", timing=warm) == {"text": "ok"}
+    assert client.transcribe(b"b") == {"text": "not measured"}
+    assert cold == {"cold": True, "startupMs": 0, "totalMs": cold["totalMs"], "weightsMs": 0, "importsMs": 0}
+    assert warm == {"cold": False, "startupMs": 0, "totalMs": warm["totalMs"], "recognizeMs": 0}
+    assert [opts for _, opts in sent] == [{"_measure": True}, {"_measure": True}, {}]

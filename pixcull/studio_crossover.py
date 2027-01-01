@@ -31,7 +31,7 @@ def _rank(values, p):
     return sorted(values)[max(0, math.ceil(len(values) * p) - 1)]
 
 
-def _metrics(pairs, ready):
+def _metrics(pairs, ready, orders):
     # Each person contributes once. The intervals are descriptive, not a test of superiority.
     data = {}
     for column, name in enumerate(METRICS):
@@ -45,6 +45,15 @@ def _metrics(pairs, ready):
             "worstBminusA": max(diff),
             "interval95": None,
         }
+        # Opposite order effects can cancel out in the pooled median. Do
+        # not expose a one-person cell or infer superiority from a crossover.
+        if ready and len(diff) >= 4:
+            split = {
+                order: median(v for v, arm in zip(diff, orders, strict=True) if arm == order)
+                for order in ("AB", "BA")
+            }
+            data[name]["byOrder"] = split
+            data[name]["directionReversed"] = split["AB"] * split["BA"] < 0
         if ready:
             gen = random.Random(712)
             estimates = [median(gen.choices(diff, k=len(diff))) for _ in range(2000)]
@@ -58,6 +67,7 @@ def summarize(rows, minimum):
     if len(rows) > 10000:
         raise ValueError("每次最多核对 10000 行")
     withdrawn = set()
+    codes = {}
     for i, row in enumerate(rows, 2):
         if (
             not isinstance(row, dict)
@@ -67,6 +77,9 @@ def summarize(rows, minimum):
             or not re.fullmatch(r"P[0-9]{4,8}", row["person"])
         ):
             raise ValueError(f"第 {i} 行需使用匿名代号、固定字段与明确同意状态")
+        code = row["person"]
+        if codes.setdefault(int(code[1:]), code) != code:
+            raise ValueError(f"第 {i} 行匿名代号存在不同前导零，请核对撤回状态和重复记录")
         if row["consent"] == "withdrawn":
             withdrawn.add(row["person"])
     observations = defaultdict(dict)
@@ -104,18 +117,22 @@ def summarize(rows, minimum):
         )
     report = {}
     for genre in GENRES:
-        pairs = []
+        pairs, orders = [], []
         order = Counter()
         pending = 0
+        missing_arm, unfinished = Counter(), Counter()
         for (group, _), obs in sorted(observations.items()):
             if group != genre:
                 continue
             if len(obs) != 2:
                 pending += 1
+                missing_arm["B" if "A" in obs else "A"] += 1
+                unfinished[next(iter(obs.values()))[0][0]] += 1
                 continue
             if obs["A"][0] != obs["B"][0]:
                 raise ValueError("同一对的顺序、场景数或承诺数不一致")
-            order[obs["A"][0][0]] += 1
+            orders.append(obs["A"][0][0])
+            order[orders[-1]] += 1
             pairs.append({arm: obs[arm][1] for arm in "AB"})
         if not pairs and not pending:
             continue
@@ -123,10 +140,17 @@ def summarize(rows, minimum):
         report[genre] = {
             "complete": len(pairs),
             "incomplete": pending,
+            "missingArm": {k: missing_arm[k] for k in "AB"},
+            "openSlots": {
+                k: max(0, minimum // 2 - order[k] - unfinished[k]) for k in ("AB", "BA")
+            },
+            "overPlan": any(
+                order[k] + unfinished[k] > minimum // 2 for k in ("AB", "BA")
+            ),
             "AB": order["AB"],
             "BA": order["BA"],
             "balancedAndEnough": ready,
-            "metrics": _metrics(pairs, ready) if pairs else {},
+            "metrics": _metrics(pairs, ready, orders) if pairs else {},
         }
     return {"plannedPerGenre": minimum, "withdrawn": len(withdrawn), "byGenre": report}
 

@@ -25,11 +25,39 @@ def parse(data):
     return data.copy()
 
 
-def _limit(root, cfg, *, listing=False, delay=0):
+def _slots(cfg, *scope):
+    """Keep legacy charges readable while writing one key per HTTP destination."""
+    from pixcull.studio_models import endpoint
+    from pixcull.studio_usage import origin
+
+    raw = cfg["endpoint"]
+    parsed = endpoint(raw)
+    base = origin(cfg)
+    path = parsed.path.rstrip("/")
+    addresses = [base + path, raw]
+    default = 443 if parsed.scheme == "https" else 80
+    if parsed.port in (None, default):
+        addresses.append(f"{base}:{default}{path}")
+        if ":" not in parsed.hostname:
+            addresses.extend((f"{base}.{path}", f"{base}.:{default}{path}"))
+    return [
+        hashlib.sha256(json.dumps([address, *scope]).encode()).hexdigest()
+        for address in dict.fromkeys(addresses)
+    ]
+
+
+def waits(root, cfg):
+    """Local status only. No credentials or provider connections are needed."""
+    delays = {"listing": _limit(root, cfg, listing=True, inspect=True)}
+    if cfg.get("model"):
+        delays["model"] = _limit(root, cfg, inspect=True)
+    return {key: seconds for key, seconds in delays.items() if seconds}
+
+
+def _limit(root, cfg, *, listing=False, delay=0, inspect=False):
     """Persist only a destination digest and time, shared by Studio processes."""
     path = root / "model-limits.sqlite3"
-    scope = [cfg["endpoint"], None if listing else cfg["model"]]
-    slot = hashlib.sha256(json.dumps(scope).encode()).hexdigest()
+    slots = _slots(cfg, None if listing else cfg["model"])
     try:
         if path.is_symlink():
             raise OSError
@@ -46,12 +74,20 @@ def _limit(root, cfg, *, listing=False, delay=0):
                 con.execute(
                     "INSERT INTO cooldown VALUES(?,?) ON CONFLICT(slot) DO UPDATE SET "
                     "until_time=max(until_time,excluded.until_time)",
-                    (slot, now + delay),
+                    (slots[0], now + delay),
                 )
                 return
-            row = con.execute("SELECT until_time FROM cooldown WHERE slot=?", (slot,)).fetchone()
-            if row and row[0] > now:
-                remaining = math.ceil(row[0] - now)
+            until = max(
+                (
+                    con.execute("SELECT until_time FROM cooldown WHERE slot=?", (slot,)).fetchone()
+                    or (0,)
+                )[0]
+                for slot in slots
+            )
+            if until > now:
+                remaining = math.ceil(until - now)
+                if inspect:
+                    return remaining
                 raise ModelError(
                     f"请求受限，{remaining} 秒后可手动重试。本次未发送请求",
                     code="rate_limited",
@@ -68,7 +104,7 @@ def dispatch(root, cfg, send, *args, listing=False, **kwargs):
     try:
         return send(cfg, *args, **kwargs)
     except ModelError as exc:
-        if exc.code == "rate_limited" and exc.retry_after:
+        if exc.code in ("rate_limited", "unavailable") and exc.retry_after:
             _limit(root, cfg, listing=listing, delay=exc.retry_after)
         raise
 
@@ -80,9 +116,7 @@ def allowance(root, cfg, *, required=0, reserve=False):
     rule = cfg.get("budget")
     if rule is None:
         return None
-    slot = hashlib.sha256(
-        json.dumps([cfg["endpoint"], cfg["model"], rule["currency"]]).encode()
-    ).hexdigest()
+    slots = _slots(cfg, cfg["model"], rule["currency"])
     cost = rule["perCall"]
     try:
         root.mkdir(exist_ok=True, parents=True)
@@ -95,12 +129,18 @@ def allowance(root, cfg, *, required=0, reserve=False):
             con.execute(
                 "CREATE TABLE IF NOT EXISTS allowance(day TEXT,slot TEXT,used INTEGER NOT NULL,PRIMARY KEY(day,slot))"
             )
-            row = con.execute(
-                "SELECT used FROM allowance WHERE day=? AND slot=?", (day, slot)
-            ).fetchone()
-            used = row[0] if row else 0
-            if type(used) is not int or used < 0:
+            charges = [
+                (
+                    con.execute(
+                        "SELECT used FROM allowance WHERE day=? AND slot=?", (day, slot)
+                    ).fetchone()
+                    or (0,)
+                )[0]
+                for slot in slots
+            ]
+            if any(type(charge) is not int or charge < 0 for charge in charges):
                 raise ModelError("本机预算记录异常，未发送请求")
+            used = sum(charges)
             available = max(0, rule["daily"] - used) // cost
             if available < max(required, int(reserve)):
                 raise ModelError(
@@ -109,7 +149,15 @@ def allowance(root, cfg, *, required=0, reserve=False):
             if reserve:
                 used += cost
                 con.execute("DELETE FROM allowance WHERE day<?", (day,))
-                con.execute("INSERT OR REPLACE INTO allowance VALUES(?,?,?)", (day, slot, used))
+            # In this same transaction fold any legacy spellings actually found.
+            # Subsequent reads using a different spelling must not lose or double them.
+            if any(charges[1:]):
+                con.executemany(
+                    "DELETE FROM allowance WHERE day=? AND slot=?",
+                    ((day, slot) for slot in slots[1:]),
+                )
+            if reserve or any(charges[1:]):
+                con.execute("INSERT OR REPLACE INTO allowance VALUES(?,?,?)", (day, slots[0], used))
             return {**rule, "used": used, "available": available - int(reserve), "day": day}
     except (OSError, sqlite3.Error) as exc:
         raise ModelError("无法核实本机预算，未发送请求") from exc

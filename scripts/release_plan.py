@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 from collections import Counter
@@ -102,10 +103,34 @@ BATCH = (
 )
 
 
-def development_batch(rows):
-    ids = [i for first, last in BATCH for i in range(first, last + 1)]
+# First 150 outstanding targets at the next hand-off. Earlier acceptances
+# remain outside this queue even if their status later changes.
+BATCH_150 = (
+    (3, 3),
+    (6, 11),
+    (13, 31),
+    (35, 103),
+    (105, 105),
+    (112, 112),
+    (117, 157),
+    (159, 164),
+    (168, 173),
+)
+
+
+def queue_digest(rows):
+    """Bind evidence to ordered targets, including scope, status and acceptance terms."""
+    data = json.dumps([asdict(row) for row in rows], sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(data.encode()).hexdigest()
+
+
+def development_batch(rows, size=100):
+    ranges = {100: BATCH, 150: BATCH_150, 200: ((1, 200),)}.get(size)
+    if not ranges:
+        raise ValueError("Unknown development batch")
+    ids = [i for first, last in ranges for i in range(first, last + 1)]
     selected = [row for row in rows if row.index in ids]
-    if len(ids) != 100 or [row.index for row in selected] != ids:
+    if len(ids) != size or [row.index for row in selected] != ids:
         raise ValueError("Invalid development batch")
     return selected
 
@@ -113,13 +138,21 @@ def development_batch(rows):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", help="Target number or original task number")
-    parser.add_argument("--batch", action="store_true", help="Fixed 100-target engineering cohort")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--batch", action="store_const", const=100, help="Fixed 100-target cohort")
+    group.add_argument(
+        "--batch-150",
+        dest="batch",
+        action="store_const",
+        const=150,
+        help="Fixed 150-target follow-up cohort",
+    )
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
     try:
         rows = targets()
         if args.batch:
-            rows = development_batch(rows)
+            rows = development_batch(rows, args.batch)
     except (ValueError, OSError) as e:
         parser.error(str(e))
     if args.version:

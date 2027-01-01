@@ -14754,7 +14754,10 @@ def main() -> None:
     # made the main thread's own imports queue behind it: the server took
     # over 90 s to accept a connection under memory pressure. Pre-warming
     # must never be able to delay the thing it exists to speed up.
-    _prewarm_heavy_imports()
+    from pixcull.studio_resources import spare_for_prewarm
+
+    if spare_for_prewarm():
+        _prewarm_heavy_imports()
 
     try:
         server.serve_forever()

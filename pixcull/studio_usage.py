@@ -47,6 +47,11 @@ def _empty():
     }
 
 
+def _wall_ms():
+    # Wall time is for comparing provider windows. Expiry uses monotonic time.
+    return time.time_ns() // 1_000_000
+
+
 def _get(root, project, cfg):
     key = token(str(root), project, origin(cfg))
     now = _clock()
@@ -59,6 +64,8 @@ def _get(root, project, cfg):
         _BOOKS[key] = {
             **_empty(),
             "expires": now + _TTL,
+            "startedMs": None,
+            "updatedMs": None,
             "tasks": {},
             "cap": None,
             "reserve": None,
@@ -166,6 +173,7 @@ class Attempt:
                 else:
                     row["reportedTokens"] += self.observed
                     row["reservedTokens"] += max(0, self.observed - self.reserve)
+            self.book["updatedMs"] = _wall_ms()
             self.book["expires"] = _clock() + _TTL
 
 
@@ -175,6 +183,9 @@ def begin(root, project, cfg, category, authorize):
         book = _get(root, project, cfg)
         _check(book, cfg, 1)
         approved = authorize()
+        book["updatedMs"] = _wall_ms()
+        if book["startedMs"] is None:
+            book["startedMs"] = book["updatedMs"]
         part = book["tasks"].setdefault(category, _empty())
         reserve = book["reserve"] or 0
         rule = cfg.get("budget")

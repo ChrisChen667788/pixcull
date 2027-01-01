@@ -1,13 +1,48 @@
-# Changelog
+# PixCull changelog
 
-Everything before the five most recent releases, moved out of the README
-by v3.36.  Nothing here was rewritten — this is the record as it was
-written at the time, kept in one place instead of occupying the first
-third of the file a new reader opens.
+[Current features](README.md) · [Published releases](https://github.com/ChrisChen667788/pixcull/releases) · [Development roadmap](docs/ROADMAP-200.md)
 
-The most recent releases stay in the README under **What's new**.
+## Studio source preview · 4.0.0.dev1
 
----
+[31-second walkthrough](docs/video/studio/field-notes/studio.mp4) · [Interactive steps and timings](docs/video/studio/field-notes/README.md)
+
+- Compare four frames, check a text command’s targets, inspect a local adjustment at 100% and review a batch before applying it.
+- Flag ambiguous duplicates across two inventories, reopen conditional publication requests and check unresolved faces. The last usage receipt remains available briefly after a task reaches its allowance.
+- Load word-timing dependencies on demand in the local recognizer. First Chinese decode fell from 3.503 s to 1.539 s at the median in six paired synthetic runs on an M1 Max. See the [measurement log](docs/video/studio/field-notes/voice.json).
+
+## Feature milestones
+
+| Stage | What changed for the photographer |
+| --- | --- |
+| 4.0.0.dev1 · source preview | [Compare a finished file to the approved frame](docs/video/studio/snowline/README.md), inspect a local adjustment and review edits before syncing. |
+| v3.170.0 · stable | [Studio](docs/STUDIO-v3.170.md) groups similar shots, combines filters, compares up to four photos and checks the final folder against the client list. |
+| v3.155–3.165 · development | [Commission approval](docs/DELIVERY-v3.160.md) and a [local workspace](docs/STUDIO-v3.165.md) for resuming a shoot, keyboard decisions and quality warnings. |
+| v3.154 | The [offline report](docs/ROADMAP-v3.105-v3.154.md) puts disagreements between a client and photographer first. |
+| v2.87–2.94 | Client proof sheets let clients send back favourites. Blind labelling lets photographers decide without first seeing a score. |
+
+## Upgrades and maintenance
+
+**v3.105** — The optional face detector uses a build without usage reporting. [Upgrade instructions](docs/MEDIAPIPE-TELEMETRY.md)
+
+**v3.102** through **v3.104** — Grouped interface updates cover [English translations](https://github.com/ChrisChen667788/pixcull/pull/7) by @olitreadwell, the video masking clarification in **v3.103** and contrast checks for visible text.
+
+For shoots scored before v3.94.1, check `scores.csv` for an empty or missing `laion_aes` column. Update the environment and rescore affected shoots.
+
+## Historical notes
+
+These entries describe the software at the time. Use [today’s installation instructions](README.md#try-the-sample-shoot) for a new checkout.
+
+<details>
+<summary>Review reports and documentation</summary>
+
+**v3.154** — Run `pixcull review RUN_DIR --out review.html` before handing
+over a shoot. It puts client picks that disagree with your final decisions
+first. Open the report offline, filter by scene or issue and download the
+visible rows. The report contains filenames. Keep it with the shoot.
+
+The original files stay in place. Copying selected originals requires
+`--deliver NEW_FOLDER` and verifies the copies by digest. The [development
+ledger](docs/ROADMAP-v3.105-v3.154.md) lists the intermediate changes.
 
 **v3.165 · local candidate** — Open [PixCull Studio](docs/STUDIO-v3.165.md)
 at `/studio` on the local server. Resume a shoot, mark a series with the
@@ -43,6 +78,11 @@ defect elsewhere: the README named nine verticals where the code has ten,
 four of them not verticals at all, counted the command palette's groups, and
 still called the rubric calibrated on human labels. Each is corrected and
 read against the code.
+
+</details>
+
+<details>
+<summary>Upgrading from 3.53.1 · dependencies and behaviour</summary>
 
 ## Upgrading from 3.53.1 — read this first
 
@@ -124,7 +164,10 @@ What failed is in `analysis_failures.json` in the run directory. And
 `pixcull import-catalog --write`, which is not implemented, exits 2
 where it used to exit 0.
 
----
+</details>
+
+<details>
+<summary>Upgrading from 2.47.0 · model and environment requirements</summary>
 
 ## Upgrading from 2.47.0 — read this first
 
@@ -174,9 +217,12 @@ cosmetic — the rescorer artifacts this package ships are pickles that
 `scikit-learn>=1.9` will fail to resolve and the upgrade will abort
 without installing anything.
 
----
+</details>
 
-## v2.94 – v3.76
+<details>
+<summary>v3.37–3.99.1 · personalisation, scoring, installation and interface fixes</summary>
+
+### v3.37–3.99.1 · personalisation, scoring, installation and interface fixes
 
 The same hole as the one below, dug a second time. v3.53 found that
 **What's new** had stopped at v2.45 while eighty-five releases shipped, and
@@ -336,6 +382,11 @@ things went rather than a description
 
 **v3.37** — the axis weighting the README promised and the scorer never did
 
+</details>
+
+<details>
+<summary>v2.94–3.36 · blind labels, sync, data and exports</summary>
+
 **v3.36** — v2.91 was waiting on a decision the owner would already have made
 
 **v3.33** — v3.33–v3.35: the three remaining owner asks, made cheap to answer
@@ -424,7 +475,10 @@ things went rather than a description
 
 **v2.94** — the only tool that makes real labels wrote them in the one shape the guard rejects
 
----
+</details>
+
+<details>
+<summary>v2.44–2.93 · proof sheets, text editing and model integration</summary>
 
 ## v2.44 – v2.93
 
@@ -606,7 +660,10 @@ The titles are the record; they are not summaries written afterwards.
 
 **v2.44** — a domain lexicon for Mandarin ASR; the edit-by-text state model
 
----
+</details>
+
+<details>
+<summary>Early versions · video, the desktop workspace and collaboration</summary>
 
 **v2.43.4** — **every published wheel contained no Python code.** The sdist
 allowlist had no `*.py` pattern and `python -m build` builds the wheel *from*
@@ -849,7 +906,6 @@ back flagged **stale**, never silently dropped — when an external drive is
 unplugged, "found it, but it's not reachable" is the honest answer. Results
 group by shoot with a jump back into the run. The index stores real absolute
 paths, so it lives only in `~/.pixcull/library/`.
-
 
 **v2.29** — **the frosted-glass system lands (adopt-scoped, as the audit
 ruled)** (see [`docs/ROADMAP-v2.29-charter.md`](docs/ROADMAP-v2.29-charter.md)).
@@ -1272,5 +1328,4 @@ readout · Inspector mobile bottom-sheet · view-preset v2 ·
 auto-update infra · `/history`. See
 [`docs/RELEASE_NOTES-v0.7.md`](docs/RELEASE_NOTES-v0.7.md).
 
----
-
+</details>

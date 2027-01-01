@@ -1,5 +1,6 @@
 """Local paired trials. Missing attempts stay visible. No clips or image identifiers."""
 
+import json
 from collections import Counter
 from functools import lru_cache
 from math import isfinite
@@ -64,7 +65,7 @@ def _scores(attempt):
     return True
 
 
-def _tradeoffs(complete):
+def _tradeoffs(complete, metrics=("misses", "falseRejects")):
     """List faster arms with documented regressions, never inferring an unmeasured count."""
     cases = []
     for row in complete:
@@ -74,7 +75,7 @@ def _tradeoffs(complete):
         fast, slow = ("A", "B") if a["seconds"] < b["seconds"] else ("B", "A")
         extra = {
             key: row[fast][key] - row[slow][key]
-            for key in ("misses", "falseRejects")
+            for key in metrics
             if key in a and row[fast][key] > row[slow][key]
         }
         if extra:
@@ -95,6 +96,28 @@ def _middle_half(values):
         return None
     quartiles = quantiles(values, n=4, method="inclusive")
     return [round(quartiles[0], 4), round(quartiles[-1], 4)]
+
+
+def import_pairs(raw, existing):
+    """Validate a whole batch before replacing anything in the browser."""
+
+    def unique(pairs):
+        result = dict(pairs)
+        if len(pairs) != len(result):
+            raise ValueError("匿名记录存在重复字段，未合并。请从原始记录重新导出。")
+        return result
+
+    invalid = "请使用本页保存的匿名记录，最多 512 KiB。"
+    if not isinstance(raw, str) or len(raw.encode("utf-8")) > 512 * 1024:
+        raise ValueError(invalid)
+    try:
+        batch = json.loads(raw, object_pairs_hook=unique)
+    except (json.JSONDecodeError, RecursionError):
+        raise ValueError(invalid) from None
+    if not isinstance(batch, list) or not batch or not isinstance(existing, list):
+        raise ValueError(invalid)
+    merged = existing + batch
+    return {"pairs": merged, "report": paired(merged)}
 
 
 def paired(rows):
@@ -152,6 +175,11 @@ def paired(rows):
         ]
         result[scene] = {
             "orders": by_order,
+            "incomplete": {
+                "onlyA": sum("failure" not in r["A"] and "failure" in r["B"] for r in attempts),
+                "onlyB": sum("failure" not in r["B"] and "failure" in r["A"] for r in attempts),
+                "neither": sum("failure" in r["A"] and "failure" in r["B"] for r in attempts),
+            },
             "oppositeDirections": divergent,
             "intervalStatus": "tooFew"
             if len(complete) < 6
@@ -165,6 +193,19 @@ def paired(rows):
             "pairs": [[r["pair"], r["order"]] for r in attempts],
             "falseRejectPairs": len(measured),
             "tradeoffs": _tradeoffs(complete),
+            # A faster but more tiring pass matters even if delivery was correct.
+            # Keep it separate: the same pair can have both kinds of regression.
+            "fatigueTradeoffs": _tradeoffs(complete, ("fatigue",)),
+            # A near-zero median can hide many regressions. Count only observed
+            # complete pairs and compare before rounding the reported medians.
+            "directions": {
+                key: {
+                    "lowerA": sum(delta > 0 for delta in scores),
+                    "equal": scores.count(0),
+                    "lowerB": sum(delta < 0 for delta in scores),
+                }
+                for key, scores in values.items()
+            },
             "middle50": {k: _middle_half(scores) for k, scores in values.items()},
             "differences": {
                 k: _difference(scores, eligible=balanced and len(scores) == len(complete))

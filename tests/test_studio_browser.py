@@ -112,7 +112,9 @@ def test_shortcuts_and_recovery(local_page):
     assert not page.locator("#mainPick").count()
 
 
-def test_short_settings_and_import(local_page):
+def test_short_settings_and_import(local_page, stack_capacity):
+    # Layout and successful handoff must not depend on accumulated host load.
+    # The following test covers the exact same upload route under sustained load.
     page, folder = local_page
     page.set_input_files("#files", sorted(folder.glob("*.jpg")))
     page.wait_for_selector("#frame0")
@@ -145,6 +147,39 @@ def test_short_settings_and_import(local_page):
     page.wait_for_selector("#audit:visible")
     assert "未验证委托" in page.inner_text("#auditStatus")
     assert "2 张" in page.inner_text("#auditStatus")
+
+
+def test_short_import_sustained_load_retains_draft_and_manual_retry(local_page, monkeypatch):
+    from pixcull.studio_resources import Budget
+
+    page, folder = local_page
+    now, load = [0], [3.5]
+    gate = Budget(probe=lambda: (load[0], 1), clock=lambda: now[0])
+    monkeypatch.setattr(studio, "budget", gate)
+    page.set_viewport_size({"width": 1280, "height": 480})
+    page.set_input_files("#files", sorted(folder.glob("*.jpg")))
+    page.wait_for_selector("#frame0")
+    gate.status(None)
+    now[0] = 16
+    page.click("#mainPick")
+    page.fill("#count", "2")
+    page.click("#apply")
+    page.wait_for_selector("#pauseResources", timeout=30000)
+    assert page.evaluate("job.draft.count===2 && !job.task && !job.applied")
+    assert page.is_hidden("#handoff") and "系统负载" in page.inner_text("#status")
+    page.press("#pauseResources", "Enter")
+    page.wait_for_selector("#resourceAdvice:has-text('资源压力')")
+    load[0] = 0.2
+    now[0] += 18
+    page.click("#thumbRefresh")
+    page.wait_for_selector("#resourceAdvice:has-text('当前未触发')")
+    assert page.is_hidden("#handoff") and page.evaluate("!job.task")
+    page.click("#thumbDesk [data-close]")
+    page.click("#mainPick")
+    assert page.input_value("#count") == "2"
+    page.press("#apply", "Enter")
+    page.wait_for_selector("#handoff:visible", timeout=30000)
+    assert "精选 2" in page.inner_text("#counts") and page.evaluate("!job.draft && job.applied")
 
 
 def test_foreign_request_blocked(local_page):
@@ -318,6 +353,7 @@ def test_provider_consent_barge_in_and_stop(local_page, monkeypatch):
     page.fill("#endpoint", "https://example.org/v1")
     page.fill("#secret", "ephemeral")
     page.click("#testModel")
+    page.click("#probeSend")
     page.wait_for_selector("#modelMode:text('个人模型')")
     page.fill("#promptText", "verificar entrega")
     page.click("#interpret")
@@ -394,6 +430,7 @@ def test_model_hub_search_switch_persistence_and_revocation(local_page, monkeypa
         p.click("#saveModel")
         p.wait_for_selector("#probeState:text('不含密钥')")
         p.click("#checkOnly")
+        p.click("#probeSend")
         p.wait_for_selector("#testScore:text('通过')")
     assert len(probes) == 8
     p.click("#modelList button:has-text('first')")
@@ -762,11 +799,11 @@ def test_synthetic_vision_consent_and_command_limit(local_page, monkeypatch):
     p.fill("#model", "test")
     p.select_option("#modelRole", "vision")
     assert not p.is_visible("#testModel")
-    p.once("dialog", lambda d: d.dismiss())
     p.click("#probeVision")
+    p.click("#probeCancel")
     assert not calls
-    p.once("dialog", lambda d: d.accept())
     p.click("#probeVision")
+    p.click("#probeSend")
     p.wait_for_selector("#visionResult:text('2 / 2')")
     assert len(calls) == 2
     p.select_option("#modelRole", "commands")
@@ -3110,15 +3147,20 @@ def _rated_trials(monkeypatch):
     monkeypatch.setattr(studio, "_view", distinct)
 
 
-def test_taste_candidate_can_revert_without_touching_rules_or_decisions(local_page, monkeypatch):
+@pytest.mark.parametrize("reuse", [False, True])
+def test_taste_candidate_can_revert_without_touching_rules_or_decisions(local_page, monkeypatch, reuse):
     p, folder = local_page
     _rated_trials(monkeypatch)
+    if not reuse:
+        for n in (14, 15):
+            Image.new("RGB", (90, 70), (n, 190, 40)).save(folder / f"{n}.jpg")
     uid = studio.create("personal", folder)
     studio.command(
         {"id": uid, "revision": 0, "action": "setTaste", "enabled": True, "role": "lead"}
     )
+    fifth = (0, 3) if reuse else (14, 15)
     for rev, (a, b) in enumerate(
-        [(0, 1), (2, 3), (4, 5), (6, 7), (0, 3), (8, 9), (10, 11), (12, 13)], 1
+        [(0, 1), (2, 3), (4, 5), (6, 7), fifth, (8, 9), (10, 11), (12, 13)], 1
     ):
         studio.command(
             {
@@ -3140,6 +3182,11 @@ def test_taste_candidate_can_revert_without_touching_rules_or_decisions(local_pa
     assert not p.is_checked("#styleLearn")
     p.check("#styleLearn")
     p.click("#stylePreview")
+    if reuse:
+        p.wait_for_selector("#styleStatus:has-text('独立样本不足')")
+        assert "6 个独立组" in p.inner_text("#styleStatus")
+        assert p.is_hidden("#styleReturn") and path.read_bytes() == before
+        return
     p.wait_for_selector("#styleModel[data-result=candidate]")
     assert [p.inner_text("#" + key) for key in ("styleBase", "styleProposed", "styleLoss")] == [
         "0 / 3",
@@ -3706,7 +3753,7 @@ def test_voice_reader_resumes_at_last_verified_word_only(local_page):
     p.click("#askPhoto")
     p.fill("#promptText", "暖一点、导出两套尺寸")
     p.click("#interpret")
-    p.locator("#audioOptions summary").click()
+    p.locator("#audioOptions > summary").click()
     p.click("#readPlan")
     full = p.inner_text("#answer")
     assert "2048" in full
@@ -9007,10 +9054,22 @@ def test_two_independent_cards_keyboard_compare_cancel_then_open_a(local_page):
     p.wait_for_selector("#cardCompareNote:text('同名异片 1 组')")
     assert "同一文件系统" in p.inner_text("#cardCompareRows .cardStorageHint")
     assert "独立设备" in p.inner_text("#cardCompareRows .cardStorageHint")
+    p.press("#cardCompareRows .cardBodies summary", "Enter")
+    body = p.locator("#cardCompareRows .cardBodies .sourceRecord")
+    body.wait_for()
+    assert "机身未知" in body.inner_text() and "未配对 12 份" in body.inner_text()
+    assert "未配对 0 份" in body.inner_text()
+    p.press("#cardCompareRows .cardBodies summary", "Enter")
+    body.wait_for(state="detached")
     p.set_viewport_size({"width": 320, "height": 740})
     assert p.locator("#folder").evaluate("e=>e.scrollWidth<=e.clientWidth+1")
     p.click("#cardCompareRows summary:text('同名异片')")
     p.wait_for_selector("#cardCompareRows p b:text('01.jpg')")
+    p.press("#cardCompareRows summary:text('同片异名')", "Enter")
+    p.wait_for_selector("#cardCompareRows p b:text('renamed.jpg')")
+    assert "配对不代表" in p.inner_text("#cardCompareRows")
+    p.press("#cardCompareRows summary:text('同片异名')", "Enter")
+    assert p.locator("#folder").evaluate("e=>e.scrollWidth<=e.clientWidth+1")
     assert p.locator("#cardCompareRows p strong").all_text_contents() == ["A", "B"]
     assert str(b) not in p.inner_text("#cardCompareRows")
     assert "B 未配对" in p.inner_text("#cardCompareRows")
@@ -9357,6 +9416,8 @@ def test_field_companion_conflicts_keyboard_paging_and_clean_rescan(local_page, 
     p.click("#fieldScan")
     p.wait_for_selector("#fieldSave:enabled")
     assert "12 组" in p.inner_text(".fieldPairIssues summary")
+    assert p.locator("#fieldTimes .fieldTimeRow").count() >= 24
+    assert p.locator(".fieldPairIssues li").count() == 0
     p.set_viewport_size({"width": 320, "height": 800})
     p.press(".fieldPairIssues summary", "Enter")
     p.wait_for_selector(".fieldPairIssues li")
@@ -9653,6 +9714,7 @@ def test_event_study_is_scoped_to_the_sheet_and_exports_only_measures(local_page
     p.click("#eventReview")
     p.click("#eventStudy summary")
     if kind == "wedding":
+        assert p.locator("#studyStage").count() == 1
         p.select_option("#studyStage", "1")
     p.wait_for_selector("#studyMiss:enabled")
     p.press("#studyToggle", "Enter")
@@ -10725,7 +10787,17 @@ def test_agency_quota_region_undo_touch_and_offline_details(local_page, tmp_path
         assert b.is_visible() and not a.is_visible()
         b.locator("select").select_option("keep")
         assert guest.locator("header button").is_disabled()
+        preview = guest.locator("#swapPreview")
+        assert preview.locator("figcaption").all_text_contents() == [
+            "第 1 张 · 转候补 1", "第 2 张 · 转入选"
+        ]
+        assert preview.locator("img").first.get_attribute("src") == a.locator("img").get_attribute("src")
+        guest.keyboard.press("Escape")
+        assert a.locator("select").input_value() == "keep"
+        assert preview.is_hidden() and not b.locator("select").input_value()
+        b.locator("select").select_option("keep")
         guest.get_by_text("确认换片").tap()
+        assert b.locator("select").evaluate("e=>e===document.activeElement")
         assert a.locator("select").input_value() == "maybe"
         guest.get_by_text("撤销", exact=True).tap()
         assert a.locator("select").input_value() == "keep"
@@ -10889,6 +10961,7 @@ def test_route_budget_task_override_only_text_and_no_fallback(local_page, monkey
     p.fill("#endpoint", "https://provider.invalid/v1")
     p.fill("#secret", "synthetic")
     p.click("#testModel")
+    p.click("#probeSend")
     p.wait_for_selector("#modelMode:text('个人模型')")
     p.click("#taskModel summary")
     p.select_option("#routeTask", "edit")
@@ -15251,7 +15324,16 @@ def test_review_round_snapshot_delta_resume_parallel_return_and_no_duplicate(loc
         p.wait_for_function(
             "()=>exchangeRows.querySelectorAll('input[type=checkbox]:disabled').length===2"
         )
-        g.reload()
+        # An independent browser context has no storage, cookies or prior decisions.
+        peer = p.context.browser.new_page(viewport={"width": 390, "height": 844}, has_touch=True)
+        peer.set_default_timeout(8000)
+        peer.on("pageerror", lambda e: errors.append(str(e)))
+        g.close()
+        g = peer
+        g.context.set_offline(True)
+        g.goto((tmp_path / "guest.html").as_uri())
+        cards = g.locator("article")
+        assert not cards.first.locator("select").input_value()
         g.tap("#reviewControls > details:first-of-type summary")
         g.set_input_files("#resume", partial)
         g.wait_for_selector("#resumeStatus:has-text('完整意见')")
@@ -15269,6 +15351,9 @@ def test_review_round_snapshot_delta_resume_parallel_return_and_no_duplicate(loc
         assert p.is_disabled("#exchangeAccept")
         p.select_option("#exchangeRows select", "record")
         accept("独立复核")
+        p.set_input_files("#exchangeFile", other)
+        p.wait_for_selector("#exchangeRows input[type=checkbox]:disabled")
+        assert p.is_disabled("#exchangeAccept")
         assert p.evaluate("job.rows.every(r=>!r.manual)")
         assert not errors
     finally:
@@ -15768,7 +15853,7 @@ def test_personal_history_cancel_clears_late_responses_and_bad_file(local_page, 
     assert p.is_hidden("#historyReview") and p.is_disabled("#historyRun")
     assert p.evaluate("job.revision===8")
 
-def _open_review_meter(p, monkeypatch, priced=True):
+def _open_review_meter(p, monkeypatch, priced=True, *, limit=20):
     from pixcull import studio_assistant
 
     probes = dict(studio_assistant.PROBES)
@@ -15786,11 +15871,13 @@ def _open_review_meter(p, monkeypatch, priced=True):
     p.fill("#model", "local-preview")
     p.fill("#endpoint", "https://provider.invalid/v1")
     p.fill("#secret", "synthetic-credential")
+    p.fill("#requestLimit", str(limit))
     if priced:
         p.check("#budgetOn")
         p.fill("#budgetMax", "1")
         p.fill("#budgetCall", "0.0100")
     p.click("#testModel")
+    p.click("#probeSend")
     p.wait_for_selector("#modelMode:has-text('个人模型')")
     p.fill("#promptText", "verificar entrega")
     p.click("#taskModel > summary")
@@ -16924,17 +17011,20 @@ def test_vision_checks_separate_interruption_decline_and_stale_results(local_pag
     p.select_option("#vendor", "ollama")
     p.fill("#model", "local-demo")
     p.select_option("#modelRole", "both")
-    p.on("dialog", lambda dialog: dialog.accept())
     p.press("#probeVision", "Enter")
+    p.press("#probeSend", "Enter")
     p.wait_for_selector("#visionResult:has-text('检测中断')")
     assert p.locator("#visionChecks [data-test=ok]").count() == 1
     assert p.locator("#visionChecks [aria-label=检测中断]").count() == 1
     assert p.eval_on_selector("#modelPanel", "e=>e.scrollWidth<=e.clientWidth+1")
     p.click("#probeVision")
+    p.click("#probeSend")
     p.wait_for_selector("#visionChecks [data-test=fail]")
+    assert "位置识别有误" in p.inner_text("#visionResult")
     assert p.locator("#visionChecks [data-test=pending]").count() == 1
     assert len(calls) == 3
     p.click("#probeVision")
+    p.click("#probeSend")
     p.wait_for_selector("#visionResult:has-text('2 / 2')")
     assert len(calls) == 5 and p.locator("#visionChecks [data-test=ok]").count() == 2
     result = p.inner_text("#visionChecks")
@@ -17495,6 +17585,9 @@ def test_blind_trial_legacy_unknowns_negative_examples_and_undo(local_page):
     p.wait_for_selector("#pairedResult:has-text('记录误剔 1 / 14')")
     assert "不补零" in p.inner_text("#pairedResult") and "P25" in p.inner_text("#pairedResult")
     assert "误剔（张） · 1 组" in p.inner_text("#pairedResult")
+    counts = p.locator("#pairedResult .pairDirections")
+    assert counts.nth(0).locator("b").all_text_contents() == ["0", "0", "14"]
+    assert counts.nth(3).locator("b").all_text_contents() == ["1", "0", "0"]
     assert p.inner_text("#pairedFile + span") == "选择匿名记录 · JSON"
     p.set_input_files(
         "#pairedFile", {"name": "private.json", "mimeType": "application/json", "buffer": b"["}
@@ -17508,6 +17601,15 @@ def test_blind_trial_legacy_unknowns_negative_examples_and_undo(local_page):
     p.press(".pairTradeoffs button", "Enter")
     assert p.locator(".pairTradeoffs p").count() == 14
     assert p.evaluate("document.activeElement.textContent.startsWith('第 13 组')")
+    p.press(".pairEffort summary", "Enter")
+    p.wait_for_selector(".pairEffort p:has-text('疲劳增加 1 级') >> nth=0")
+    assert "更疲劳 · 13 组" in p.inner_text(".pairEffort summary")
+    assert p.locator(".pairEffort p").count() == 12
+    p.press(".pairEffort button", "Enter")
+    assert "第 14 组" in p.inner_text(".pairEffort p:focus")
+    assert "第一次操作" in p.inner_text(".pairEffort p:focus")
+    p.press(".pairEffort summary", "Enter")
+    p.wait_for_selector(".pairEffort p", state="detached")
     assert p.evaluate(
         """()=>[pairedDesk,pairedScores,pairedResult].every(el=>el.scrollWidth<=el.clientWidth+1)"""
     )
@@ -17522,4 +17624,1593 @@ def test_blind_trial_legacy_unknowns_negative_examples_and_undo(local_page):
     assert saved[0]["A"]["falseRejects"] == 0 and "falseRejects" not in saved[-1]["B"]
     p.click("#pairedUndo")
     p.wait_for_selector("#pairedResult:has-text('记录误剔 1 / 13')")
+    assert p.evaluate("job.revision===0")
+
+
+def test_model_wait_survives_refresh_without_key_or_provider_request(local_page, monkeypatch):
+    from pixcull import studio_assistant
+    from pixcull.studio_models import ModelError
+
+    page, _ = local_page
+    calls, reads = [], []
+
+    def probe(cfg, prompt):
+        calls.append(1)
+        raise ModelError("维护中", code="unavailable", retry_after=90)
+
+    def watch(request):
+        if request.method == "POST" and request.post_data and '"modelBudget"' in request.post_data:
+            reads.append(request.post_data_json["config"])
+
+    monkeypatch.setattr(studio_assistant, "_query", probe)
+    page.on("request", watch)
+    for i, host in enumerate(("https://PROVIDER.invalid:443/v1", "https://provider.invalid/v1")):
+        if i:
+            page.reload()
+            reads.clear()
+        page.click("#modelHub")
+        page.select_option("#vendor", "custom")
+        page.fill("#endpoint", host)
+        page.fill("#model", "test-model")
+        page.fill("#secret", "synthetic-never-in-read")
+        if not i:
+            page.press("#checkOnly", "Enter")
+            page.press("#probeSend", "Enter")
+        page.wait_for_selector("#modelCooldown", timeout=7000)
+        assert page.is_disabled("#testModel") and page.is_disabled("#checkOnly")
+        assert page.is_enabled("#getModels") and page.is_enabled("#offline")
+    assert calls == [1] and reads and all("secret" not in cfg for cfg in reads)
+    page.fill("#model", "second")
+    assert page.is_enabled("#checkOnly") and page.is_hidden("#modelCooldown")
+    page.press("#offline", "Enter")
+    assert page.is_hidden("#service")
+
+
+
+def test_holdout_per_shoot_drilldown_and_conflict_quarantine(local_page):
+    from tests.test_studio_taste import _holdout_copy
+
+    page, folder = local_page
+    _open_holdout(page, folder)
+    page.set_viewport_size({"width": 390, "height": 844})
+    button = page.locator("#holdoutAxes section:first-child summary")
+    button.press("Enter", timeout=3000)
+    folds = page.locator("#holdoutAxes section:first-child li")
+    assert folds.count() == 4
+    assert "合成样本" in page.inner_text("#holdoutAxes section:first-child")
+    assert "名次变化" in folds.first.inner_text() and "胜率" in folds.first.inner_text()
+    assert "trip_" not in page.inner_text("#holdoutAxes")
+    assert page.locator("#holdoutAxes").evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    snap = _holdout_copy()
+    snap["sessions"][0].update(keep=[0], critical=[])
+    page.set_input_files("#holdoutFile", {"name": "test.json", "mimeType": "application/json",
+                                        "buffer": json.dumps(snap).encode()})
+    page.click("#holdoutRun")
+    page.wait_for_selector("#holdoutAxes:has-text('1 场 F1 或胜率下降')")
+    button.press("Enter")
+    assert "本场有指标下降" in folds.first.inner_text()
+    assert "24 个独立组" in folds.first.inner_text()
+    assert "保留基础排序" in page.inner_text("#holdoutAxes")
+    assert page.locator("#holdoutAxes").evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    snap["sessions"][0]["comparisons"] = [{"origin": "model", "winner": 0, "indices": [0,1]}]
+    page.set_input_files("#holdoutFile", {"name": "test.json", "mimeType": "application/json",
+                                        "buffer": json.dumps(snap).encode()})
+    assert folds.count() == 0 and page.is_hidden("#holdoutReport")
+    page.click("#holdoutRun")
+    page.wait_for_selector("#holdoutStatus:has-text('纳入 3 场')")
+    assert "比片来源或状态冲突 1" in page.inner_text("#holdoutExcluded")
+    page.click("#holdoutClear")
+    assert page.is_hidden("#holdoutReport")
+
+
+
+@pytest.mark.parametrize(("first", "last", "late"), [
+    ("麦克风", "先关一下，挑十二张", False),
+    ("マイクの入力を", "いったん切ってください、十二枚", True),
+    ("turn off the", "microphone and pick twelve", True),
+    ("請先關掉，", "麥克風，選十二張", True),
+    ("麦克风", "嗯，先 关 一 下，挑十二张", False),
+    ("マイクの", "入力を、切ってください。十二枚", True),
+    ("please mute", "my mic, pick twelve", False),
+])
+def test_same_turn_split_mic_stop_beats_overlapping_count(local_page, first, last, late):
+    page, folder = local_page
+    _open_sequence(page, folder)
+    _audio_sandbox(page)
+    page.click("#askPhoto")
+    page.fill("#promptText", "手写草稿")
+    page.evaluate("""([first,last,late])=>{
+      const wire=api;
+      window.heard=[];
+      api=(op,args)=>{
+        if(op!=='hear')return wire(op,args);
+        heard.push(args.voiceTurn);
+        if(!args.partial)return Promise.resolve({text:last});
+        return late?new Promise(resolve=>window.finishCaption=()=>resolve({text:first})):
+          Promise.resolve({text:first});
+      };
+    }""", [first, last, late])
+    page.click("#voice")
+    page.wait_for_selector("#listening:text('正在听')")
+    page.evaluate("""async late=>{
+      await feed(.4,32);
+      const final=feed(0,8);
+      if(late) {
+        for(let i=0;i<32&&!voiceSession?.releaseCheck;i++)await Promise.resolve();
+        finishCaption();
+      }
+      await final;
+    }""", late)
+    assert page.evaluate("!voiceSession && !inputTrack.enabled && job.revision===0")
+    assert page.evaluate("heard.length===2 && heard[0]===heard[1]")
+    assert page.input_value("#promptText") == "手写草稿" and page.is_disabled("#execute")
+    assert "停止" in page.inner_text("#copilot")
+
+
+def test_stop_mic_fragment_does_not_cross_turn_or_match_photo_terms(local_page):
+    page, _ = local_page
+    assert page.evaluate("""()=>{
+      const s={};
+      return !stopFragment(s,'マイクを',true) && !stopFragment(s,'切り抜いてください') &&
+        !stopFragment(s,'麦克风',true) && !stopFragment(s,'关闭曝光提示') &&
+        !stopFragment(s,'turn off the',true) && !stopFragment(s,'microscope light') &&
+        !stopFragment(s,'麦克风',true) && !stopFragment({},'先关一下') &&
+        !stopFragment(s,'声道确认',true) && !stopFragment(s,'先关一下') &&
+        !stopFragment(s,'請先關掉',true) && !stopFragment(s,'麥克風降噪') &&
+        !stopFragment(s,'请关闭',true) && !stopFragment(s,'录音提示') &&
+        !stopFragment(s,'マイクの',true) && !stopFragment(s,'入力を切り替えて') &&
+        !stopFragment(s,'please mute',true) && !stopFragment(s,'my mic stand') &&
+        !stopFragment(s,'请关闭',true) && !stopFragment(s,'') && !stopFragment(s,'麦克风');
+    }""")
+
+
+
+def test_people_gap_reasons_wrap_skip_conflict_and_clear(local_page):
+    page, folder = local_page
+    _open_sequence(page, folder)
+    page.click("#frame0")
+    for _ in range(2):
+        page.keyboard.press("Shift+ArrowRight")
+    page.click("#peopleOpen")
+    page.click("#peopleManual")
+    page.set_viewport_size({"width": 360, "height": 780})
+    assert "待核 3 张" in page.inner_text("#peopleGapCount")
+    page.select_option("#peopleGap", "absent")
+    assert "待核 2 张" in page.inner_text("#peopleGapCount")
+    assert "未入镜" in page.inner_text("#peopleStrip")
+    page.press("#peopleGapNext", "Enter")
+    assert "1 / 3" in page.inner_text("#peopleFrame")
+    page.select_option("#peopleGap", "blocked")
+    page.press("#peopleGapNext", "Enter")
+    page.select_option("#peopleGap", "missed")
+    assert "待核 1 张" in page.inner_text("#peopleGapCount")
+    assert page.is_disabled("#peopleGapNext")
+    page.wait_for_function("document.querySelector('#peoplePhoto img')?.naturalWidth")
+    page.press("#peoplePhoto", "Enter")
+    assert page.is_disabled("#peopleGap") and "待核 0 张" in page.inner_text("#peopleGapCount")
+    assert "已关联 1 / 3" in page.inner_text("#peopleCoverage")
+    page.click("#peopleUndo")
+    assert page.input_value("#peopleGap") == "missed"
+    page.click("#peopleAdd")
+    page.select_option("#peopleGap", "blocked")
+    page.click("#peopleMerge")
+    assert "有冲突" in page.inner_text("#peopleStatus")
+    page.select_option("#peopleGap", "")
+    page.click("#peopleMerge")
+    assert page.input_value("#peopleGap") == "missed"
+    assert "共有 1 人" in page.inner_text("#peopleCoverage")
+    assert page.locator(".peopleGaps").evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+    page.once("dialog", lambda d: d.accept())
+    page.click("#peopleClear")
+    assert not page.inner_text("#peopleGapCount") and not page.input_value("#peopleGap")
+    page.click("#peopleManual")
+    assert "待核 3 张" in page.inner_text("#peopleGapCount")
+    assert page.evaluate("job.revision===0 && chosen.size===3")
+
+
+
+def test_paired_draft_survives_import_duplicate_and_undo(local_page):
+    page, folder = local_page
+    _open_sequence(page, folder)
+    page.click("#cmd")
+    page.fill("#command", "摄影任务盲测")
+    page.press("#command", "Enter")
+    page.select_option("#pairedScene", "macro")
+    page.fill("#pairedNumber", "1")
+    page.select_option("#pairedOrder", "BA")
+    page.fill("#pairB-seconds", "83")
+    page.select_option("#pairA", "timeout")
+    prior = [{"scene": "macro", "order": "AB", "pair": 1, "A": {"failure": "timeout"},
+              "B": {"seconds": 36, "misses": 1, "fatigue": 3}}]
+
+    def upload(raw):
+        page.set_input_files("#pairedFile", {"name": "pairs.json", "mimeType": "application/json",
+                                            "buffer": raw.encode()})
+
+    upload(json.dumps(prior))
+    page.wait_for_selector("#pairedStatus:has-text('编号已占用')")
+    assert "仅 B 完成 1 组" in page.inner_text("#pairedResult")
+    assert page.input_value("#pairB-seconds") == "83" and page.input_value("#pairedOrder") == "BA"
+    upload(json.dumps(prior).replace('"pair":', '"pair":2,"pair":'))
+    page.wait_for_selector("#pairedStatus:has-text('重复字段')")
+    assert "有效 0 / 1" in page.inner_text("#pairedResult")
+    page.press("#pairedUndo", "Enter")
+    page.wait_for_selector("#pairedStatus:has-text('已登记 0 组')")
+    assert page.input_value("#pairA") == "timeout" and page.input_value("#pairB-seconds") == "83"
+    assert page.is_disabled("#pairedDownload")
+
+
+
+def test_style_shared_book_busy_keeps_edit_and_can_retry(local_page):
+    import sqlite3
+    from contextlib import closing
+
+    page, folder = local_page
+    _open_sequence(page, folder)
+    page.click("#tasteHub")
+    page.press("#styleEditor summary", "Enter")
+    page.select_option("#styleScope", "team")
+    page.fill("#styleContext", "外景")
+    page.press("#styleRead", "Enter")
+    page.wait_for_selector("#styleSave:enabled")
+    page.press("#style-detail", "ArrowRight")
+    with closing(sqlite3.connect(studio._base() / "taste-writes.sqlite3")) as guard:
+        guard.execute("BEGIN IMMEDIATE")
+        page.once("dialog", lambda d: d.accept())
+        page.press("#styleSave", "Enter")
+        page.wait_for_selector("#styleStatus:has-text('共享偏好')")
+        assert page.input_value("#style-detail") == "1" and page.is_enabled("#styleSave")
+        assert not (studio._base() / "taste-rules.json").exists()
+    page.once("dialog", lambda d: d.accept())
+    page.press("#styleSave", "Enter")
+    page.wait_for_selector("#styleStatus:has-text('已保存规则')")
+    assert page.input_value("#style-detail") == "1" and page.is_enabled("#styleRestore")
+
+
+
+def test_taste_trial_excludes_previously_seen_hidden_duplicate_after_filter(local_page):
+    page, folder = local_page
+    _open_sequence(page, folder)
+    page.click("#tasteHub")
+    page.click("#tasteToggle")
+    page.wait_for_selector("#tasteStart:enabled")
+    page.evaluate("""()=>{
+        job.groups=[
+            {kind:'duplicate',indices:[0,1]},
+            {kind:'burst',indices:[1,2]},
+            {kind:'similar',indices:[3,4]},
+            {kind:'burst',indices:[5,6]},
+            {kind:'similar',indices:[7,8]},
+        ];
+        visible=visible.filter(i=>i!==0);
+        const send=api;
+        api=async(op,...args)=>{
+            const r=await send(op,...args);
+            return op==='tastePrior'?{...r,avoid:[[2,0]]}:r;
+        };
+    }""")
+    page.press("#tasteStart", "Enter")
+    page.wait_for_selector("#tasteCards button:enabled")
+    assert page.evaluate("tasteRound.pairs.map(p=>p.indices.slice().sort())") == [[3,4],[5,6],[7,8]]
+    assert page.evaluate("job.taste.events") == 0
+
+
+
+def test_brief_bilingual_negative_and_conditional_edit_never_auto_approve(local_page):
+    page, folder = local_page
+    _open_sequence(page, folder)
+    page.click("#openBrief")
+    page.fill("#briefText", "必交 入口\nPlease don’t post badges\n控室は公開禁止\n未经许可，不能发给客户")
+    page.press("#briefParse", "Enter")
+    page.wait_for_selector("#briefIssue")
+    assert page.locator('#briefRows [data-kind="ban"]').count() == 2
+    assert page.is_hidden("#briefAssign") and page.is_disabled("#briefPlan")
+    assert "第 4 行" in page.inner_text("#briefLine")
+    page.press("#briefJump", "Enter")
+    page.keyboard.insert_text("禁发 未获授权的肖像")
+    assert page.is_disabled("#briefApply") and page.evaluate("job.revision===0")
+    page.press("#briefParse", "Enter")
+    page.wait_for_selector("#briefIssue")
+    assert page.is_disabled("#briefPlan")
+    page.fill("#briefText", "不要忘了拍新娘父母\n顔写真は非公開\nPlease keep the class photo private")
+    page.press("#briefParse", "Enter")
+    page.wait_for_selector("#briefIssue:has-text('提醒必拍')")
+    assert page.locator('#briefRows [data-kind="issue"]').count() == 2
+    assert page.locator('#briefRows [data-kind="ban"]').count() == 1
+    assert "不要忘了拍新娘父母" in page.inner_text("#briefSource")
+    assert page.is_hidden("#briefAssign") and page.is_disabled("#briefPlan")
+    page.press("#briefJump", "Enter")
+    page.keyboard.insert_text("必交 新娘父母")
+    page.press("#briefParse", "Enter")
+    page.wait_for_selector("#briefLine:has-text('第 3 行')")
+    assert page.locator('#briefRows [data-kind="required"]').count() == 1
+    assert page.is_disabled("#briefApply") and page.evaluate("job.revision===0")
+
+
+def test_brief_name_fragments_are_not_full_hits_and_still_allow_manual_assignment(local_page):
+    import shutil
+
+    page, folder = local_page
+    shutil.copyfile(folder / "01.jpg", folder / "Joanna_Bobcat.jpg")
+    shutil.copyfile(folder / "02.jpg", folder / "Ann_Bob.jpg")
+    _open_sequence(page, folder)
+    page.click("#openBrief")
+    page.fill("#briefText", "Ann & Bob")
+    page.press("#briefParse", "Enter")
+    page.wait_for_selector("#briefHint:has-text('1 条文字')")
+    page.press("#briefFacets [data-filter=full]", "Enter")
+    assert "Ann_Bob.jpg" in page.inner_text("#briefPhotos")
+    assert "Joanna_Bobcat.jpg" not in page.inner_text("#briefPhotos")
+    page.click("#briefFacets [data-filter=all]")
+    page.fill("#briefQuery", "Joanna")
+    page.locator("#briefPhotos [data-photo]").first.press("Enter")
+    assert page.locator("#briefPhotos [data-photo][aria-pressed=true]").count() == 1
+    assert page.evaluate("job.revision===0")
+
+
+
+def test_field_forbidden_copy_cannot_return_by_filename_or_manual_gallery(local_page):
+    import os
+    import shutil
+
+    p, folder = local_page
+    shutil.copyfile(folder / "00.jpg", folder / "14.jpg")
+    for f in folder.iterdir():
+        os.utime(f, (1712000000, 1712000000))
+    _open_sequence(p, folder)
+    p.click("#openBrief")
+    p.fill("#briefText", "00 1张\n禁发 胸牌")
+    p.fill("#briefLimit", "1")
+    p.press("#briefParse", "Enter")
+    p.click("#briefPhotos [data-photo='1']")
+    p.locator("#briefRows button").nth(1).click()
+    p.click("#briefPhotos [data-photo='0']")
+    p.press("#briefPlan", "Enter")
+    p.wait_for_selector("#briefApply:enabled")
+    p.once("dialog", lambda dialog: dialog.accept())
+    p.click("#briefApply")
+    p.wait_for_selector("#briefSheet", state="hidden")
+    revision = p.evaluate("job.revision")
+    p.click("#frame14")
+    p.click("#fieldOpen")
+    p.press("#fieldScan", "Enter")
+    p.wait_for_selector("#fieldDone:enabled")
+    p.check("#fieldDone")
+    p.wait_for_selector("#fieldStages:has-text('未检测')", timeout=4000)
+    assert not p.locator("#fieldStages figure").count()
+    assert "已排除 2 张" in p.inner_text("#fieldReviewNote")
+    p.click("#fieldStages button:text('标记已核查')")
+    p.wait_for_selector("#fieldReminder:has-text('待补拍')")
+    assert not p.locator("#fieldStages .fieldManual").count()
+    p.check("#fieldLinks")
+    p.wait_for_selector("#fieldStages .fieldClue:has-text('手动关联')")
+    assert p.locator("#fieldStages figure").count() == 1
+    assert "01.jpg" in p.inner_text("#fieldStages")
+    assert p.evaluate("job.revision") == revision
+
+
+def test_listing_cooldown_survives_budget_draft_without_model_or_credential(local_page, monkeypatch):
+    from pixcull import studio_assistant
+    from pixcull.studio_models import ModelError
+
+    p, _ = local_page
+    calls, checks = [], []
+
+    def listing(config):
+        calls.append(1)
+        raise ModelError("列表受限", code="rate_limited", retry_after=90)
+
+    def inspect(request):
+        if request.method == "POST" and request.post_data and '"modelBudget"' in request.post_data:
+            checks.append(request.post_data_json["config"])
+
+    monkeypatch.setattr(studio_assistant, "models", listing)
+    p.on("request", inspect)
+    p.click("#modelHub")
+    p.select_option("#vendor", "custom")
+    p.fill("#endpoint", "https://PROVIDER.invalid:443/v1")
+    p.fill("#secret", "synthetic-only")
+    p.press("#getModels", "Enter")
+    p.wait_for_selector("#modelCooldown")
+    assert p.is_disabled("#getModels") and p.is_enabled("#checkOnly")
+    for valid in (True, False):
+        p.reload()
+        p.click("#modelHub")
+        p.select_option("#vendor", "custom")
+        p.fill("#model", "")
+        p.check("#budgetOn")
+        p.fill("#budgetMax", "0.05")
+        p.fill("#budgetCall", "0.01" if valid else "0.20")
+        checks.clear()
+        p.fill("#endpoint", "https://provider.invalid/v1/")
+        p.wait_for_selector("#waitRemaining:has-text('获取列表')", timeout=3500)
+        assert p.is_disabled("#getModels") and p.is_enabled("#offline")
+        assert not p.input_value("#secret") and not p.input_value("#model")
+        assert checks and all("secret" not in check for check in checks)
+        if not valid:
+            assert "不能超过每日上限" in p.inner_text("#budgetUsage")
+        p.fill("#endpoint", "https://provider.invalid/v2")
+        assert p.is_enabled("#getModels") and p.is_hidden("#modelCooldown")
+    assert calls == [1]
+
+
+def test_style_duplicate_shared_with_validation_keeps_manual_rules(local_page, monkeypatch):
+    p, folder = local_page
+    _rated_trials(monkeypatch)
+    measure = studio._view
+
+    def copy_group(*args, **kwargs):
+        data = measure(*args, **kwargs)
+        data["groups"].append({"kind": "duplicate", "indices": [8, 0]})
+        return data
+
+    monkeypatch.setattr(studio, "_view", copy_group)
+    uid = studio.create("personal", folder)
+    studio.command({"id": uid, "revision": 0, "action": "setTaste", "enabled": True, "role": "lead"})
+    for rev, (left, right) in enumerate(
+        [(0, 1), (2, 3), (4, 5), (6, 7), (0, 3), (8, 9), (10, 11), (12, 13)], 1
+    ):
+        studio.command({
+            "id": uid, "revision": rev, "action": "tasteTrial", "indices": [left, right],
+            "value": "preferred", "winner": right, "origin": "human",
+        })
+    _open_sequence(p, folder)
+    before = (studio._project(uid) / "state.json").read_bytes()
+    p.click("#tasteHub")
+    p.click("#styleEditor summary")
+    p.wait_for_selector("#stylePreview:enabled")
+    p.check("#styleLearn")
+    p.press("#stylePreview", "Enter")
+    p.wait_for_selector("#styleStatus:has-text('8 条有效比较')")
+    assert "独立样本不足" in p.inner_text("#styleStatus")
+    assert "副本" in p.inner_text("#styleStatus") and p.is_hidden("#styleModel")
+    assert (studio._project(uid) / "state.json").read_bytes() == before
+
+
+def test_project_open_cancel_late_reply_and_retry_without_creation(local_page):
+    page, folder = local_page
+    page.set_viewport_size({"width": 320, "height": 660})
+    page.emulate_media(reduced_motion="reduce")
+    # Holding an already-read response simulates an uncancellable I/O completion.
+    page.evaluate("""() => {
+      const send=window.fetch.bind(window);
+      window.requests=[];
+      window.fetch=async(url,opts)=>{
+        if(!String(url).endsWith('/studio/api')) return send(url,opts);
+        const {action,id}=JSON.parse(opts.body);
+        requests.push([action,id]);
+        if(action!=='open') return send(url,opts);
+        const n=requests.filter(([a])=>a==='open').length;
+        if(n===1) {
+          const response=await send(url,{...opts,signal:undefined});
+          return new Promise(resolve=>{
+            window.releaseFirst=()=>resolve(response);
+            document.body.dataset.first='held';
+          });
+        }
+        if(n===2) return new Response(JSON.stringify({error:'存储设备未就绪'}),{status:503});
+        return send(url,opts);
+      };
+    }""")
+    page.click("#openFolder")
+    page.fill("#path", str(folder))
+    page.press("#path", "Enter")
+    page.wait_for_selector("body[data-first=held]")
+    assert page.locator("#openingCancel:focus").count() == 1
+    page.keyboard.press("Escape")
+    page.wait_for_selector("#resume")
+    page.press("#resume", "Enter")
+    page.wait_for_selector("#openingRetry:focus")
+    page.evaluate("releaseFirst()")
+    page.evaluate("new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))")
+    assert page.inner_text("#openingDetail") == "存储设备未就绪"
+    assert page.locator("#projectOpening").evaluate("d=>d.scrollWidth <= d.clientWidth")
+    assert page.is_hidden("#work")
+    page.keyboard.press("Enter")
+    page.wait_for_selector("#frame0")
+    ids = page.evaluate("requests.filter(([a])=>a==='open').map(([,id])=>id)")
+    assert len(ids) == 3 and len(set(ids)) == 1
+    assert page.evaluate("requests.filter(([a])=>a==='create').length") == 1
+    assert page.is_hidden("#projectOpening")
+
+
+def test_no_weight_settings_allow_review_without_changing_preferences(local_page, monkeypatch):
+    page, folder = local_page
+    monkeypatch.setattr(studio, "_face_assets", lambda: False)
+    _open_sequence(page, folder)
+    page.set_viewport_size({"width": 360, "height": 780})
+    page.click("#toolbar .pick")
+    assert "未测" in page.inner_text("#faceAssetNote")
+    original = page.evaluate("JSON.stringify(job.settings)")
+    for selector in ("#front", "#eyesOn", "#eyes", "#blurOn", "#blur", "#laugh", "#group", "#sharp"):
+        assert page.is_disabled(selector)
+    assert page.is_enabled("#overOn") and page.is_enabled("#underOn")
+    page.click("#reset")
+    assert page.is_disabled("#eyesOn")
+    page.press("#count", "Escape")
+    assert page.evaluate("JSON.stringify(job.settings)") == original
+    monkeypatch.setattr(studio, "_face_assets", lambda: True)
+    page.click("#back")
+    page.click("#resume")
+    page.wait_for_selector("#frame0")
+    page.click("#toolbar .pick")
+    assert page.is_hidden("#faceAssetNote") and page.is_enabled("#eyesOn")
+
+
+def test_long_agenda_keyboard_gaps_recount_restricted_and_withdrawn(local_page):
+    page, folder = local_page
+    _open_sequence(page, folder)
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.click("#openBrief")
+    lines = ["主会场 2张"] + [f"备选 细节 {i}" for i in range(77)] + ["凭证仅供内部使用", "禁发 胸牌"]
+    page.fill("#briefText", "\n".join(lines))
+    page.press("#briefParse", "Enter")
+    page.wait_for_selector("#briefIssue")
+    assert "3 / 80" in page.inner_text("#briefReviewCount")
+    assert "第 79 行" in page.inner_text("#briefLine")
+    assert page.is_disabled("#briefPlan")
+    page.press("#briefNextGap", "Enter")
+    assert "第 80 行" in page.inner_text("#briefLine")
+    assert page.evaluate("document.activeElement===document.querySelector('#briefRows button:last-child')")
+    page.click('#briefPhotos [data-photo="1"]')
+    page.press("#briefNextGap", "Enter")
+    assert "第 1 行" in page.inner_text("#briefLine")
+    for i in (0, 1):
+        page.click(f'#briefPhotos [data-photo="{i}"]')
+    first = page.locator("#briefRows button").first
+    assert first.get_attribute("data-gap") == "缺 1 张"
+    assert "可用 1 / 2 张" in first.inner_text() and "1 张受限" in first.inner_text()
+    page.click('#briefPhotos [data-photo="2"]')
+    assert "1 / 80" in page.inner_text("#briefReviewCount")
+    page.press("#briefNextGap", "Enter")
+    page.press("#briefJump", "Enter")
+    page.keyboard.insert_text("备选 入场")
+    assert page.is_hidden("#briefReview")
+    page.press("#briefParse", "Enter")
+    page.wait_for_selector("#briefReview")
+    assert page.is_disabled("#briefNextGap") and not page.is_disabled("#briefPlan")
+    page.click("summary:has-text('客户改选与取消')")
+    page.fill("#clientDrop", page.evaluate("job.rows[2].name"))
+    assert first.get_attribute("data-gap") == "缺 1 张"
+    assert not page.is_disabled("#briefNextGap")
+    assert page.eval_on_selector("#briefReview", "el=>el.scrollWidth<=el.clientWidth+1")
+    assert page.is_disabled("#briefApply") and page.evaluate("job.revision===0")
+    page.fill("#clientDrop", "")
+    assert page.is_disabled("#briefNextGap")
+
+
+def test_brush_keys_follow_display_after_flip_rotation_and_late_preview(local_page):
+    p, folder = local_page
+    _open_sequence(p, folder)
+    p.click("#detailView")
+    p.click("#brush summary")
+    p.select_option("#maskTool", "dodge")
+    p.click("#maskCenter")
+    p.click("#turn")
+    p.click("#flip")
+    keys = p.locator("#maskCenter")
+    keys.press("Shift+ArrowRight")
+    keys.press("Shift+ArrowDown")
+    p.wait_for_selector("#maskKeys:has-text('55.0% × 55.0%')")
+    assert p.evaluate("recipe.masks.map(m=>[m.x,m.y])") == [[0.55, 0.55]]
+    p.click("#flip")
+    p.select_option("#aspect", "1:1")
+    p.wait_for_selector("#editStatus:has-text('调整预览')")
+    keys.press("Shift+ArrowRight")
+    assert p.evaluate("recipe.masks[0].x") == pytest.approx(0.55)
+    assert p.evaluate("recipe.masks[0].y") == pytest.approx(0.50)
+    p.click("#before")
+    keys.press("Shift+ArrowLeft")
+    assert "查看原图" in p.inner_text("#maskKeys")
+    assert p.evaluate("recipe.masks[0].y") == pytest.approx(0.50)
+    p.click("#before")
+    p.select_option("#aspect", "4:5")
+    keys.press("ArrowLeft")
+    p.click("#maskUndo")
+    p.wait_for_selector("#editStatus:has-text('调整预览')")
+    assert p.evaluate("!pendingNudge && !recipe.masks.length && job.revision===0")
+
+
+def test_location_packet_focus_restore_and_hide_while_request_pending(local_page):
+    from tests.test_studio_privacy import compound_metadata
+
+    p, folder = local_page
+    compound_metadata(folder / "00.jpg")
+    _open_sequence(p, folder)
+    p.click("#detailView")
+    p.click("#exportEdit")
+    p.click("#locationSheet summary")
+    p.click("#locationCheck")
+    reveal = p.locator("#locationRows button")
+    reveal.wait_for()
+    assert "XMP-CITY" not in p.inner_text("#renderOut")
+    reveal.press("Enter")
+    p.wait_for_selector("#locationValues:has-text('XMP-CITY-11')")
+    assert p.evaluate("document.activeElement.id==='locationHide'")
+    p.press("#locationHide", "Enter")
+    assert reveal.evaluate("el=>document.activeElement===el")
+    assert p.is_hidden("#locationDetail") and not p.inner_text("#locationValues")
+    p.evaluate("""() => {
+        const original = api;
+        api = async (...args) => args[0] === 'locationDetail'
+          ? new Promise(resolve => window.resumePrivate=()=>resolve({places:['LATE']}))
+          : original(...args);
+    }""")
+    reveal.press("Enter")
+    p.wait_for_selector("#locationValues:has-text('正在本机读取')")
+    p.click("#locationSheet summary")
+    p.wait_for_function("()=>locationDetail.hidden")
+    p.evaluate("resumePrivate()")
+    p.click("#locationSheet summary")
+    assert p.is_hidden("#locationDetail") and not p.inner_text("#locationValues")
+
+
+def test_same_bib_different_round_filter_and_stale_roster_reset(local_page):
+    p, folder = local_page
+    _race_sheet(p, folder)
+    p.set_viewport_size({"width": 360, "height": 780})
+    roster = "R1,预赛,甲,1,007,P1,1,已授权\nR2,重赛,甲,1,007,P2,1,已授权\nR3,重赛,甲,2,7,P3,1,已授权"
+    p.fill("#eventRoster", roster)
+    p.fill("#eventChoices", "R1,1,A,P,入选,已核号,冲线,P1,\nR2,2,B,P,入选,已核号,起跑,P2,")
+    p.press("#eventReview", "Enter")
+    p.click(".sportManifest summary")
+    p.select_option(".sportManifest select", label="跨场复用号码 · 2")
+    who = p.locator(".sportManifest button")
+    assert who.count() == 2 and all("P3" not in t for t in who.all_inner_texts())
+    assert set(p.locator(".sportManifest .bibRounds").all_inner_texts()) == {
+        "007 号 · 2 场复用，请按场次核对"
+    }
+    assert p.evaluate("fieldSheet.scrollWidth <= fieldSheet.clientWidth+1")
+    p.fill("#eventRoster", roster.replace("重赛", "加赛"))
+    assert not who.count() and p.is_disabled("#eventReview")
+    assert p.locator("#eventChoices").evaluate("el=>el.readOnly")
+    p.once("dialog", lambda d: d.dismiss())
+    p.click("#eventResetChoices")
+    assert p.is_disabled("#eventReview") and "P1" in p.input_value("#eventChoices")
+    p.once("dialog", lambda d: d.accept())
+    p.click("#eventResetChoices")
+    assert p.is_enabled("#eventReview") and not p.input_value("#eventChoices")
+
+
+def test_blind_review_exposes_opposite_order_effects_without_identifiers(local_page):
+    from tests.test_photographer_crossover import HEADER, example
+
+    p, folder = local_page
+    _start_crossover(p, folder)
+    p.fill("#studySize", "4")
+    rows = example() + [row | {"person": "P002" + row["person"][-1]} for row in example()]
+    for row in rows:
+        row["seconds"] = "44" if row["arm"] == row["order"][0] else "40"
+    csv = [",".join(HEADER)] + [",".join(row[k] for k in HEADER) for row in rows]
+    p.set_input_files("#studyFile", {
+        "name": "aggregate.csv", "mimeType": "text/csv", "buffer": "\n".join(csv).encode(),
+    })
+    p.check("#studyScale")
+    p.press("#studyRun", "Enter")
+    p.wait_for_selector("#studyMetrics:has-text('两种顺序结果相反')")
+    text = p.inner_text("#studyMetrics")
+    assert "AB -4 秒 / BA 4 秒" in text and "P00" not in text
+    p.click("#studyClear")
+    assert p.is_disabled("#studySave") and not p.inner_text("#studyMetrics")
+
+
+@pytest.mark.parametrize("fail", [False, True])
+def test_people_garment_releases_sample_images_and_histograms_on_each_exit(local_page, fail):
+    p, folder = local_page
+    _garments(p, folder)
+    p.evaluate("""fail=>{
+      const factory=img, original=Uint16Array, draw=CanvasRenderingContext2D.prototype.drawImage;
+      window.histograms=[];
+      window.sampleImages=[];
+      window.Uint16Array=new Proxy(original,{construct(base,args) {
+        const a=new base(...args);
+        if(args[0]===64)histograms.push(a);
+        return a;
+      }});
+      img=(...args)=>{const v=factory(...args); v.dataset.probe='yes'; return v;};
+      CanvasRenderingContext2D.prototype.drawImage=function(image,...args){
+        if(this.canvas.width===18 && this.canvas.height===12 && image.dataset?.probe){
+          sampleImages.push(image);
+          if(fail) throw new Error('pixel read failed');
+        }
+        return draw.call(this,image,...args);
+      };
+    }""", fail)
+    p.click("#peopleMoveFind")
+    p.wait_for_function("()=>sampleImages.length>0 && peopleMoveProgress.hidden")
+    assert p.evaluate("""()=>histograms.length>0 && histograms.every(row=>row.every(v=>v===0)) &&
+        sampleImages.every(i=>!i.hasAttribute('src') && !i.onload && !i.onerror) &&
+        colorReads.every(row=>row.every(v=>v===0))""")
+    p.once("dialog", lambda d: d.accept())
+    p.click("#peopleRevoke")
+    assert p.is_hidden("#peopleMatches") and p.evaluate("job.revision===0")
+
+
+def test_home_retires_old_resume_retries_and_restores_keyboard_on_reopen(local_page):
+    p, folder = local_page
+    _open_sequence(p, folder)
+    p.keyboard.press("1")
+    p.wait_for_function("()=>!saving && job.canUndo && !!document.querySelector('#frame0 .tag')")
+    p.click("#back")
+    p.press("#resume", "Enter")
+    p.wait_for_selector("#viewport:focus")
+    p.evaluate("""()=>{
+        const original = api;
+        let count = 0;
+        api=(op,...opts)=>{
+          if (op!=='recent' || count++) return original(op,...opts);
+          return new Promise((resolve,reject)=>window.failRecent=()=>reject(Error('offline')));
+        };
+    }""")
+    p.click("#back")
+    p.wait_for_selector('#recent[aria-busy=true]', state="attached")
+    assert "正在读取" in p.inner_text("#projectTotal")
+    assert p.is_hidden("#resume") and not p.locator("#recent button").count()
+    assert p.evaluate("!$('resume').onclick")
+    p.evaluate("failRecent()")
+    p.wait_for_selector("#recentRetry")
+    assert "未能读取" in p.inner_text("#projectTotal")
+    p.press("#recentRetry", "Enter")
+    p.wait_for_selector("#resume:focus")
+    p.keyboard.press("Enter")
+    p.wait_for_selector("#viewport:focus")
+    p.keyboard.press("Control+z")
+    p.wait_for_function("()=>!saving && job.revision===2 && !document.querySelector('#frame0 .tag')")
+
+
+def test_home_discards_late_list_without_replacing_latest_recovery(local_page):
+    p, folder = local_page
+    _open_sequence(p, folder)
+    p.evaluate("""()=>{
+        const original=api;
+        let count=0;
+        api=(op,...opts)=>op==='recent' && !count++
+          ? new Promise(resolve=>window.finishStale=()=>resolve([])) : original(op,...opts);
+    }""")
+    p.click("#back")
+    p.wait_for_selector('#recent[aria-busy=true]', state="attached")
+    assert "正在读取" in p.inner_text("#projectTotal")
+    p.evaluate("home()")
+    p.wait_for_selector("#resume")
+    p.evaluate("finishStale()")
+    assert p.is_visible("#resume") and p.locator("#recent button").count() == 1
+    p.press("#resume", "Enter")
+    p.wait_for_selector("#viewport:focus")
+    assert p.evaluate("job.total===14 && job.revision===0")
+
+@pytest.mark.parametrize("dismiss", ["later", "escape"])
+def test_large_gallery_prompt_returns_to_gallery_for_first_vote(local_page, dismiss):
+    p, folder = local_page
+    for n in range(14, 152):
+        (folder / f"{n:03}.jpg").write_bytes((folder / "00.jpg").read_bytes())
+    p.click("#openFolder")
+    p.fill("#path", str(folder))
+    p.press("#path", "Enter")
+    p.wait_for_selector("#ask[open]")
+    if dismiss == "later":
+        p.press("#later", "Enter")
+    else:
+        p.keyboard.press("Escape")
+    p.wait_for_selector("#viewport:focus")
+    p.keyboard.press("1")
+    p.wait_for_selector("#frame0 .tag[data-status=keep]")
+    p.wait_for_selector("#undo:enabled", state="attached")
+    assert p.evaluate("job.revision") == 1
+    p.keyboard.press("Control+z")
+    p.locator("#frame0 .tag").wait_for(state="detached")
+    assert p.evaluate("job.revision") == 2
+
+
+def test_local_fast_mandarin_choice_is_explicit_and_does_not_replay(local_page, monkeypatch):
+    p, folder = local_page
+    _open_sequence(p, folder)
+    _audio_sandbox(p)
+    original = studio.command
+    actions = []
+    def capture(r):
+        if r["action"] == "voiceLanguages":
+            return {"whisper": True}
+        if r["action"] == "hear":
+            actions.append(r["speechLanguage"])
+            return {"text": "精选十二张。"}
+        return original(r)
+
+    monkeypatch.setattr(studio, "command", capture)
+    p.click("#askPhoto")
+    p.click("#audioOptions summary")
+    p.wait_for_selector("#speechLanguage:enabled")
+    assert p.input_value("#speechLanguage") == "zh"
+    p.select_option("#speechLanguage", "zh-fast")
+    assert "核对张数" in p.inner_text("#speechNote")
+    p.uncheck("#readVoice")
+    p.click("#voice")
+    p.wait_for_selector("#listening:text('正在听')")
+    p.evaluate("async()=>{await feed(.25,5);await feed(0,8)}")
+    p.wait_for_selector("#execute:enabled")
+    assert actions == ["zh-fast"] and "12 张" in p.inner_text("#answer")
+    assert p.evaluate("job.revision") == 0 and p.is_hidden("#settings")
+
+
+def test_study_progress_reserves_anonymous_pair_and_clears(local_page):
+    p, folder = local_page
+    _start_crossover(p, folder)
+    p.fill("#studySize", "4")
+    _review_study(p, incomplete=True)
+    assert "A 1 份" in p.inner_text("#studyNext")
+    assert "AB 1 人" in p.inner_text("#studyNext")
+    assert p.locator("#studyProgress").evaluate("e=>[e.value,e.max]") == [1,4]
+    p.click("#studyClear")
+    assert p.is_hidden("#studyCoverage") and not p.inner_text("#studyNext")
+    assert p.is_disabled("#studySave")
+
+
+def test_remote_probe_consent_keyboard_cancel_scope_and_stale_target(local_page, monkeypatch):
+    from pixcull import studio_assistant as assistant
+
+    page, _ = local_page
+    sent = []
+
+    def probe(cfg, prompt):
+        sent.append((cfg["endpoint"], prompt))
+        return dict(assistant.PROBES)[prompt]
+
+    monkeypatch.setattr(assistant, "_query", probe)
+    page.set_viewport_size({"width": 320, "height": 700})
+    page.click("#modelHub")
+    page.fill("#endpoint", "https://provider.invalid/v1")
+    page.fill("#model", "local-preview-" + "x" * 100)
+    page.fill("#secret", "synthetic-never-in-dialog")
+    page.check("#budgetOn")
+    page.fill("#budgetMax", "0.08")
+    page.fill("#budgetCall", "0.01")
+    page.press("#testModel", "Enter")
+    page.wait_for_selector("#probeCancel:focus")
+    assert "当前项目" in page.inner_text("#probeScope")
+    assert "CNY 0.0400" in page.inner_text("#probeSpend")
+    assert "synthetic" not in page.inner_text("#probeConsent")
+    assert page.eval_on_selector("#probeConsent", "e=>e.scrollWidth<=e.clientWidth+1")
+    page.keyboard.press("Escape")
+    page.wait_for_selector("#testModel:focus")
+    page.click("#checkOnly")
+    assert "不启用" in page.inner_text("#probeScope")
+    page.eval_on_selector("#endpoint", "e=>e.value='https://other.invalid/v1'")
+    page.click("#probeSend")
+    page.wait_for_selector("#probeState:has-text('未发送请求')")
+    assert not sent
+    page.click("#checkOnly")
+    assert page.inner_text("#probeHost") == "https://other.invalid"
+    page.click("#probeSend")
+    page.wait_for_selector("#testScore:has-text('4 / 4')")
+    assert sent == [("https://other.invalid/v1", text) for text, _ in assistant.PROBES]
+    page.click("#testModel")
+    page.wait_for_selector("#modelMode:has-text('个人模型')")
+    assert len(sent) == 4
+
+
+def test_field_dismissal_has_identity_and_single_undo_preserves_sibling(local_page):
+    import os
+
+    p, folder = local_page
+    (folder / "12.jpg").rename(folder / "敬茶_A.jpg")
+    second = folder / "敬茶_B.jpg"
+    (folder / "13.jpg").rename(second)
+    for photo in folder.iterdir():
+        os.utime(photo, (1712000000, 1712000000))
+    _open_sequence(p, folder)
+    p.click("#fieldOpen")
+    p.fill("#fieldNotes", "敬茶 2张")
+    p.click("#fieldScan")
+    p.wait_for_selector("#fieldDone:enabled")
+    p.check("#fieldDone")
+    p.locator("#fieldStages button:text('确认已拍')").first.click()
+    p.wait_for_selector(".fieldCorrection option:text('确认')", state="attached")
+    p.click("#fieldStages button:text('排除此候选')")
+    p.wait_for_selector(".fieldCorrection option:text('排除')", state="attached")
+    p.click("#fieldStages button:text('标记已核查')")
+    p.wait_for_selector("#fieldReminder:visible")
+    Image.new("RGB", (90, 70), (10, 170, 10)).save(second)
+    os.utime(second, (1712000000, 1712000000))
+    p.click("#fieldScan")
+    p.wait_for_selector("#fieldDone:enabled")
+    p.click("#fieldRefresh")
+    p.wait_for_selector(".fieldHeld:has-text('排除已暂停')")
+    assert p.is_disabled("#fieldShare") and p.is_hidden("#fieldReminder")
+    assert "暂缓 · 排除" in p.locator(".fieldCorrection option:checked").inner_text()
+    p.set_viewport_size({"width": 390, "height": 812})
+    assert p.locator(".fieldCorrection").evaluate("el => el.scrollWidth <= el.clientWidth + 1")
+    p.press(".fieldCorrection button", "Enter")
+    p.wait_for_selector(".fieldCorrection select:focus")
+    assert p.locator(".fieldCorrection option").count() == 1
+    assert "确认" in p.locator(".fieldCorrection option:checked").inner_text()
+    assert "敬茶_B.jpg" in p.inner_text("#fieldStages") and p.is_hidden("#fieldReminder")
+    p.click("#fieldStages button:text('确认已拍')")
+    p.wait_for_selector("#fieldStages:has-text('传输待确认')")
+    p.check("#fieldDone")
+    p.wait_for_selector("#fieldStages:not(:has-text('传输待确认'))")
+    assert "已满足" in p.inner_text("#fieldStages") and p.is_enabled("#fieldShare")
+    p.press(".fieldCorrection button", "Enter")
+    p.wait_for_selector(".fieldCorrection select:focus")
+    assert "还需 1 张" in p.inner_text("#fieldStages") and p.evaluate("job.revision===0")
+
+
+@pytest.mark.parametrize("width,theme", [(320, "dark"), (390, "light")])
+def test_exchange_mobile_swipe_pinch_cancel_and_zoom_lifetime(local_page, tmp_path, width, theme):
+    page, folder = local_page
+    _open_sequence(page, folder)
+    page.keyboard.press("Shift+ArrowRight")
+    page.keyboard.press("Shift+ArrowRight")
+    page.click("#exchangeOpen")
+    page.check("#compactPack")
+    with page.expect_download() as pack:
+        page.click("#exchangeCreate")
+    site = tmp_path / "swipe.html"
+    pack.value.save_as(site)
+    with page.expect_download() as part:
+        page.locator("#exchangeHistory button:has-text('保存细节')").first.click()
+    detail = tmp_path / "first.json"
+    part.value.save_as(detail)
+    guest = page.context.browser.new_page(
+        viewport={"width": width, "height": 800}, has_touch=True, is_mobile=True,
+        reduced_motion="reduce", color_scheme=theme,
+    )
+    errors = []
+    guest.on("pageerror", lambda err: errors.append(str(err)))
+    guest.set_default_timeout(6000)
+    cdp = guest.context.new_cdp_session(guest)
+    try:
+        guest.context.set_offline(True)
+        guest.goto(site.as_uri())
+        guest.get_by_text("逐张看", exact=True).tap()
+        cards = guest.locator("article")
+        assert cards.count() == 3
+        a = cards.first
+        note = a.get_by_role("textbox")
+        note.fill("保留此意见")
+        a.locator("select").select_option("keep")
+        guest.get_by_text("撤销", exact=True).tap()
+        assert note.input_value() == "保留此意见" and not a.locator("select").input_value()
+        a.locator("select").select_option("keep")
+
+        def touch(kind, *points):
+            cdp.send("Input.dispatchTouchEvent", {
+                "type": "touch" + kind,
+                "touchPoints": [{"x": x, "y": y, "id": n + 1} for n, (x, y) in enumerate(points)],
+            })
+
+        def slide(direction=1, end="End"):
+            stage = guest.locator("article:visible .photo")
+            stage.scroll_into_view_if_needed()
+            box = stage.bounding_box()
+            x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+            touch("Start", (x + direction * 60, y))
+            touch("Move", (x - direction * 60, y))
+            touch(end)
+
+        slide(end="Cancel")
+        slide(0.15)
+        assert a.is_visible()
+        slide()
+        cards.nth(1).wait_for(state="visible")
+        guest.get_by_text("撤销", exact=True).tap()
+        assert a.is_visible() and not a.locator("select").input_value()
+        assert "已撤销" in guest.inner_text("nav output") and note.input_value() == "保留此意见"
+        a.locator("select").select_option("keep")
+        for i in [1, 2, 2, 1, 0, 0, 1, 0]:
+            current = int(guest.locator("article:visible").get_attribute("aria-posinset")) - 1
+            slide(1 if current < i or current == i == 2 else -1)
+            cards.nth(i).wait_for(state="visible")
+            assert f"第 {i + 1} / 3 张" == guest.inner_text("nav output")
+        a.get_by_text("标注区域", exact=True).tap()
+        slide()
+        assert a.is_visible()
+        a.get_by_text("标注区域", exact=True).tap()
+        guest.evaluate("""() => {
+            window.reads=0;
+            const original=File.prototype.text;
+            File.prototype.text=async function(){
+                window.reads++;
+                if(window.reads===1) await new Promise(resolve=>window.unblock=resolve);
+                return original.call(this);
+            };
+        }""")
+        detail_input = a.locator("input[type=file]")
+        detail_input.set_input_files(detail)
+        assert guest.evaluate("window.reads") == 0
+        a.get_by_text("放大", exact=True).tap()
+        detail_input.set_input_files(detail)
+        a.get_by_text("正在核对本张细节").wait_for()
+        guest.get_by_text("下一张", exact=True).tap()
+        guest.evaluate("()=>window.unblock()")
+        guest.get_by_text("上一张", exact=True).tap()
+        a.get_by_text("放大", exact=True).tap()
+        assert a.get_by_text("轻量预览 · 本机").is_visible()
+        detail_input.set_input_files(detail)
+        a.get_by_text("细节已载入").wait_for()
+        slide()
+        assert a.is_visible()
+        guest.get_by_text("下一张", exact=True).tap()
+        assert not a.locator(".zoom").count()
+        guest.get_by_text("上一张", exact=True).tap()
+        assert a.get_by_text("轻量预览 · 本机").is_visible()
+        assert not a.locator("input[type=file]").is_visible()
+        assert note.input_value() == "保留此意见" and a.locator("select").input_value() == "keep"
+        assert guest.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        box = a.locator(".photo").bounding_box()
+        x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+        touch("Start", (x - 20, y), (x + 20, y))
+        for d in (32, 48, 72, 95):
+            touch("Move", (x - d, y), (x + d, y))
+        touch("End")
+        guest.wait_for_function("()=>visualViewport.scale > 1.1")
+        assert a.is_visible() and not errors
+        assert note.input_value() == "保留此意见"
+    finally:
+        guest.close()
+
+
+@pytest.mark.parametrize("role", ["client", "agency", "editor"])
+def test_exchange_recipient_package_contains_only_scoped_renderings(local_page, tmp_path, role):
+    import base64
+    import io
+    import re
+
+    from tests.test_studio_privacy import compound_metadata
+
+    p, folder = local_page
+    compound_metadata(folder / "00.jpg")
+    tags = Image.Exif()
+    tags[270] = "PRIVATE-CAPTION"
+    tags[42033] = "PRIVATE-CAMERA"
+    tags[34853] = {1: "N", 2: (31, 10, 0), 3: "E", 4: (120, 20, 0)}
+    Image.new("RGB", (1800, 1200), "blue").save(folder / "01.jpg", exif=tags)
+    Image.new("RGB", (300, 200), "red").save(folder / "02.jpg", comment=b"HIDDEN-FRAME")
+    before = {f.name: f.read_bytes() for f in folder.iterdir()}
+    _open_sequence(p, folder)
+    p.keyboard.press("Shift+ArrowRight")
+    p.click("#exchangeOpen")
+    p.select_option("#exchangeRole", role)
+    if p.is_visible("#reviewContract"):
+        p.fill("#reviewContract", "PRIVATE-ORDER")
+        p.fill("#pickQuota", "1")
+    with p.expect_download() as pack:
+        p.click("#exchangeCreate")
+    site = tmp_path / "recipient.html"
+    pack.value.save_as(site)
+    raw = site.read_text()
+    assert str(folder) not in raw and not any(name in raw for name in before)
+    assert not any(base64.b64encode(data).decode() in raw for data in before.values())
+    payloads = re.findall(r'"photo":"([A-Za-z0-9+/=]+)"', raw)
+    assert len(payloads) == 2
+    for text in ("PRIVATE-", "HIDDEN-FRAME", "XMP-", "EXIF-CITY", "IPTC-CITY"):
+        assert text not in raw
+    for index, payload in enumerate(payloads):
+        content = base64.b64decode(payload, validate=True)
+        with Image.open(io.BytesIO(content)) as photo:
+            assert not photo.getexif() and max(photo.size) <= 960
+            assert not {"xmp", "photoshop", "comment"}.intersection(photo.info)
+            red, green, blue = photo.convert("RGB").getpixel((4, 4))
+            assert red < 30 and (green > 90 if not index else blue > 190)
+            assert all(key not in content for key in (b"PRIVATE-", b"XMP-", b"IPTC-CITY"))
+    guest = p.context.browser.new_page(viewport={"width": 360, "height": 760}, has_touch=True)
+    remote, errors = [], []
+    guest.on("request", lambda r: remote.append(r.url) if r.url.startswith(("http:", "https:")) else None)
+    guest.on("pageerror", lambda e: errors.append(str(e)))
+    try:
+        guest.context.set_offline(True)
+        guest.goto(site.as_uri())
+        guest.wait_for_selector("article h2", timeout=6000)
+        assert guest.locator("article").count() == 2
+        assert guest.locator("article img").count() == 2
+        assert guest.locator("article .detailFile").count() == 0
+        assert guest.evaluate("document.documentElement.scrollWidth<=innerWidth")
+        assert not remote and not errors
+    finally:
+        guest.close()
+    assert before == {f.name: f.read_bytes() for f in folder.iterdir()}
+
+
+def test_field_same_name_files_are_paged_by_copy_without_exposing_digests(local_page):
+    import os
+    import shutil
+
+    p, folder = local_page
+    for i in range(13):
+        card = folder / f"CARD_{i:02}"
+        card.mkdir()
+        shutil.copyfile(folder / f"{i % 2:02}.jpg", card / "IMG_9999.JPG")
+    for path in folder.rglob("*"):
+        os.utime(path, (1712000000, 1712000000))
+    _open_sequence(p, folder)
+    p.click("#fieldOpen")
+    p.click("#fieldScan")
+    p.wait_for_selector("#fieldDone:enabled")
+    p.set_viewport_size({"width": 360, "height": 780})
+    assert p.locator("#fieldTimes .fieldTimeRow").count() == 27
+    assert p.locator(".fieldNameIssues li").count() == 0
+    p.press(".fieldNameIssues summary", "Enter")
+    p.wait_for_selector(".fieldNameIssues li")
+    assert p.locator(".fieldNameIssues li").count() == 12
+    assert "1 组 · 13 份" in p.inner_text(".fieldNameIssues summary")
+    assert "同内容 7 份" in p.inner_text(".fieldNameIssues")
+    p.press(".fieldNameIssues button", "Enter")
+    p.wait_for_selector(".fieldNameIssues li:last-child:focus")
+    assert p.locator(".fieldNameIssues li").count() == 13
+    assert "同内容 6 份" in p.inner_text(".fieldNameIssues li:last-child")
+    assert "CARD_11/IMG_9999.JPG" in p.inner_text(".fieldNameIssues li:last-child")
+    assert str(folder) not in p.inner_text(".fieldNameIssues")
+    assert p.locator(".fieldNameIssues").evaluate("el=>el.scrollWidth<=el.clientWidth+1")
+    p.click("#fieldScan")
+    p.wait_for_selector("#fieldDone:enabled")
+    assert p.locator(".fieldNameIssues li").count() == 0 and p.evaluate("job.revision===0")
+
+
+def test_dispatch_clock_gap_and_repeated_local_time_need_explicit_choice(local_page):
+    host, folder = local_page
+    p = host.context.browser.new_page(timezone_id="America/New_York", locale="zh-CN")
+    try:
+        p.goto(host.url)
+        _delivery_page(p, folder)
+        p.fill("#dispatchName", "CLOCK")
+        p.fill("#dispatchUntil", "2099-01-01T09:00")
+        for deadline, reason in [
+            ("2030-03-10T02:30", "不存在"),
+            ("2030-11-03T01:30", "出现两次"),
+        ]:
+            p.fill("#dispatchExpiry", deadline)
+            p.press("#dispatchCreate", "Enter")
+            assert p.is_hidden("#dispatchConfirm")
+            assert reason in p.inner_text("#dispatchStatus")
+            assert p.locator("#dispatchExpiry:focus").count()
+        p.fill("#dispatchExpiry", "2030-11-03T02:30")
+        p.set_viewport_size({"width": 320, "height": 760})
+        p.check("#output-client")
+        assert p.locator("#output-client").bounding_box()["width"] <= 22
+        assert p.locator("#dispatchChannels label").first.bounding_box()["height"] >= 44
+        p.press("#dispatchCreate", "Enter")
+        assert "UTC-05:00" in p.inner_text("#dispatchStatus")
+        yes = p.locator("#dispatchYes").bounding_box()
+        back = p.locator("#dispatchBack").bounding_box()
+        assert yes["y"] == back["y"] and min(yes["width"], back["width"]) >= 72
+        p.press("#dispatchBack", "Enter")
+        assert p.locator("#dispatchCreate:focus").count()
+        assert p.locator("#dispatchOrders option").count() == 1
+    finally:
+        p.close()
+
+
+def test_dispatch_receipts_follow_each_channel_and_invalidate_on_expiry(local_page):
+    from datetime import UTC, datetime
+
+    p, folder = local_page
+    p.clock.install(time=datetime(2098, 4, 27, tzinfo=UTC))
+    _delivery_order(p, folder, ("client", "social"))
+    for key in ("person", "plate", "address"):
+        p.select_option("#risk-" + key, "absent")
+    p.click("#dispatchProof")
+    p.click("#dispatchAccept")
+    _delivery_generate(p)
+    assert not p.locator("#dispatchMode option[value=received]").count()
+    p.select_option("#dispatchMode", "handoff")
+    p.press("#dispatchRecord", "Enter")
+    assert p.is_hidden("#dispatchConfirm") and p.locator("#dispatchEvidence:focus").count()
+    p.fill("#dispatchEvidence", "REF-001")
+    p.press("#dispatchRecord", "Enter")
+    assert "客户版" in p.inner_text("#dispatchStatus")
+    p.select_option("#dispatchTo", "social")
+    assert p.is_hidden("#dispatchConfirm") and not p.input_value("#dispatchEvidence")
+    p.fill("#dispatchEvidence", "REF-002")
+    p.click("#dispatchRecord")
+    p.click("#dispatchYes")
+    p.wait_for_selector("#dispatchEvents:has-text('已交接')")
+    for action, channel in [("received", "social"), ("rework", "social"), ("handoff", "client")]:
+        p.select_option("#dispatchMode", action)
+        assert p.locator("#dispatchTo option").evaluate_all("os=>os.map(o=>o.value)") == [channel]
+    p.fill("#dispatchEvidence", "REF-003")
+    p.click("#dispatchRecord")
+    p.clock.fast_forward(5 * 86400 * 1000)
+    assert p.is_hidden("#dispatchConfirm") and "已到" in p.inner_text("#dispatchStatus")
+    assert not p.locator("#dispatchMode option[value=handoff]").count()
+    assert p.is_visible("#dispatchAudit")
+    assert "REF-003" not in p.inner_text("#dispatchEvents")
+
+
+def test_dispatch_returning_to_an_inactive_revoked_order_requires_reload(local_page):
+    host, folder = local_page
+    context = host.context.browser.new_context()
+    try:
+        p = context.new_page()
+        p.goto(host.url)
+        _delivery_order(p, folder)
+        p.select_option("#dispatchOrders", "")
+        second = context.new_page()
+        second.goto(host.url)
+        _delivery_page(second, folder)
+        second.select_option("#dispatchOrders", "LOCAL-208")
+        second.select_option("#dispatchMode", "revoke")
+        second.click("#dispatchRecord")
+        second.click("#dispatchYes")
+        second.wait_for_selector("#dispatchSummary:has-text('已收回')")
+        p.select_option("#dispatchOrders", "LOCAL-208")
+        assert p.is_hidden("#dispatchReview")
+        assert "刷新" in p.inner_text("#dispatchSummary")
+        p.click("#dispatchReload")
+        p.wait_for_selector("#dispatchSummary:has-text('已收回')")
+        assert p.is_hidden("#dispatchReview")
+    finally:
+        context.close()
+
+
+def test_inbox_same_vote_conflicting_notes_stay_expanded_and_separate(local_page):
+    from tests.test_studio_exchange import commit, issue
+
+    p, folder = local_page
+    uid = studio.create("personal", folder)
+
+    def action(op, **options):
+        rev = studio.command({"action": "open", "id": uid})["revision"]
+        return studio.command(dict(action=op, id=uid, revision=rev, **options))
+
+    for role, note in [("client", "保留眼镜"), ("agency", "不要保留眼镜")]:
+        reply = issue(action, role, "keep")
+        reply["answers"] = reply["answers"][-1:]
+        reply["answers"][0]["note"] = note
+        view = action("exchangePreview", feedback=reply)
+        conflicts = [r["ref"] for r in view["rows"] if r["status"] == "conflict"]
+        commit(action, reply, view, resolve=conflicts)
+
+    p.reload()
+    p.click("#resume")
+    p.wait_for_selector("#frame0")
+    p.click("#exchangeOpen")
+    p.wait_for_selector("#inboxHeading:has-text('2 条未解决')")
+    p.set_viewport_size({"width": 320, "height": 800})
+    for box in p.locator("#inboxRows input").all():
+        box.press("Space")
+    p.press("#inboxActions [data-mode=group]", "Enter")
+    p.wait_for_selector("#inboxRows details[open]")
+    assert "不要保留眼镜" in p.inner_text("#inboxRows")
+    for box in p.locator("#inboxRows input").all():
+        box.press("Space")
+    assert p.is_disabled("#inboxActions [data-mode=resolve]")
+    assert "分别处理" in p.inner_text("#inboxStatus")
+    p.press("#inboxActions [data-mode=split]", "Enter")
+    p.wait_for_selector("#inboxRows details", state="detached")
+    p.locator("#inboxRows input").first.press("Space")
+    p.press("#inboxActions [data-mode=resolve]", "Enter")
+    p.wait_for_selector("#inboxHeading:has-text('1 条未解决')")
+    p.press("#inboxUndo", "Enter")
+    p.wait_for_selector("#inboxHeading:has-text('2 条未解决')")
+    assert p.locator("#inboxHeading:focus").count()
+
+
+def test_usage_review_compares_only_same_scope_and_clears_all_fields(local_page, monkeypatch):
+    p, folder = local_page
+    _open_sequence(p, folder)
+    calls = _open_review_meter(p, monkeypatch)
+    p.set_viewport_size({"width": 320, "height": 800})
+    requests = []
+    p.on("request", lambda r: requests.append(r.post_data or ""))
+    p.press("#usageReview summary", "Enter")
+    assert "UTC" in p.inner_text("#usagePeriod")
+    p.fill("#usageCount", "4")
+    p.fill("#usageTokens", "40")
+    p.fill("#usageCharge", "0.040001")
+    p.press("#usageCheck", "Enter")
+    assert p.locator("#usageUnit:focus").count()
+    p.select_option("#usageUnit", "CNY")
+    p.press("#usageCheck", "Enter")
+    p.wait_for_selector("#usageRows:has-text('多 CNY 0.000001')")
+    assert "1 项有差异" in p.inner_text("#usageNotice")
+    assert not any("0.040001" in body for body in requests) and len(calls) == 4
+    assert p.evaluate("()=>usageReview.scrollWidth<=usageReview.clientWidth+1")
+    p.fill("#usageCharge", "4e-2")
+    assert not p.inner_text("#usageRows")
+    p.click("#usageCheck")
+    assert p.locator("#usageCharge[aria-invalid=true]:focus").count()
+    p.fill("#usageCharge", "0.04")
+    p.select_option("#usageUnit", "USD")
+    p.click("#usageCheck")
+    p.wait_for_selector("#usageRows:has-text('币种不同')")
+    p.select_option("#usageUnit", "CNY")
+    p.click("#usageCheck")
+    p.wait_for_selector("#usageNotice:has-text('所填汇总相符')")
+    p.select_option("#routeModel", "")
+    assert not p.text_content("#usageRows") and not p.text_content("#usagePeriod")
+    assert all(not p.input_value("#usage" + k) for k in ("Unit", "Charge", "Count", "Tokens"))
+
+
+def test_usage_review_unknown_and_delayed_counters_never_report_a_match(local_page, monkeypatch):
+    p, _ = local_page
+    calls = _open_review_meter(p, monkeypatch, False)
+    p.click("#usageReview summary")
+    p.fill("#usageCount", "4")
+    p.fill("#usageTokens", "0")
+    p.fill("#usageCharge", "0")
+    p.select_option("#usageUnit", "CNY")
+    p.click("#usageCheck")
+    p.wait_for_selector("#usageNotice:has-text('2 项待核')")
+    assert "未报告用量" in p.inner_text("#usageRows")
+    assert "价格未知" in p.inner_text("#usageRows")
+    p.evaluate("""()=>{
+      const orig=window.api;
+      window.api=async(...args)=>{
+        const result=await orig(...args);
+        if(args[0]==='modelStats') await new Promise(ok=>window.releaseCount=ok);
+        return result;
+      };
+    }""")
+    p.click("#usageCheck")
+    p.wait_for_function("()=>!!window.releaseCount")
+    p.fill("#usageTokens", "138")
+    p.evaluate("()=>window.releaseCount()")
+    assert not p.text_content("#usageRows") and not p.text_content("#usageNotice")
+    p.click("#usageReset")
+    assert p.locator("#usageCount:focus").count()
+    assert not p.input_value("#usageTokens") and len(calls) == 4
+
+
+def test_people_queue_wrap_across_groups_rebuilds_on_split_merge_undo_revoke(local_page):
+    p, folder = local_page
+    _open_sequence(p, folder)
+    p.click("#frame0")
+    p.keyboard.press("Shift+ArrowRight")
+    p.click("#peopleOpen")
+    p.click("#peopleStart")
+    p.set_viewport_size({"width": 320, "height": 800})
+    assert p.is_hidden("#peopleQueue")
+    p.select_option("#peopleGap", "missed")
+    p.press("#peopleAdd", "Enter")
+    assert "全部 2 人 · 待核 4 处 · 含疑似漏检 1 处" in p.inner_text("#peopleQueueCount")
+    p.select_option("#peopleGap", "blocked")
+    assert "待核 3 处" in p.inner_text("#peopleQueueCount")
+    assert p.locator(".peopleGaps").evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+    for who, frame in [(1, 2), (1, 1), (2, 1), (1, 2)]:
+        p.press("#peopleQueueNext", "Enter")
+        assert p.input_value("#peopleFocus") == str(who)
+        assert str(frame) + " / 2" in p.inner_text("#peopleFrame")
+        assert p.locator("#peoplePhoto:focus").count()
+    assert p.input_value("#peopleGap") == "missed"
+    p.wait_for_function("()=>document.querySelector('#peoplePhoto img')?.naturalWidth")
+    p.press("#peoplePhoto", "Enter")
+    assert "待核 2 处" in p.inner_text("#peopleQueueCount")
+    p.press("#peopleSplit", "Enter")
+    assert "全部 3 人 · 待核 4 处" in p.inner_text("#peopleQueueCount")
+    p.select_option("#peopleTarget", "1")
+    p.press("#peopleMerge", "Enter")
+    assert "全部 2 人 · 待核 2 处" in p.inner_text("#peopleQueueCount")
+    p.press("#peopleUndo", "Enter")
+    assert "全部 3 人 · 待核 4 处" in p.inner_text("#peopleQueueCount")
+    p.once("dialog", lambda d: d.accept())
+    p.press("#peopleRevoke", "Enter")
+    assert p.is_hidden("#peopleQueue") and not p.text_content("#peopleQueueCount")
+    assert p.is_disabled("#peopleQueueNext") and p.is_disabled("#peopleUndo")
+    assert p.evaluate("job.revision===0 && chosen.size===2")
+
+
+def test_card_recent_file_blocks_compare_until_new_preflight(local_page):
+    import os
+
+    p, folder = local_page
+    for photo in folder.iterdir():
+        os.utime(photo, (1700000000, 1700000000))
+    photo = folder / "01.jpg"
+    os.utime(photo, (4102444800, 4102444800))
+    p.click("#openFolder")
+    p.fill("#path", str(folder))
+    p.press("#cardRun", "Enter")
+    p.wait_for_selector("#cardNote:has-text('还有 1 份待核')")
+    assert p.is_hidden("#cardCompare") and p.is_hidden("#ingestDesk")
+    assert p.is_disabled("#local .primary") and "至少等 1 秒" in p.inner_text("#cardReport")
+    p.press("#cardReport summary:text('待核文件')", "Enter")
+    assert "01.jpg" in p.inner_text("#cardReport") and "写入中" in p.inner_text("#cardReport")
+    os.utime(photo, (1700000000, 1700000000))
+    p.press("#cardRun", "Enter")
+    p.wait_for_selector("#cardCompare")
+    assert p.is_enabled("#local .primary")
+    assert "暂不能对照" not in p.inner_text("#cardNote") and "写入中" not in p.inner_text("#cardReport")
+
+
+def test_usage_review_refresh_missing_pending_and_expired_scope(local_page, monkeypatch):
+    p, _ = local_page
+    calls = _open_review_meter(p, monkeypatch)
+    p.click("#usageReview summary")
+    p.evaluate("""()=>{
+      const wire = window.api;
+      window.statsState = 'offline';
+      window.api = async (...args)=>{
+        if(args[0]!=='modelStats')return wire(...args);
+        if(statsState==='offline')throw Error('provider must stay private');
+        const result=await wire(...args);
+        if(statsState==='pending')result.pool.pending=1;
+        if(statsState==='expired'){
+          result.pool.startedMs=result.pool.updatedMs=null;
+          result.pool.requests=result.pool.reportedTokens=0;
+        }
+        return result;
+      };
+    }""")
+
+    def check(count="4", tokens="40"):
+        p.fill("#usageCount", count)
+        p.fill("#usageTokens", tokens)
+        p.press("#usageCheck", "Enter")
+        p.wait_for_function("()=>!usageCheck.disabled")
+        assert not p.text_content("#usageRows")
+        assert "private" not in p.inner_text("#usageNotice")
+
+    check()
+    assert "读取失败" in p.inner_text("#usageNotice")
+    for mode in ("pending", "expired"):
+        p.evaluate("mode=>window.statsState=mode", mode)
+        check()
+        assert "用量已变化" in p.inner_text("#usageNotice") and not p.input_value("#usageTokens")
+        check(*(("4", "40") if mode == "pending" else ("0", "0")))
+        assert ("在处理" if mode == "pending" else "尚无请求") in p.inner_text("#usageNotice")
+    assert len(calls) == 4
+
+
+@pytest.mark.parametrize("failure", [False, True])
+def test_usage_final_read_only_after_last_request_then_forget(local_page, monkeypatch, failure):
+    from pixcull import studio_assistant as assistant
+    from pixcull.studio_models import ModelError
+
+    p, folder = local_page
+    _open_sequence(p, folder)
+    calls = _open_review_meter(p, monkeypatch, limit=1)
+    if failure:
+        def fail(cfg, prompt):
+            calls.append(prompt)
+            raise ModelError("模拟无响应")
+
+        monkeypatch.setattr(assistant, "_query", fail)
+    p.set_viewport_size({"width": 320, "height": 790})
+    p.press("#interpret", "Enter")
+    p.wait_for_selector("#routeSnapshot")
+    assert p.is_hidden("#routeSession") and p.is_hidden("#routePlan") and p.is_hidden("#routeRefresh")
+    assert "5 次" in p.inner_text("#routeFigures") and "本机规则" in p.inner_text("#modelMode")
+    assert not p.evaluate("()=>routedHandle()") and len(calls) == 5
+    count = []
+    p.on("request", lambda r: count.append(r.post_data or ""))
+    p.press("#usageReview summary", "Enter")
+    p.fill("#usageCount", "5")
+    p.fill("#usageTokens", "40" if failure else "82")
+    p.press("#usageCheck", "Enter")
+    assert ("未报告用量" if failure else "相符") in p.inner_text("#usageRows")
+    assert p.locator("#usageCheck:focus").count()
+    assert not any("modelStats" in body or "translate" in body for body in count)
+    assert p.locator("#taskModel").evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+    p.select_option("#routeTask", "edit")
+    assert p.is_hidden("#routeSnapshot") and not p.input_value("#usageCount")
+    p.select_option("#routeTask", "deliver")
+    p.wait_for_selector("#routeSnapshot")
+    if not failure:
+        p.press("#dismissSnapshot", "Enter")
+        assert p.is_hidden("#taskModel") and p.locator("#promptText:focus").count()
+    p.evaluate("()=>copilot.close()")
+    p.wait_for_function("()=>!lastStatement && !currentPool")
+    assert not p.text_content("#routeFigures") and len(calls) == 5
+
+
+def test_voice_load_metrics_do_not_request_device_or_survive_retry(local_page):
+    p, _ = local_page
+    p.click("#askPhoto")
+    p.click("#audioOptions summary")
+    p.set_viewport_size({"width": 320, "height": 788})
+    p.evaluate("""()=>{
+      const orig=api;
+      window.asked=0;
+      Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia(){asked++}}});
+      api=(action,req)=>action!=='voicePrepare'?orig(action,req):
+        window.tried?Promise.reject(Error('private path')):
+        Promise.resolve({ready:true,streaming:false,timing:{
+          cold:true,totalMs:2000,importsMs:870,weightsMs:257,startupMs:220,unused:'hidden'}});
+    }""")
+    p.press("#prepareVoice", "Enter")
+    p.press("#voiceLoadInfo summary", "Enter")
+    assert "首次加载 · 2.00 秒" in p.inner_text("#voiceLoadInfo")
+    assert "0.87 秒" in p.inner_text("#voiceLoadParts") and "0.26 秒" in p.inner_text("#voiceLoadParts")
+    assert "hidden" not in p.inner_text("#voiceLoadInfo")
+    assert p.locator("#voicePreparation").evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+    p.evaluate("()=>window.tried=true")
+    p.press("#prepareVoice", "Enter")
+    p.wait_for_selector("#prepareVoice:has-text('重试加载')")
+    assert p.is_hidden("#voiceLoadInfo") and not p.text_content("#voiceLoadParts")
+    assert p.evaluate("asked===0") and "private" not in p.inner_text("#prepareStatus")
+
+
+def test_people_queue_limits_scope_without_counting_absences(local_page):
+    p, folder = local_page
+    _open_sequence(p, folder)
+    p.click("#frame0")
+    p.keyboard.press("Shift+ArrowRight")
+    p.click("#peopleOpen")
+    p.click("#peopleStart")
+    p.select_option("#peopleGap", "missed")
+    p.press("#peopleAdd", "Enter")
+    p.set_viewport_size({"width": 320, "height": 810})
+    p.select_option("#peopleQueueScope", "missed")
+    assert p.input_value("#peopleFocus") == "2" and p.is_enabled("#peopleQueueNext")
+    p.press("#peopleQueueNext", "Enter")
+    assert p.input_value("#peopleFocus") == "1" and p.input_value("#peopleGap") == "missed"
+    assert "仅剩当前" in p.inner_text("#peopleQueueCount") and p.is_disabled("#peopleQueueNext")
+    p.select_option("#peopleGap", "absent")
+    assert "此范围已查完" in p.inner_text("#peopleQueueCount")
+    p.press("#peopleUndo", "Enter")
+    assert p.input_value("#peopleQueueScope") == "missed"
+    assert "疑似漏检 1 处" in p.inner_text("#peopleQueueCount")
+    p.select_option("#peopleQueueScope", "unknown")
+    assert "尚未核对 3 处" in p.inner_text("#peopleQueueCount")
+    for _ in range(3):
+        p.press("#peopleQueueNext", "Enter")
+        assert p.input_value("#peopleGap") == ""
+        p.select_option("#peopleGap", "blocked")
+    assert p.is_disabled("#peopleQueueNext") and "此范围已查完" in p.inner_text("#peopleQueueCount")
+    p.select_option("#peopleQueueScope", "all")
+    assert p.is_enabled("#peopleQueueNext") and "待核 1 处" in p.inner_text("#peopleQueueCount")
+    assert p.locator(".peopleGaps").evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+    p.once("dialog", lambda d: d.accept())
+    p.press("#peopleRevoke", "Enter")
+    assert p.input_value("#peopleQueueScope") == "all" and not p.text_content("#peopleQueueCount")
+    assert p.evaluate("job.revision===0 && chosen.size===2")
+
+
+def test_card_unresolved_aliases_paginate_without_naming_redundant_file(local_page):
+    import os
+    import shutil
+
+    p, a = local_page
+    for photo in a.iterdir():
+        os.utime(photo, (1700000000, 1700000000))
+    b = a.parent / "peer"
+    b.mkdir()
+    for number in range(19):
+        shutil.copy2(a / "00.jpg", b / f"new{number:02d}.jpg")
+    shutil.copy2(a / "01.jpg", b / "alt.png")
+    p.click("#openFolder")
+    p.fill("#path", str(a))
+    p.click("#cardRun")
+    p.click("#cardCompare summary")
+    p.fill("#cardOtherPath", str(b))
+    p.press("#cardOtherPath", "Enter")
+    p.wait_for_selector("#cardCompareNote:has-text('副本待核 2 组')")
+    p.set_viewport_size({"width": 320, "height": 800})
+    rows = p.locator("#cardCompareRows")
+    assert "B 另有 18 份未配对" in rows.inner_text()
+    assert not rows.locator("summary:has-text('B 未配对'),summary:has-text('同片异名')").count()
+    rows.locator("summary:has-text('副本待核')").press("Enter")
+    risk = rows.locator("details[open]")
+    assert "配对不唯一" in risk.inner_text() and "A 1 份 · B 19 份" in risk.inner_text()
+    assert risk.locator(".sourceRecord").count() == 16
+    risk.get_by_role("button", name="下一页").press("Enter")
+    assert "扩展名不同" in risk.inner_text() and "new18.jpg" in risk.inner_text()
+    assert "配对不唯一" in risk.inner_text() and risk.locator(".sourceRecord").count() == 6
+    assert p.locator("#folder").evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+    p.press("#cardCompareClear", "Enter")
+    assert not rows.inner_text() and p.is_enabled("#local .primary")
+
+
+def test_agenda_jump_between_pending_permissions_selects_original_lines(local_page):
+    p, folder = local_page
+    _open_sequence(p, folder)
+    p.click("#openBrief")
+    p.set_viewport_size({"width": 320, "height": 810})
+    lines = ["备选 入场", "", "参会者不授权公开"] + [f"备选 座席 {n}" for n in range(76)]
+    lines += ["本人の同意を得てから公開", "Publish once approved"]
+    p.fill("#briefText", "\n".join(lines))
+    p.press("#briefParse", "Enter")
+    p.wait_for_selector("#briefIssue:has-text('授权')")
+    assert "第 3 行" in p.inner_text("#briefLine") and p.is_disabled("#briefPlan")
+    assert "3" in p.inner_text("#briefClarify")
+    for number in [80, 81, 3]:
+        p.press("#briefClarify", "Enter")
+        assert p.locator("#briefText:focus").count()
+        assert p.eval_on_selector("#briefText", "e=>e.value.slice(e.selectionStart,e.selectionEnd)") == lines[number-1]
+        assert f"第 {number} 行" in p.inner_text("#briefStatus")
+        assert p.is_hidden("#briefAssign")
+    assert p.locator("#briefReview").evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+    p.fill("#briefText", "禁发 来宾\n备选 入场")
+    assert p.is_hidden("#briefClarify")
+    p.press("#briefParse", "Enter")
+    p.wait_for_selector("#briefRows button[data-kind=ban]")
+    assert p.is_hidden("#briefClarify") and p.is_hidden("#briefIssue")
     assert p.evaluate("job.revision===0")

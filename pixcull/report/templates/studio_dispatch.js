@@ -284,12 +284,16 @@ const openDispatch = (() => {
     }
     text('dispatchHeld','');
   }
+  const stale = new Set();
   function loseAccess(reason) {
     if(!desk.open)return;
+    if(current()) stale.add(current().ticket);
     ++generation;
     clearTimeout(expiryTimer);hideGuide();clearReports();cancel();
     inspected=null;proofs={};draft={};edits=[];sketches.clear();
     pair.replaceChildren();
+    $('dispatchEvents').replaceChildren();
+    $('dispatchEvidence').value='';
     $('dispatchReview').hidden=true;
     $('dispatchAccept').disabled=$('dispatchGenerate').disabled=true;
     $('dispatchHistory').hidden=true;
@@ -299,9 +303,16 @@ const openDispatch = (() => {
   function watchExpiry() {
     clearTimeout(expiryTimer);
     const r=current();
-    if(!r || r.blocked || r.batch || !desk.open) return;
+    if(!r || r.blocked || !desk.open) return;
     const ms=Math.min(Date.parse(r.expiry),Date.parse(r.retention))-Date.now();
-    if(ms<=0) {loseAccess('授权或保留期已到，已移除本页预览。');return;}
+    if(ms<=0) {
+      if(!r.batch) return loseAccess('授权或保留期已到，已移除本页预览。');
+      // Preserve access to withdrawal and audits of existing deliveries.
+      r.blocked='授权或保留期已到期';
+      render();
+      status('授权或保留期已到，已取消待确认操作。请刷新核对保留期限。');
+      return;
+    }
     expiryTimer=setTimeout(watchExpiry,Math.min(ms,2147483647));
   }
   document.addEventListener('visibilitychange',()=>{
@@ -350,10 +361,23 @@ const openDispatch = (() => {
     $('dispatchAuditPanel').hidden=false;
     $('dispatchAuditTitle').focus();
   }
+  function permittedChannels(r, action) {
+    if(!r.batch) return [];
+    const last=new Map();
+    for(const e of r.events) for(const c of e.channels||[]) last.set(c,e.type);
+    return r.channels.filter(c=>{
+      const prior=last.get(c);
+      if(action==='handoff') return !r.blocked && !prior;
+      if(action==='received') return prior==='handoff';
+      if(action==='rework') return prior==='handoff'||prior==='received';
+      return false;
+    });
+  }
   function changeMode() {
     cancel();
     const proof=['handoff','received','rework'].includes(mode.value);
     $('dispatchTarget').hidden=$('dispatchRef').hidden=!proof;
+    to.replaceChildren(...permittedChannels(current(),mode.value).map(c=>new Option(channels[c],c)));
     $('dispatchEvidence').value='';
   }
   function render() {
@@ -362,6 +386,7 @@ const openDispatch = (() => {
     $('dispatchImpact').hidden=$('dispatchImpactHint').hidden=!r?.batch;
     pick.replaceChildren();
     $('dispatchNew').hidden=!!r;
+    if(r && stale.has(r.ticket)) return loseAccess('本单记录已变化，请刷新后继续。');
     $('dispatchReview').hidden=!r||!!r.blocked||!!r.batch;
     $('dispatchHistory').hidden=!r;
     text('dispatchSummary',r? (r.blocked||'授权已登记')+' · '+r.channels.map(c=>channels[c]).join(' / ')+
@@ -378,13 +403,12 @@ const openDispatch = (() => {
         ' · '+actions[e.type]+(e.channels?' · '+e.channels.map(c=>channels[c]).join('、'):'')+
         ('enabled' in e?(e.enabled?' · 生效':' · 解除'):'')+(e.evidence?' · '+e.evidence:''))));
       const labels={};
-      if(r.batch && !r.blocked) labels.handoff=actions.handoff;
-      if(r.batch) Object.assign(labels,{received:actions.received,rework:actions.rework});
+      for(const k of ['handoff','received','rework'])
+        if(permittedChannels(r,k).length) labels[k]=actions[k];
       if(!r.revoked) labels.revoke=actions.revoke;
       for(const k of ['hold','complaint']) labels[k]=(r[k]?'解除':'登记')+actions[k];
       if(r.quarantine) labels.quarantine=actions.quarantine;
       addOptions(mode,labels);
-      to.replaceChildren(...r.channels.map(c=>new Option(channels[c],c)));
       changeMode();
     }
     loadRisk();
@@ -421,24 +445,34 @@ const openDispatch = (() => {
     }
   }
   function confirmAction(label,verb,params) {
-    pending={verb,params:{...binding,...params,confirm:true}};
+    pending={verb,params:{...binding,...params,confirm:true},opener:document.activeElement};
     status(label);
     $('dispatchConfirm').hidden=false;
     $('dispatchBack').focus();
   }
   function reload() {
-    const name=list.value;
+    const name=list.value, acknowledged=new Set(stale);
     return run(async()=>{
       const data=await api('dispatchList',binding);
-      return ()=>{ rows=data.orders; refresh(name);status('已读取本机订单。'); };
+      return ()=>{
+        rows=data.orders;
+        // A notification can arrive after this particular read started.
+        for(const id of acknowledged) stale.delete(id);
+        refresh(name);
+        if(!stale.has(current()?.ticket)) status('已读取本机订单。');
+      };
     });
   }
   list.onchange=render;
   pick.onchange=loadRisk;
   mode.onchange=changeMode;
+  to.onchange=()=>{cancel();$('dispatchEvidence').value='';};
   desk.oninput=()=>{ if (pending) {cancel();status('内容已修改，请重新确认。');} };
   $('dispatchReload').onclick=reload;
-  $('dispatchBack').onclick=()=>{cancel();status('已取消。');};
+  $('dispatchBack').onclick=()=>{
+    const origin=pending?.opener;
+    cancel();status('已取消。');origin?.focus();
+  };
   $('dispatchYes').onclick=()=>{
     if(!pending)return;
     const {verb,params}=pending;
@@ -453,19 +487,34 @@ const openDispatch = (() => {
       };
     });
   };
-  $('dispatchCreate').onclick=()=>safe(()=>{
-    const date=id=>{
-      const value=new Date($(id).value);
-      if(!Number.isFinite(value.getTime())) throw Error('请填写完整的授权到期时间和保留期限。');
-      return value.toISOString();
-    };
+  function deadline(id, label) {
+    const input=$(id), raw=input.value, value=new Date(raw);
+    const fail=reason=>{input.focus();throw Error(label+reason);};
+    if(!raw||!Number.isFinite(value.getTime())) fail('时间不完整。');
+    const wall=d=>new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);
+    if(wall(value)!==raw) fail('时间在本机时区不存在，请选择有效时间。');
+    // Local Date chooses the earlier instant during a repeated wall-clock hour.
+    const later=new Date(value.getTime()+86400000);
+    const delta=later.getTimezoneOffset()-value.getTimezoneOffset();
+    if(delta>0 && wall(new Date(value.getTime()+delta*60000))===raw)
+      fail('时间在本机时区出现两次，请选择不重复的时间。');
+    const offset=-value.getTimezoneOffset(), digits=n=>String(n).padStart(2,'0');
+    return {iso:value.toISOString(),label:raw.replace('T',' ')+' UTC'+(offset<0?'-':'+')+
+      digits(Math.floor(Math.abs(offset)/60))+':'+digits(Math.abs(offset)%60)};
+  }
+  $('dispatchCreate').onclick=()=>{
+    let expiry,retention;
+    try {
+      expiry=deadline('dispatchExpiry','授权到期');
+      retention=deadline('dispatchUntil','保留截止');
+    } catch(e) {cancel();status(e.message);return;}
     const order=$('dispatchName').value.trim();
-    confirmAction('按当前选区登记 '+order+'，请核实授权与时间。','Create',{
-      order,expiry:date('dispatchExpiry'),retention:date('dispatchUntil'),advertising:$('dispatchAd').checked,
+    confirmAction('登记 '+order+' · 授权至 '+expiry.label+' · 保留至 '+retention.label,'Create',{
+      order,expiry:expiry.iso,retention:retention.iso,advertising:$('dispatchAd').checked,
       scopes:Object.fromEntries(Object.keys(flags).map(k=>[k,$('dispatch-'+k).value])),
       channels:Object.keys(channels).filter(k=>$('output-'+k).checked)
     });
-  });
+  };
   $('dispatchGuide').onclick=()=>run(async()=>{
     const key=pick.value,[channel,i]=key.split('-'), ticket=current().ticket;
     const data=await api('dispatchGuide',{...binding,...task(),channel,index:Number(i)});
@@ -528,8 +577,14 @@ const openDispatch = (() => {
       return confirmAction('确认隔离 '+t.images+' 份成品、'+t.thumbs+' 张预览和 '+t.archives+' 个 ZIP？原片与外发文件不变。','Record',{
         ...task(),mode:action,impact:impact.confirmation});
     }
-    confirmAction('请核实「'+mode.selectedOptions[0].textContent+'」及本单记录。','Record',{
-      ...task(),mode:action,channels:[to.value],evidence:$('dispatchEvidence').value.trim(),enabled:!current()[action]
+    const evidence=$('dispatchEvidence').value.trim();
+    if(to.value&&!evidence){
+      cancel();$('dispatchEvidence').focus();
+      return status('请填写'+channels[to.value]+'的本次凭据编号。');
+    }
+    const target=to.value?' · '+channels[to.value]:'';
+    confirmAction('请核实「'+mode.selectedOptions[0].textContent+'」'+target+' · '+current().order,'Record',{
+      ...task(),mode:action,channels:[to.value],evidence,enabled:!current()[action]
     });
   };
   $('dispatchAudit').onclick=()=>run(async()=>{
@@ -548,7 +603,7 @@ const openDispatch = (() => {
     ++generation;
     clearTimeout(expiryTimer);bus?.close();bus=null;
     hideGuide();clearReports();draft={};edits=[];sketches.clear();
-    rows=[];binding=inspected=null;proofs={};
+    stale.clear();rows=[];binding=inspected=null;proofs={};
     for(const id of ['dispatchSummary','dispatchSelection','dispatchStatus','dispatchRetention'])text(id,'');
     cancel();pair.replaceChildren();list.replaceChildren();pick.replaceChildren();
     $('dispatchEvents').replaceChildren();
@@ -563,7 +618,9 @@ const openDispatch = (() => {
     if(typeof BroadcastChannel==='function'){
       bus=new BroadcastChannel('pixcull-local-dispatch');
       bus.onmessage=e=>{
-        if(current()?.ticket && current().ticket===e.data?.ticket)
+        if(!rows.some(row=>row.ticket===e.data?.ticket))return;
+        stale.add(e.data.ticket);
+        if(current()?.ticket===e.data.ticket)
           loseAccess('另一窗口更新了本单，已清除预览。请刷新授权。');
       };
     }
@@ -630,9 +687,10 @@ const openPairedTrial=(()=>{
     order.value=balance>0?'BA':balance<0?'AB':(crypto.getRandomValues(new Uint8Array(1))[0]&1?'AB':'BA');
     order.onchange();
   }
+  const hasDraft=()=>Object.values(groups).some(g=>
+    g.select.value||Object.values(g.fields).some(f=>f.value || f.validity.badInput));
   scene.onchange=()=>{
-    const touched=Object.values(groups).some(g=>g.select.value||Object.values(g.fields).some(f=>f.value));
-    if(!touched)nextPair();
+    if(!hasDraft())nextPair();
     else status('题材已切换。保留未登记的数值，请确认编号和顺序。');
   };
   function paint() {
@@ -645,6 +703,7 @@ const openPairedTrial=(()=>{
       box.append(node('strong',opt.text+' · 有效 '+result.count+' / '+result.attempts+' 组 · 失败 '+result.failures.length+' 次'));
       box.append(node('p','下方为 B 减 A 的中位差。正值表示 B 用时更长、漏交或误剔更多，或更疲劳。'));
       const signed=x=>x==null?'暂无':x>0?'+'+x:String(x);
+      const metricLabel={seconds:'用时',misses:'漏交',falseRejects:'误剔',fatigue:'疲劳'};
       const totals=node('div',null,'pairTotals');
       for (const [k,x] of Object.entries(result.differences)){
         const cell=node('div');
@@ -654,16 +713,27 @@ const openPairedTrial=(()=>{
         const spread=result.middle50[k];
         if(spread)cell.append(node('small','P25–P75　'+spread.map(signed).join(' 至 ')));
         if(x.interval95)cell.append(node('small','95% 区间 '+x.interval95.map(signed).join(' 至 ')));
+        const counts=result.directions[k];
+        if(result.count && counts){
+          const line=node('small',null,'pairDirections');
+          for(const [caption,key] of [['A 较低','lowerA'],['持平','equal'],['B 较低','lowerB']]){
+            const value=node('span',caption+' ');
+            value.append(node('b',String(counts[key])));
+            line.append(value);
+          }
+          cell.append(line);
+        }
         totals.append(cell);
       }
       box.append(totals);
+      if(result.count)box.append(node('small','逐对比较仅统计两侧均有记录的组数。较低指该项数值较小，不能据此判定整体领先。'));
       if(result.count)box.append(node('small','记录误剔 '+result.falseRejectPairs+' / '+result.count+' 组'+
         (result.falseRejectPairs<result.count?' · 缺失不补零，不估算误剔区间。':'')));
       for(const [key,group] of Object.entries(result.orders)){
         const line=node('div',null,'pairOrder');
         line.append(node('strong',(key==='AB'?'先 A 后 B':'先 B 后 A')+'　'+group.count+' / '+group.attempts+' 组有效'));
         if(group.count)line.append(node('small',Object.entries(group.median)
-          .filter(([,x])=>x!=null).map(([name,x])=>signed(x)+units[name]+
+          .filter(([,x])=>x!=null).map(([name,x])=>metricLabel[name]+' '+signed(x)+(name==='fatigue'?' 级':name==='seconds'?' 秒':' 张')+
             (name==='falseRejects'&&group.falseRejectPairs<group.count?'（'+group.falseRejectPairs+' 组）':'')).join(' · ')));
         box.append(line);
       }
@@ -671,59 +741,84 @@ const openPairedTrial=(()=>{
         '有效配对不足 6 组，暂不估算区间。':'有效配对的两种顺序数量不同，暂不估算区间。'));
       if(result.oppositeDirections.length)box.append(node('p',
         result.oppositeDirections.map(k=>metrics[k]).join('、')+'在两种顺序下方向相反，请分别复查。','pairWarning'));
-      if(result.failures.length){
-        const log=node('details');
-        log.append(node('summary','查看失败记录 · '+result.failures.length+' 次'));
-        log.ontoggle=()=>{
-          if(!log.open||log.childElementCount>1)return;
-          const orders=new Map(result.pairs);
-          const reasons={crash:'崩溃',cancelled:'取消',timeout:'超时',incomplete:'未完成'};
-          for(const item of result.failures){
-            log.append(node('p','第 '+item.pair+' 组 · '+orders.get(item.pair)+' · 任务 '+item.arm+' · '+reasons[item.reason]));
+      function examples(items, title, style, describe) {
+        if (!items?.length) return;
+        const log = node('details',null,style);
+        const summary = node('summary',title);
+        log.append(summary);
+        let start = 0;
+        const more = button('继续查看',()=>draw(true));
+        function draw(move) {
+          more.remove();
+          const slice = items.slice(start,start+12);
+          const batch = document.createDocumentFragment();
+          for (const item of slice) {
+            const row = node('p',describe(item));
+            row.tabIndex = -1;
+            batch.append(row);
           }
+          const first = batch.firstChild;
+          start += slice.length;
+          log.append(batch);
+          if (start < items.length) {
+            more.textContent = '继续查看 · 还剩 ' + (items.length - start) + ' 条';
+            log.append(more);
+          }
+          if (move) first?.focus();
+        }
+        log.ontoggle = () => {
+          if (!log.open) {
+            start = 0;
+            log.replaceChildren(summary);
+          } else if (!start) draw(false);
         };
         box.append(log);
       }
-      if(result.tradeoffs.length){
-        const log=node('details',null,'pairTradeoffs');
-        log.append(node('summary','用时更短但漏交或误剔增加 · '+result.tradeoffs.length+' 组'));
-        let start=0;
-        const more=button('继续查看',()=>draw(true));
-        function draw(move){
-          more.remove();
-          const first=start;
-          for(const item of result.tradeoffs.slice(start,start+12)){
-            const extra=Object.entries(item.extra).map(([key,value])=>value+units[key]).join('、');
-            const row=node('p','第 '+item.pair+' 组 · '+item.order+' · '+item.faster+' 少用 '+
-              item.secondsSaved+' 秒，多出 '+extra);
-            row.tabIndex=-1;
-            log.append(row);
-            start++;
-          }
-          if(start<result.tradeoffs.length)log.append(more);
-          if(move)log.children[first+1]?.focus();
-        }
-        log.ontoggle=()=>{if(log.open&&!start)draw(false)};
-        box.append(log);
+      if(result.failures.length){
+        const {onlyA,onlyB,neither}=result.incomplete;
+        box.append(node('p','未纳入配对统计 · 仅 A 完成 '+onlyA+' 组 · 仅 B 完成 '+onlyB+
+          ' 组 · 两侧均未完成 '+neither+' 组。请一并核对失败原因。','pairWarning'));
+        const orders=new Map(result.pairs);
+        const reasons={crash:'崩溃',cancelled:'取消',timeout:'超时',incomplete:'未完成'};
+        examples(result.failures,'查看失败记录 · '+result.failures.length+' 次','pairFailures',
+          item=>'第 '+item.pair+' 组 · '+orders.get(item.pair)+' · 任务 '+item.arm+' · '+reasons[item.reason]);
+      }
+      const timeSaved = item => '第 '+item.pair+' 组 · '+item.order+' · '+item.faster+' 少用 '+
+        (item.secondsSaved || '不到 0.0001')+' 秒';
+      examples(result.tradeoffs,'用时更短但漏交或误剔增加 · '+result.tradeoffs.length+' 组',
+        'pairTradeoffs',item=>timeSaved(item)+'，多出 '+
+          Object.entries(item.extra).map(([key,value])=>value+units[key]).join('、'));
+      const effort = result.fatigueTradeoffs || [];
+      if (effort.length) {
+        const second = effort.filter(item=>item.order[1]===item.faster).length;
+        examples(effort,'用时更短但更疲劳 · '+effort.length+' 组','pairEffort',
+          item=>timeSaved(item)+'，疲劳增加 '+item.extra.fatigue+' 级 · '+
+            (item.order[1]===item.faster?'第二次操作':'第一次操作'));
+        box.append(node('small','其中 '+second+' 组出现在第二次操作。请结合顺序复查，同一组也可能出现漏交或误剔。'));
       }
       list.append(box);
     }
     for (const id of ['pairedDownload','pairedExport','pairedUndo']) $(id).disabled=!rows.length;
   }
-  async function submit(proposed) {
+  async function submit(proposed, mode='add', importJson) {
     if(busy)return;
+    const keep=mode!=='add' && hasDraft();
     const turn=++serial;
     busy=true;
     const enabled=[...desk.querySelectorAll('button,input,select')].filter(x=>!x.disabled && !x.closest('#studyDesk'));
     enabled.forEach(x=>x.disabled=true);
     try {
-      const result=await api('pairedTrial',{pairs:proposed});
+      const result=await api('pairedTrial',{pairs:proposed,importJson});
       if(turn!==serial)return;
-      report=result;rows=proposed;
-      status('已登记 '+rows.length+' 组。关闭前请保存匿名记录。');
-    } catch(error) {status(error.message);return;}
+      report=mode==='import'?result.report:result;
+      rows=mode==='import'?result.pairs:proposed;
+      const duplicate=keep && rows.some(r=>r.scene===scene.value && r.pair===$('pairedNumber').valueAsNumber);
+      status('已登记 '+rows.length+' 组。'+(keep?'已保留未登记的草稿。':'')+
+        (duplicate?'当前编号已占用，请为草稿更换编号。':'')+'关闭前请保存匿名记录。');
+    } catch(error) {if(turn===serial)status(error.message);return;}
     finally {busy=false;enabled.forEach(x=>x.disabled=false);}
-    paint();clean();
+    paint();
+    if(!keep)clean();
   }
   $('pairedAdd').onclick=()=>{
     const row={scene:scene.value,pair:$('pairedNumber').valueAsNumber,order:order.value};
@@ -739,7 +834,7 @@ const openPairedTrial=(()=>{
     }
     return submit([...rows,row]);
   };
-  $('pairedUndo').onclick=()=>submit(rows.slice(0,-1));
+  $('pairedUndo').onclick=()=>submit(rows.slice(0,-1),'undo');
   $('pairedDownload').onclick=()=>download(rows,'PixCull-Pairs');
   $('pairedExport').onclick=()=>download(report,'PixCull-Trial');
   $('pairedFile').onchange=async()=>{
@@ -747,9 +842,8 @@ const openPairedTrial=(()=>{
     if(!file)return;
     try{
       if(file.size>512*1024)throw Error();
-      const prior=JSON.parse(await file.text());
-      if(!Array.isArray(prior)||!prior.length)throw Error();
-      if(desk.open&&turn===serial)await submit([...rows,...prior]);
+      const raw=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
+      if(desk.open&&turn===serial)await submit(rows,'import',raw);
     }catch{if(desk.open&&turn===serial)status('请使用本页保存的匿名记录，最多 512 KiB。');}
     finally{if(turn===serial||$('pairedFile').files[0]===file)clearInput();}
   };
@@ -775,6 +869,9 @@ const openPairedTrial=(()=>{
     group.replaceChildren();
     $('studyMetrics').replaceChildren();
     text('studyCount','');
+    text('studyPairStage','');
+    text('studyNext','');
+    $('studyProgress').value = 0;
     text('studyStatus','');
     run.disabled = !(file.files.length && scale.checked && size.value && size.validity.valid);
   }
@@ -817,6 +914,21 @@ const openPairedTrial=(()=>{
       ' · AB ' + row.AB + ' / BA ' + row.BA +
       (missing ? ' · 距计划还差 ' + missing + ' 人' : '') +
       (row.AB !== row.BA ? ' · 顺序不平衡' : ''));
+    const plan = data.plannedPerGenre;
+    const progress = $('studyProgress');
+    progress.max = plan;
+    progress.value = Math.min(row.complete, plan);
+    const check = [];
+    if (row.incomplete)
+      check.push('待补记录　A ' + row.missingArm.A + ' 份，B ' + row.missingArm.B + ' 份');
+    if (row.openSlots.AB || row.openSlots.BA)
+      check.push('计划空位　AB ' + row.openSlots.AB + ' 人，BA ' + row.openSlots.BA + ' 人');
+    if (row.overPlan) check.push('有顺序组已超出计划，请复核原始分配');
+    const reversal = Object.values(row.metrics).some(metric => metric.directionReversed);
+    if (reversal) check.push('两种顺序方向相反，请分别查看下方指标');
+    text('studyPairStage', check.length ? '配对进度 · ' + row.complete + ' / ' + plan + ' 人'
+      : '已配齐 · ' + row.complete + ' 人');
+    text('studyNext', check.join('。') || '两种顺序人数相同。请结合反例和区间解读结果。');
     const cards = $('studyMetrics');
     cards.replaceChildren();
     for (const [k, obj] of Object.entries(row.metrics)) {
@@ -831,6 +943,11 @@ const openPairedTrial=(()=>{
         node('small', interval ? '95% 区间 ' + interval.map(v => format(v,true)).join(' 至 ') : '区间暂不估算'),
         node('small', 'B 较差 ' + obj.worseB + ' 对' +
           (obj.worseB ? ' · 最大退步 ' + format(obj.worstBminusA,true) : '')));
+      if (obj.byOrder) {
+        card.append(node('small', '按顺序看配对中位差 · AB ' + format(obj.byOrder.AB, true)
+          + ' / BA ' + format(obj.byOrder.BA, true)));
+        if (obj.directionReversed) card.append(node('strong', '两种顺序结果相反，需分开复核。'));
+      }
       cards.append(card);
     }
   }
@@ -857,6 +974,7 @@ const openPairedTrial=(()=>{
       $('studySave').disabled = false;
       $('studyView').hidden = !group.length;
       if (group.length) { draw(); group.focus(); }
+      else text('studyStatus', '全部记录已撤回，没有可统计的配对。');
     } catch (err) {
       if (active()) text('studyStatus', err.message);
     } finally {

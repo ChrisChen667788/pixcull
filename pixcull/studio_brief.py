@@ -16,25 +16,60 @@ LIST_MARK = re.compile(r"^(?:(?:[-*•]\s+|\d{1,3}(?:[.)]\s+|、\s*)))?(?:\[[ xX
 QUANTITY = re.compile(
     r"(?<![-.\d])(?:至少\s*|at least\s+)?([1-9]\d{0,3})\s*(?:张|枚|photos?\b|frames?\b)", re.I
 )
-RESTRICT = r"禁发|(?:禁止|不要|请勿|不得|不可|不)(?:交付|外发|发布|公开|分享|上传)"
-BAN = re.compile(
-    rf"^(?:{RESTRICT}|不要|排除|除外|exclude\b|do not (?:deliver|share|publish)\b|forbid\b)", re.I
+RESTRICT = (
+    r"禁[发發]|(?:[严嚴]禁|禁止|不要|[请請]勿|不得|不可|不)"
+    r"(?:交付|外[发發]|[发發][布佈]|公[开開]|分享|上[传傳])"
 )
-TRAILING_BAN = re.compile(rf"(?:{RESTRICT})$")
+ENGLISH_BAN = r"(?:please\s+)?(?:do\s+not|don['’]t)\s+(?:deliver|share|publish|post|upload)\b"
+BAN = re.compile(
+    rf"^(?:{RESTRICT}|不要|排除|除外|exclude\b|{ENGLISH_BAN}|forbid\b)", re.I
+)
+TRAILING_BAN = re.compile(rf"(?:{RESTRICT}|は?(?:非公開|(?:公開|掲載|投稿)(?:禁止|不可)))$")
 INCLUDE = re.compile(r"^(?:必须|必交|必选|必拍|至少|需要|include\b|require\b|必須)", re.I)
 OPTIONAL = re.compile(r"^(?:备选|可选|想拍|希望拍到|optional\b)", re.I)
+# A leading 不要 reverses the meaning of 忘记/漏拍. Never classify it as a ban.
+OMISSION = re.compile(r"^(?:(?:再|千万|務必|务必|一定)\s*)?(?:忘|漏|忽略|省略|跳[过過]|[错錯][过過]|放[弃棄])")
+# Conditional release is not an instruction to deliver, or a blanket ban.
+# Require a separate, explicit decision before even fully linked rows can pass.
+CONSENT = re.compile(
+    r"(?:不|未|无|無|须|須|需|待)(?:[经經获獲得]取?|取得)?(?:肖像[权權]?|家[长長]|本人|[监監][护護]人)?"
+    r"(?:授[权權]|同意|[确確][认認]|[许許]可|[审審]批)|"
+    r"(?:授[权權]|同意|[确確][认認]|[许許]可|[审審]批)(?:[以之通]?[后後过過]|方可|才[能可])|"
+    r"[仅僅]在|只(?:交|[发發给給]|供|限)|"
+    r"(?:許可|承諾|同意|承認)(?:が[出下必]|を[得取]|待ち|後|次第)|要確認|顔出し\s*(?:NG|不可|禁止)|"
+    r"\b(?:subject\s+to|pending|after|once|upon|requires?|declined|awaiting)\s+"
+    r"(?:(?:a|the|prior|written|parental|client|guardian|explicit|final)\s+){0,3}"
+    r"(?:consent|permission|approval|approved|authori[sz](?:ation|ed)|sign[- ]?off|review|release)\b",
+    re.I,
+)
 UNCERTAIN = re.compile(
-    r"不要|不含|禁止|不发|不交|不拍|不得|不可|不许|请勿|勿拍|不允许|未(?:经|获)|"
-    r"不(?:要)?漏|错过|避免|漏拍|禁拍|禁发|除了|除外|排除|但|或者|除非|如果|仅限|"
-    r"不对外|不同意|未同意|不分享|不上传|不公开|不外发|不发布|不展示|不提供|不需要|不留|取消|"
+    r"不[要含外对對予准许允傳传晒曬登放刊交给給留拍选選发發送得可愿願]|不同意|未同意|"
+    r"不(?:分享|上传|公开|展示|提供|需要|建议|希望|漏)|错过|避免|漏拍|取消|"
+    r"除了|除外|排除|但|或者|除非|如果|[仅僅][限作供可能]|勿[传傳发發用拍交]|"
+    r"[暂暫]不|限(?:个人|本人|家属|亲友)|[须需須][经經]|内部|內部|"
+    r"未[经經获獲]|[尚仍]未|[未无無]授[权權]|禁[止用传傳拍交發发]|[谢謝拒][绝絕]|"
+    r"(?:撮影|納品|掲載|共有|投稿|公開|使用|配布|転載)(?:は|を|が)?(?:なし|不可|禁止|厳禁|お断り|しな|しません|しないで|NG)|"
+    r"非[公掲]|[許承]諾が必要|許可なく|外部秘|社外秘|[要未]許可|同意なし|[許承]諾なし|"
+    r"\b(?:off[- ]limits|private|restricted|withhold|redact|embargo(?:ed)?|avoid|omit|skip|"
+    r"only\s+(?:if|after|for|with)|(?:pending|requires?)\s+(?:approval|consent)|"
+    r"(?:must|should|can|may|shall|will)\s+not|isn['’]t|aren['’]t)\b|"
     r"不能|保密|仅供|均可|不准|(?:^|\s)勿|勿发|免拍|无需|"
     r"必须|必交|必选|备选|可选|(?:上午|下午|晚上|凌晨)\s*\d|"
-    r"\b(?:unless|not|never|except|without|or|no|exclude|optional|am|pm)\b",
+    r"[严嚴]禁|非公[开開]|[仅僅]供|[限僅仅]內部|[限僅仅]内部|"
+    r"漏掉|漏了|[请請]勿|不希望|不建[议議]|[暂暫][缓緩]|未[经經]|仅限|僅限|"
+    r"\b(?:confidential|(?:internal|private)\s+use\s+only|keep\b.*\bprivate)\b|"
+    r"(?:\band\b|&|,)\s*(?:please\s+)?(?:include|require|deliver|publish|post|share|upload)\b|"
+    r"\b(?:unless|not|never|except|without|or|no|exclude|optional|am|pm|but|if|cannot|"
+    r"(?:don|doesn|won|can|shouldn|mustn)['’]t)\b",
     re.I,
 )
 RANGE = re.compile(
     r"至多|最多|不超过|不多于|不少于|限\s*\d|≤|≥|[<>]|"
-    r"\d\s*[-–—~至到]\s*\d+\s*(?:张|枚|photos?|frames?)|\bat most\b",
+    r"\d\s*[-–—~至到或/]\s*\d+\s*(?:张|枚|photos?|frames?)|"
+    r"(?:[约約近超每各]|大概|不低于|不少於)\s*\d+\s*(?:张|枚)|"
+    r"\d+\s*(?:张|枚)\s*(?:以内|以下|左右|为限|以內|まで)|"
+    r"\b(?:at most|no more than|up to|exactly|around|approximately|about|between)\s+\d+|"
+    r"\b\d+\s+(?:or|to|through)\s+\d+\s+(?:photos?|frames?)\b",
     re.I,
 )
 
@@ -68,7 +103,9 @@ def _plain(line):
         body = INCLUDE.sub("", s)
     label = QUANTITY.sub("", body).strip(" :,。\t")
     issue = ""
-    if not label:
+    if any(unicodedata.category(ch) in ("Cf", "Zl", "Zp") for ch in line):
+        issue = "原文含不可见的方向、间隔或换行符。请重新输入这一行，再核对禁发和数量。"
+    elif not label:
         issue = "请补充要拍摄或禁发的对象。"
     elif (
         len(times) > 1
@@ -81,18 +118,25 @@ def _plain(line):
         len(quantities) > 1
         or RANGE.search(s)
         or re.search(
-            r"(?:\d|[一二三四五六七八九十两])\s*(?:张|枚|photos?\b|frames?\b)", label, re.I
+            r"(?:\d|[零一二三四五六七八九十百千万两兩几数多])\s*(?:张|枚|photos?\b|frames?\b)|"
+            r"\b(?:one|two|three|four|five|six|seven|eight|nine|ten|a few|several)\s+(?:photos?|frames?)\b",
+            label,
+            re.I,
         )
     ):
         issue = "请用阿拉伯数字写一个最低张数，如 2 张。"
     elif (forbidden or optional) and quantities:
         issue = "禁发或备选项不设最低数量。请去掉张数，或另写必交项。"
+    elif head and head.group() == "不要" and OMISSION.match(label):
+        issue = "这行可能是在提醒必拍。请将“不要忘记”等说法改成“必交”或“禁发”，再核对原文。"
+    elif CONSENT.search(label):
+        issue = "请先核实授权条件或指定接收人。确认后单独写明必交或禁发，未确认时请保留待澄清。"
     elif (
         UNCERTAIN.search(label)
         or (optional and forbidden)
         or (head and tail and head.span() != tail.span())
     ):
-        issue = "请将条件分开，每行用必交、备选或禁发开头。"
+        issue = "这行可能含有例外、否定或多种要求。请分行写明必交、备选或禁发，再核对原文。"
     result = {
         "raw": line,
         "label": label,
@@ -167,15 +211,32 @@ def _inside(window, minute):
     return a <= minute <= b if a <= b else minute >= a or minute <= b
 
 
+def _term_pattern(token):
+    # A camera suffix (Ann02) and an underscore are common separators, but
+    # "Ann" inside "Joanna" is not evidence that a second subject is present.
+    letter = r"[a-z\u00c0-\u024f]"
+
+    def edge(char):
+        if char.isdigit():
+            return r"\d"
+        return letter if re.fullmatch(letter, char) else ""
+
+    left, right = edge(token[0]), edge(token[-1])
+    return re.compile(
+        (f"(?<!{left})" if left else "") + re.escape(token) + (f"(?!{right})" if right else "")
+    )
+
+
 def recall(rows, rule):
     """Never gate a lead on a scene classifier or a quality threshold."""
     tokens = _terms(rule)
+    patterns = [(token, _term_pattern(token)) for token in tokens]
     hits = []
     for i, row in enumerate(rows):
         name = unicodedata.normalize(
             "NFKC", " ".join(str(row.get(k) or "") for k in ("name", "label", "tag", "original"))
         ).casefold()
-        matching = [t for t in tokens if t in name]
+        matching = [t for t, pattern in patterns if t in name and pattern.search(name)]
         when = _inside(rule["window"], _minute(row)) if rule["window"] else None
         if matching or when:
             hits.append(
@@ -366,11 +427,7 @@ def _explain_shortage(needed, eligible, locked, limit):
 
 
 def solve(view, brief, force=None, timeout=2.0):
-    """MILP with one distinct witness per slot and diversity as a soft objective."""
-    import numpy as np
-    from scipy.optimize import Bounds, LinearConstraint, milp
-    from scipy.sparse import coo_matrix
-
+    """One distinct witness per slot. Repeated composition is a soft cost."""
     rows = view["rows"]
     n = len(rows)
     limit = brief["limit"]
@@ -421,6 +478,36 @@ def solve(view, brief, force=None, timeout=2.0):
         -round(float(r.get("score") or 0) * 1_000_000) + i / (max(1, n) * limit)
         for i, r in enumerate(rows)
     ]
+    # With one delivery slot no composition can repeat. The lowest cost
+    # eligible candidate is the exact optimum, including the stable tie break.
+    if limit == 1:
+        must = force if force is not None else locked
+        options = (set(needed[0]["indices"]) if needed else set(range(n))) - ineligible
+        if force is not None:
+            options &= force
+        if not options:
+            rule = needed[0]
+            raise ConflictError(
+                "shortage",
+                f"「{rule['label']}」尚缺 1 张可用照片",
+                [rule["sourceLine"]],
+                rule["indices"],
+            )
+        if must and not must.issubset(options):
+            raise ConflictError(
+                "capacity", "锁片未关联唯一的必交项，请检查锁片或提高目标。",
+                [needed[0]["sourceLine"]], must,
+            )
+        picked = [min(must or options, key=costs.__getitem__)]
+        return _checked_solution(
+            view, picked, [picked.copy()] if needed else [], limit,
+            needed, must, ineligible, pinned, forbidden,
+        )
+
+    import numpy as np
+    from scipy.optimize import Bounds, LinearConstraint, milp
+    from scipy.sparse import coo_matrix
+
     coords = []
     low = []
     high = []
@@ -511,6 +598,13 @@ def solve(view, brief, force=None, timeout=2.0):
     for k, i, j in edges:
         if answer.x[k] > 0.5:
             used[j].append(i)
+    return _checked_solution(
+        view, picked, used, limit, needed, locked, ineligible, pinned, forbidden
+    )
+
+
+def _checked_solution(view, picked, used, limit, needed, locked, ineligible, pinned, forbidden):
+    """Apply the same final delivery checks to direct and optimized selections."""
     actual = set(picked)
     assigned = [i for bucket in used for i in bucket]
     if (
@@ -520,7 +614,9 @@ def solve(view, brief, force=None, timeout=2.0):
         or not actual.issuperset(assigned)
         or len(set(assigned)) != len(assigned)
         or any(
-            len(ids) != r["minimum"] or not set(r.get("pins", [])).issubset(ids)
+            len(ids) != r["minimum"]
+            or not set(ids).issubset(r["indices"])
+            or not set(r.get("pins", [])).issubset(ids)
             for ids, r in zip(used, needed, strict=True)
         )
     ):

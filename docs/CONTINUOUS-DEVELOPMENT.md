@@ -2,6 +2,22 @@
 
 [200 项路线图](ROADMAP-200.md) · [操作指南](STUDIO-v3.175.md) · [模型配置](STUDIO-MODELS.md) · [正式下载 v3.170.0](https://github.com/ChrisChen667788/pixcull/releases/tag/v3.170.0)
 
+## Studio · 4.0.0.dev1
+
+[实机操作图集](video/studio/field-notes/README.md) · [31 秒工作台实录](video/studio/field-notes/studio.mp4) · [逐次耗时](video/studio/field-notes/voice.json)
+
+| 从哪里开始 | 这次可以核对什么 | 回归入口 |
+| --- | --- | --- |
+| 选片助手 → 语音设置 → 中文快速 | 准备详情分开显示进程、识别库和权重耗时。重试清空旧记录。首次启动按需载入逐词对时依赖 | [本地识别](../pixcull/studio_recognizer.py) · [语音测试](../tests/test_studio_speech.py) |
+| 拍摄与交付清单 → 拆分要求 | 中日英发布限制保留原文，条件尚未确认时，即使关联照片也不能提交 | [清单](../tests/test_studio_brief.py) |
+| 预检存储卡 → 对照第二个来源 | 先核对同名和同路径。存在多种对应的副本只列份数，介质是否独立仍需人工判断 | [副本](../tests/test_studio_cards.py) |
+| 合影逐人核查 → 跨人补查 | 可分别检查疑似漏检与未核对的人，拆分和合并后更新计数 | [界面](../tests/test_studio_browser.py) |
+| 选片助手 → 个人模型 → 按任务核对 | 额度耗尽后可在原项目 60 秒内领取一次汇总，配置变更或过期后拒绝 | [模型](../tests/test_studio_models.py) |
+
+在 Apple M1 Max 上交错启动修改前、后的识别进程，每次依次送入相同的合成中文改口、中文停止、日文与英文指令。本地 MLX Whisper small 中文快速模式首句解码中位耗时由 3.503 秒降到 1.539 秒，6 组共 48 次转写结果对应一致。系统缓存未清空。另测 3 次未预载操作，采集到预览中位耗时 5.276 秒，最长 8.858 秒。实录已剪辑，计时以独立记录为准。
+
+轻量源码预览不含模型权重。可用 `PIXCULL_LOCAL_ASSETS` 指向自己获授权的兼容文件目录，详见[环境变量](USER-GUIDE.md)。完整安装包与正式版下载维持原状。
+
 ## 2026-12-31 · 历史回归
 
 这份预览可从源码运行。建议在单独的 Python 3.12 环境中使用公开样片，保留现有稳定版和项目备份。需要联网或下载权重的可选功能请按相应设置单独启用。
@@ -26,7 +42,7 @@ pixcull serve --no-open
 | Lightroom 边车 | 保留曝光、曲线、原有标题和说明。遇到不兼容的布局或检测到同期修改时停止写入 | [回写测试](../tests/test_xmp_catalogue.py) |
 | 导出与回读 | 保留主线 darktable 历史保护，明确合成记录与校验文件编码 | [XMP](../tests/test_xmp_naming.py) · [编码](../tests/test_text_io_names_its_encoding.py) |
 
-当前路线图记录 23 项已验收、169 项待专项验收、8 项局部实现。独立摄影师盲评、实体多机位长场次、真人重叠语音与原生双工仍需专门实测。受限客户人像夹具未随项目公开。公开样片和离线合成测试只验证对应路径。
+本次核对的 200 个目标中有 51 项已验收、141 项待专项验收、8 项局部实现。独立摄影师盲评、实体多机位长场次、真人重叠语音与原生双工仍需专门实测。受限客户人像夹具未随项目公开。公开样片和离线合成测试只验证对应路径。
 
 ## 历史下载注意事项
 
@@ -413,3 +429,11 @@ pixcull --help
 ### 2026-12-31 · 固定百项离线复核与项目冲突中心验收
 
 [test_studio_browser.py](../tests/test_studio_browser.py) · [test_studio.py](../tests/test_studio.py)
+
+<a id="acceptance-0101-0355"></a>
+<a id="review-150-0101-0323"></a>
+<a id="studio-150-1231"></a>
+<a id="studio-history-1231"></a>
+<a id="workbench-150-0101"></a>
+
+[200 项核查范围](ROADMAP-200.md)

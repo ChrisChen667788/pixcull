@@ -1,0 +1,23 @@
+MediaPipe model distribution notes for PixCull
+
+The following unmodified files, when included, are Google MediaPipe models.
+The Apache License, Version 2.0 is included as mediapipe-LICENSE.txt.
+PixCull's own MIT license does not relicense these third-party files.
+
+blaze_face_short_range.tflite
+SHA-256 b4578f35940bf5a1a655214a1cce5cab13eba73c1297cd78e1a04c2380b0152f
+https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite
+https://ai.google.dev/edge/mediapipe/solutions/vision/face_detector#models
+
+face_landmarker.task
+SHA-256 64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff
+https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task
+https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker#models
+
+Google AI Edge collaborator's licensing statement and exceptions
+https://github.com/google-ai-edge/mediapipe/issues/6355#issuecomment-5997480830
+
+The model-card references and general statement do not independently specify
+every item within the composite task archive. Keep that distinction in review.
+No rights to training data, rescorers, voices or optional model downloads are
+implied by these notes.

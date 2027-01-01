@@ -197,3 +197,82 @@ def test_wildlife_invalid_policy_gps_watermark_and_injected_files_rollback(tmp_p
     with pytest.raises(ValueError, match="未核对"):
         edit.export_pair(tmp_path, records, "JPEG", 92, 88, {"wildlife": "sensitive"})
     assert list(tmp_path.iterdir()) == [source]
+
+
+def compound_metadata(path):
+    """JPEG with separate EXIF, Photoshop IRB/IPTC-IIM and XMP APP segments."""
+    import struct
+
+    tags = Image.Exif()
+    tags[270] = "EXIF-CITY-10"
+    tags[34853] = {1: "S", 2: (40, 15, 0), 3: "E", 4: (131, 30, 0)}
+    packet = (
+        b'<rdf:Description xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" '
+        b'xmlns:p="http://ns.adobe.com/photoshop/1.0/" '
+        b'xmlns:c="http://iptc.org/std/Iptc4xmpCore/1.0/xmlns/" '
+        b'p:City="XMP-CITY-11" p:Credit="PRIVATE-CREDIT">'
+        b'<c:Location>XMP-PLACE-12</c:Location><p:City>  XMP-CITY-11 </p:City>'
+        b'<p:State><other>PRIVATE-CREDIT</other></p:State></rdf:Description>'
+    )
+    im = Image.new("RGB", (153, 127), "green")
+    im.save(path, format="JPEG", exif=tags, xmp=packet)
+    city = b"IPTC-CITY-13"
+    data = b"\x1c\x02\x5a" + struct.pack(">H", len(city)) + city
+    irb = b"Photoshop 3.0\0" + b"8BIM\x04\x04\0\0" + struct.pack(">I", len(data)) + data
+    irb += bytes(len(data) % 2)
+    before = path.read_bytes()
+    path.write_bytes(before[:2] + b"\xff\xed" + struct.pack(">H", 2 + len(irb)) + irb + before[2:])
+
+
+@pytest.mark.parametrize("kind", ["JPEG", "PNG", "TIFF", "TIFF16"])
+def test_mixed_markers_visible_only_on_request_and_absent_after_public_export(
+    tmp_path, monkeypatch, kind
+):
+    from PIL import IptcImagePlugin
+
+    monkeypatch.setattr(studio, "_base", lambda: tmp_path / "studio")
+    folder = tmp_path / "cards"
+    folder.mkdir()
+    path = folder / "source.jpg"
+    compound_metadata(path)
+    original = path.read_bytes()
+    uid = studio.create("personal", folder)
+    project = studio.command({"id": uid, "action": "open"})
+    req = {"id": uid, "revision": 0, "indices": [0], "itemOrder": project["itemOrder"]}
+    hints = studio.command(req | {"action": "locationReview"})
+    assert {"gps", "description", "xmp", "iptc"} <= set(hints["rows"][0]["hints"])
+    assert "CITY" not in json.dumps(hints)
+    detail = studio.command(req | {"action": "locationDetail", "confirm": True})
+    assert detail["coordinates"] == [-40.25, 131.5]
+    assert detail["places"] == ["EXIF-CITY-10", "IPTC-CITY-13", "XMP-CITY-11", "XMP-PLACE-12"]
+    with Image.open(path) as source, pytest.raises(ValueError):
+        verify_stripped(source)
+    result = studio.command(
+        req | {"action": "export", "side": 100, "kind": kind, "output": {"location": "strip"}}
+    )
+    public = Path(result["directory"]) / result["mapping"][path.name]
+    payload = public.read_bytes()
+    for marker in [*detail["places"], "PRIVATE-CREDIT", "Photoshop 3.0", "xap/1.0/"]:
+        assert marker.encode() not in payload
+    with Image.open(public) as image:
+        image.load()
+        assert not image.info.get("xmp") and not image.getexif().get(700)
+        assert 34853 not in image.getexif() and 270 not in image.getexif()
+        assert not IptcImagePlugin.getiptcinfo(image)
+        assert image.info.get("icc_profile")
+    assert path.read_bytes() == original
+
+
+@pytest.mark.parametrize("packet", [
+    b"<p:City>missing namespace",
+    b"<City>outside approved namespace</City>",
+    b'<!DOCTYPE x [<!ENTITY a "hidden">]><x>&a;</x>',
+    b"<x>" + b" " * 262144 + b"</x>",
+    b"\xff\xff",
+])
+def test_unreadable_packets_never_expand_or_disclose_location_text(packet):
+    from pixcull.studio_privacy import _xmp_places
+
+    im = Image.new("RGB", (5, 5))
+    im.info["xmp"] = packet
+    assert list(_xmp_places(im)) == []

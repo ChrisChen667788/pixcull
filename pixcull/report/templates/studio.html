@@ -36,7 +36,7 @@
 <div class="stack"><button class="primary" id="choose">选择照片</button><button id="openFolder">打开本机目录</button></div>
 <input id="files" type="file" accept=".jpg,.jpeg,.heic,.tif,.tiff,.png,.cr2,.cr3,.nef,.arw,.raf,.orf,.dng,.rw2" multiple hidden>
 <small id="privacy">拖入或选择照片会保存本机副本。打开目录仅读取原片。</small></section>
-<div class="full row" id="recentsHead"><h2>最近项目</h2><span id="projectTotal"></span><span class="grow"></span><button id="resume" hidden>继续上次</button><button id="verifyDelivery">独立核对成品</button><a href="/tether" id="tetherSmall">联机拍摄</a><a href="/history" id="pastSmall">历史分析</a></div>
+<div class="full row" id="recentsHead"><h2>最近项目</h2><span id="projectTotal" role="status"></span><span class="grow"></span><button type="button" id="recentRetry" hidden>重新读取</button><button id="resume" hidden>继续上次</button><button id="verifyDelivery">独立核对成品</button><a href="/tether" id="tetherSmall">联机拍摄</a><a href="/history" id="pastSmall">历史分析</a></div>
 <section id="recent" class="full"></section>
 <div class="full"><button type="button" id="archiveHome">从本机归档还原</button></div>
 </main>
@@ -74,7 +74,7 @@
 <select id="maskTool" aria-label="局部工具"><option value="">退出绘制</option><option value="skin">保留纹理磨皮</option><option value="spot">小范围瑕疵柔化</option><option value="protect">保护痣与雀斑</option><option value="dodge">提亮或压暗</option><option value="detail">眼部细节</option><option value="warm">局部冷暖</option></select>
 <label>强度 <input id="power" type="range" min="-100" max="100" value="55"></label><label>羽化 <input id="feather" type="range" min="1" max="100" value="45"></label>
 <div class="pcRow"><button id="maskCenter" disabled aria-describedby="maskKeys">在中心添加</button><button id="maskUndo">撤销上一笔</button></div>
-<small id="maskKeys">选好工具后可直接添加。焦点在添加按钮时，方向键移动上一笔，按住 Shift 加快。</small>
+<small id="maskKeys" role="status">选好工具后可直接添加。焦点在添加按钮时，方向键移动上一笔，按住 Shift 加快。</small>
 <small>保护区只隔离磨皮与瑕疵柔化。请放大核对眼镜、发丝和皮肤细节。关闭图层会保留选区与强度。</small>
 <div id="maskLayers" aria-label="局部调整图层"></div>
 <details id="maskVersions"><summary>蒙版与配方版本</summary>
@@ -113,6 +113,12 @@
 <h3 id="saveIssueCount"></h3>
 <ol id="saveIssueList"></ol>
 <div class="row end"><button class="primary" data-close autofocus>返回图库</button></div>
+</dialog>
+<dialog id="projectOpening" aria-labelledby="openingTitle" aria-describedby="openingDetail">
+  <h2 id="openingTitle">正在打开项目</h2>
+  <p id="openingDetail" role="status">正在读取照片清单和选片进度…</p>
+  <div class="row"><span class="grow"></span><button type="button" id="openingCancel" autofocus>取消打开</button>
+  <button type="button" id="openingRetry" class="primary" hidden>重新打开</button></div>
 </dialog>
 <dialog id="folder"><form id="local"><h2 id="folderTitle">本机目录</h2>
 <p id="folderHelp"></p><input id="path" required class="wide" placeholder="/Volumes/… 或 ~/Pictures" aria-label="绝对路径">
@@ -171,6 +177,7 @@
 <dialog id="settings"><form id="prefs">
 <div id="settingsHead" class="row"><h2>AI 挑图设置</h2><span class="grow"></span><button type="button" data-close aria-label="取消设置">×</button></div>
 <div id="settingsBody">
+<p id="faceAssetNote" role="status" hidden><strong>人脸检测不可用</strong>未找到完整的本机模型，或文件校验未通过。正脸优先暂停，闭眼与人脸模糊将显示为未测。已保留原设置。</p>
 <label class="row field">照片场景<select id="scene"></select></label>
 <small id="sceneHelp"></small>
 <section><label class="row split"><b>AI 精选</b><input id="select" type="checkbox" role="switch"></label>
@@ -472,7 +479,13 @@
 <button type="button" id="studySave" data-pc-icon="download" disabled>下载匿名报告</button></div>
 <p id="studyStatus" role="status"></p>
 <div id="studyView" hidden><label>查看题材<select id="studyGroup"></select></label>
-<p id="studyCount" role="status"></p><div id="studyMetrics"></div>
+<p id="studyCount" role="status"></p>
+<div id="studyCoverage" class="pcPanel" aria-label="配对与顺序核对">
+ <strong id="studyPairStage"></strong>
+ <progress id="studyProgress" aria-label="已配齐人数"></progress>
+ <small id="studyNext"></small>
+</div>
+<div id="studyMetrics"></div>
 <small>配对差为 B 减 A，正值表示该指标变差。区间由整对重抽样得到。人数不够、顺序失衡或记录未配齐时不估算区间。报告只作描述，不证明任何一方领先。</small></div>
 </details>
 <h3>单次任务记录 · 10 级疲劳量表</h3>
@@ -820,6 +833,21 @@
 <div class="peopleStage"><div id="peoplePhoto" tabindex="0" role="group" aria-label="圈选人物区域" aria-describedby="peopleHelp"></div>
 <div id="peopleFailure" hidden><p role="status">无法载入此帧。请确认原片仍在原位置。</p><button id="peopleRetry" type="button">重试预览</button></div></div>
 <div class="pcRow peopleNav"><button id="peoplePrev">上一张</button><strong id="peopleFrame" aria-live="polite"></strong><button id="peopleNext">下一张</button></div>
+<div class="peopleGaps" role="group" aria-label="逐人补查">
+<label>未关联原因<select id="peopleGap" aria-describedby="peopleGapCount">
+<option value="">尚未核对</option><option value="absent">本人未入镜</option>
+<option value="blocked">遮挡无法判断</option><option value="missed">疑似漏检，待圈选</option>
+</select></label>
+<button id="peopleGapNext" type="button">下一张待核</button>
+<small id="peopleGapCount" role="status"></small>
+<div id="peopleQueue" hidden>
+<label>跨人补查范围<select id="peopleQueueScope" aria-describedby="peopleQueueCount">
+<option value="all">全部待核</option><option value="missed">只看疑似漏检</option>
+<option value="unknown">只看尚未核对</option></select></label>
+<small id="peopleQueueCount" role="status"></small>
+<button type="button" id="peopleQueueNext" aria-describedby="peopleQueueCount">下一处待核</button>
+</div>
+</div>
 <div id="peopleMatch" hidden role="group" aria-label="相近位置候选" tabindex="-1">
 <p id="peopleProposal" role="status"></p>
 <div id="peoplePair" hidden>
@@ -1417,6 +1445,11 @@
 <button id="productBind" disabled>关联本段候选</button>
 </div>
 </details><p id="productStatus" role="status"></p></details>
+<div class="pcRow" id="briefReview" role="group" aria-label="逐行补缺" hidden>
+  <div><b id="briefReviewCount" role="status"></b><small id="briefReviewHint"></small></div>
+  <button type="button" hidden id="briefClarify" aria-controls="briefText briefChoose">定位待澄清原文</button>
+  <button type="button" id="briefNextGap" aria-controls="briefRows briefChoose">下一处待核对</button>
+</div>
 <div id="briefRows" role="group" aria-label="逐行核对要求"></div>
 <div class="pcPanel" id="briefChoose" hidden>
 <div class="row split briefOrigin"><div><small id="briefLine"></small><b id="briefSource"></b></div><button type="button" id="briefJump" data-pc-icon="search">定位原文</button></div>
@@ -1580,7 +1613,7 @@
 <button id="pauseFromAssistant" type="button" aria-describedby="analysisHint">暂停检测</button>
 </section><aside class="stepReceipt" id="stepReceipt" aria-label="上次操作" hidden><span id="stepSummary" role="status"></span><button type="button" id="resumeOutput">继续设置输出</button></aside><p id="voiceNotice" role="status" hidden></p><textarea id="promptText" autocomplete="off" spellcheck="false" aria-label="自然语言指令" placeholder="例如，找出闭眼或过曝的照片"></textarea><div class="bundle" id="examples"></div><div class="assistantMode"><small id="modelMode" role="status">本机规则 · 中英日常用表达 · 修改须确认</small>
 <button type="button" id="endModelSessions" hidden title="结束本页全部模型授权，保留已保存的配置和密钥">结束本页授权</button></div><details id="taskModel" class="pcPanel" hidden>
-<summary>本次任务的模型与发送范围</summary>
+<summary>本次任务的模型与发送范围<span id="routeEnded" hidden> · 可核对末次用量</span></summary>
 <div class="pcRow"><label>任务<select id="routeTask"><option value="pick">选片</option><option value="edit">调整</option><option value="deliver">交付</option></select></label>
 <label>处理方式<select id="routeModel"></select></label></div>
 <section class="routePane" id="routeDisclosure">
@@ -1607,11 +1640,27 @@
 <div class="routeTitle"><strong>本项目共享用量</strong>
 <button type="button" id="routeRefresh" data-pc-icon="refresh">刷新用量</button></div>
 <small id="routeOrigin"></small>
+<div id="routeSnapshot" hidden>
+<small role="status">本次额度已用完，已切回本机规则。以下为请求结束时的用量，关闭助手后清除本页快照。</small>
+<button type="button" id="dismissSnapshot">清除此快照</button>
+</div>
 <div id="routeFigures"></div>
 <p id="poolLimits" role="status"></p>
 <details id="routeParts"><summary>按任务核对</summary>
 <div id="routeTaskRows"></div>
 <small>令牌总数来自服务商报告。未报告的请求单列，失败也占预留。金额来自个人配置的每次预留，不代表账单。不同币种分开统计。</small>
+</details>
+<details id="usageReview"><summary>与服务商用量核对</summary>
+<p id="usagePeriod"></p>
+<small>仅核对本项目与此服务地址的同一批请求，含检测和失败请求。请先在服务商处筛选相同范围。数字只留在本页，无需提供密钥或上传账单。</small>
+<div class="routeControls">
+<label>请求次数<input id="usageCount" autocomplete="off" inputmode="numeric" maxlength="15" placeholder="服务商记录"></label>
+<label>总令牌数<input id="usageTokens" autocomplete="off" inputmode="numeric" maxlength="15" placeholder="服务商记录"></label>
+<label>账单币种<select id="usageUnit"><option value="">未核对费用</option><option value="CNY">CNY · 人民币</option><option value="USD">USD · 美元</option></select></label>
+<label>实际费用（选填）<input id="usageCharge" autocomplete="off" inputmode="decimal" maxlength="16" placeholder="最多六位小数"></label>
+</div>
+<div class="routeTitle"><button type="button" id="usageCheck">核对差异</button><button type="button" id="usageReset">清空数字</button></div>
+<p id="usageNotice" role="status"></p><div id="usageRows" aria-label="逐项差异"></div>
 </details>
 <details id="routePlan"><summary>设置共享上限</summary>
 <p>覆盖本项目中发往同一服务地址的多项授权、模型和检测。相同协议、主机与端口归为一组。工作台服务重启或 30 分钟无请求后重置，撤销单项授权不会清空。不同工作台服务进程各自计数。</p>
@@ -1650,7 +1699,8 @@
 <div class="voiceLanguages">
  <label for="speechLanguage">识别语言</label>
  <div class="voiceDeviceSelect"><select id="speechLanguage" aria-describedby="speechNote" disabled>
-  <option value="zh">中文</option><option value="mixed" disabled>中英混合</option>
+  <option value="zh">中文</option><option value="zh-fast" disabled>中文 · 快速</option>
+  <option value="mixed" disabled>中英混合</option>
   <option value="ja" disabled>日本語</option><option value="en" disabled>English</option>
  </select></div>
  <small id="speechNote">开启后使用本机中文识别。</small>
@@ -1670,7 +1720,9 @@
 </div>
 <div class="stopActions"><button id="learnStop" type="button" aria-describedby="stopHelp">录入第一遍</button><button id="tryStop" type="button" aria-describedby="stopHelp" hidden>试说口令</button><button id="checkFalseStop" type="button" aria-describedby="stopHelp" hidden>检查误停</button><button id="forgetStop" type="button" hidden>清除口令</button></div>
 </section>
-<div id="voicePreparation"><button type="button" id="prepareVoice" aria-describedby="prepareStatus">预加载模型</button><span id="prepareElapsed" role="timer" hidden></span><small id="prepareStatus" role="status">首次使用可能较慢。可提前加载，不开启麦克风。</small></div>
+<div id="voicePreparation"><button type="button" id="prepareVoice" aria-describedby="prepareStatus">预加载模型</button><span id="prepareElapsed" role="timer" hidden></span><small id="prepareStatus" role="status">首次使用可能较慢。可提前加载，不开启麦克风。</small>
+<details id="voiceLoadInfo" hidden><summary id="voiceLoadTotal"></summary>
+<dl id="voiceLoadParts"></dl><small>仅统计本次模型准备。未采集音频，首句识别仍需时间。</small></details></div>
 <div class="audioPlayback"><label class="pcCheck"><input type="checkbox" id="readVoice" checked>自动朗读本机预览</label><button id="readPlan" disabled>朗读</button><button id="stopRead" disabled>停止朗读</button></div>
 <small>开启语音、录入或试说口令时才会申请麦克风权限。语音片段和转写只在本机处理，不写入项目。多人交谈时建议选“现场单句”。说“停止”可能被背景声盖住，按 Esc 或点“停止语音”可立即结束。操作仍需手动确认。</small>
 <small id="audioNote" role="status"></small>
@@ -1745,10 +1797,18 @@
 <section id="visionReport" hidden><div class="modelGroup"><b>识图兼容性</b><button id="probeVision" type="button">检测识图</button></div>
 <small>仅验证图像输入和位置判断。最多发送 2 张程序生成的色块图，可能计费。不会上传照片，也不授权后续传图。</small>
 <div id="visionChecks"></div><div role="status" id="visionResult">未检测</div></section>
-<div id="modelPrivacy"><small>启用后只发送指令文字，含本机语音转写。照片、项目和录音留在本机。<br>授权限当前项目，30 分钟或达到指令上限后失效。执行操作前仍需确认。</small></div>
+<div id="modelPrivacy"><small>个人模型仅接收键入的指令和协议所需字段。语音指令在本机解析，照片与录音留在本机。<br>授权限当前项目，30 分钟或达到指令上限后失效。执行操作前仍需确认。</small></div>
 </section></div>
 <footer class="modelFooter"><div class="modelFeedback"><span id="probeState" role="status" aria-live="polite"></span>
 <span id="modelCooldown" role="timer" hidden data-pc-icon="time"><span id="waitRemaining"></span></span></div><button id="checkOnly">仅检测</button><button id="testModel" class="primary">检测并启用</button></footer>
+</dialog>
+<dialog id="probeConsent" aria-labelledby="probeTitle" aria-describedby="probePayload probeScope probeSpend">
+<h2 id="probeTitle">确认模型检测</h2>
+<div id="probeTarget"><b id="probeHost" dir="ltr"></b><span id="probeModel" dir="ltr"></span></div>
+<p id="probePayload"></p><p id="probeScope"></p>
+<p id="probeSpend"></p>
+<div class="probeButtons"><button type="button" id="probeCancel" autofocus>取消</button>
+<button type="button" id="probeSend" class="primary">确认检测</button></div>
 </dialog>
 <dialog id="recipeSync" aria-labelledby="syncTitle">
 <div class="row split"><h2 id="syncTitle">同步调整</h2><button type="button" data-close aria-label="关闭同步预览">关闭</button></div>
@@ -1808,8 +1868,8 @@
 <p>默认隐藏具体位置。单张查看仅在本机展示，收起面板即清除。公开交付还需检查水印、文件名、地标及画面中的人物与门牌。</p>
 <div class="pcRow"><button id="locationCheck">检查选区</button><button id="locationStrip">按公开用途移除</button></div>
 <p role="status" id="locationNote"></p><div id="locationRows"></div><div id="locationDetail" hidden>
-<button id="locationHide">隐藏详情</button><div id="locationValues" role="status"></div>
-<small>显示可读的 EXIF 坐标、描述、部分 IPTC 地点与 EXIF 缩略图。未显示的字段仍可能含位置信息。</small></div></details>
+<button id="locationHide">隐藏详情</button><div id="locationValues" role="region" aria-label="当前照片的位置详情" tabindex="-1"></div>
+<small>显示可读的 EXIF 坐标、描述、部分 IPTC 和 XMP 地点与 EXIF 缩略图。未显示的字段仍可能含位置信息。</small></div></details>
 <p id="outputSummary"></p>
 <div id="outputRetry" class="pcPanel" hidden><strong>上次输出尚未确认</strong>
 <p>沿用原选区和输出参数重试。若成品已写完，将重新核对并恢复目录。若尚未开始写出，将继续输出。</p>

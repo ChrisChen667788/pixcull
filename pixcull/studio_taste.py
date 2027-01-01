@@ -3,7 +3,9 @@
 import hashlib
 import json
 import math
+import sqlite3
 import uuid
+from contextlib import closing
 from itertools import combinations
 
 from pixcull.studio_preference import prompted, replay
@@ -14,43 +16,88 @@ SHARED = ("purpose", "personal", "team")
 DEFAULTS = dict.fromkeys(AXES, 0)
 
 
+def _measurement(value):
+    # JSON measurements may be absent or invalid after a failed detector run.
+    if type(value) not in (int, float) or value < 0:
+        return None
+    try:
+        return float(value) if math.isfinite(value) else None
+    except OverflowError:
+        return None
+
+
 def evidence(row):
-    metrics = row.get("metrics") or {}
-    if not metrics or metrics.get("error"):
+    metrics = row.get("metrics")
+    if not isinstance(metrics, dict) or metrics.get("error"):
         return {}
-    people = metrics.get("people") or []
-    i = row.get("subject")
-    face = (
-        people[i]
-        if type(i) is int and 0 <= i < len(people)
-        else max(people, key=lambda p: p.get("area", 0), default={})
-    )
     features = {}
-    if metrics.get("detail") is not None:
-        features["detail"] = min(1.0, math.log1p(max(0, metrics["detail"])) / 8)
+    detail = _measurement(metrics.get("detail"))
+    if detail is not None:
+        features["detail"] = min(1.0, math.log1p(detail) / 8)
+
+    people = metrics.get("people")
+    if not isinstance(people, list) or not people:
+        return features
+    i = row.get("subject")
+    if i is None:
+        face = max(
+            (p for p in people if isinstance(p, dict)),
+            key=lambda p: _measurement(p.get("area")) or 0,
+            default={},
+        )
+    elif type(i) is int and 0 <= i < len(people) and isinstance(people[i], dict):
+        face = people[i]
+    else:
+        # An explicit subject disappeared. Another person's expression is not evidence.
+        return features
     for key in ("frontal", "laugh", "area"):
-        if face.get(key) is not None:
-            features[key] = min(1.0, max(0, float(face[key])))
+        raw = face.get(key)
+        value = float(raw) if type(raw) is bool and key != "area" else _measurement(raw)
+        if value is not None:
+            features[key] = min(1.0, value)
     return features
 
 
-def _split(votes):
-    """Reserve three independent, recent comparisons. Never train on their trials or photos."""
-    check, reserved = [], set()
-    for record in reversed(votes.values()):
-        _, _, ids, _ = record
-        if reserved.isdisjoint(ids):
-            check.append(record)
-            reserved.update(ids)
-            if len(check) == 3:
-                break
-    if len(check) != 3:
-        return [], []
-    cutoff = check[-1][0]
-    train = [
-        delta for pos, delta, ids, _ in votes.values() if pos < cutoff and reserved.isdisjoint(ids)
-    ]
-    return train, check
+def _copy_map(view, checkpoint):
+    """Keep identity independent of gallery filtering and stack display order."""
+    copies = {}
+    for group in view.get("groups", []):
+        if group["kind"] == "duplicate" and group["indices"]:
+            ids = group["indices"]
+            copies.update(dict.fromkeys(ids, ids[0]))
+    # A manually split stack may no longer be present in the visible groups.
+    # Only a known content digest establishes identity, never a similarity hash.
+    seen = {}
+    for i, row in enumerate(view["rows"]):
+        if checkpoint and i % 1024 == 0:
+            checkpoint()
+        sig = row.get("signature") or (row.get("metrics") or {}).get("signature") or {}
+        digest = sig.get("digest")
+        if isinstance(digest, str) and digest:
+            owner = seen.setdefault(digest, copies.get(i, i))
+            if i != owner:
+                copies[i] = owner
+    return copies
+
+
+def _split(votes, copies):
+    """One trial gets one vote. Reserve its entire exposure set, including copies."""
+    trials = {}
+    for pos, delta, ids, winner in votes.values():
+        if pos not in trials:
+            trials[pos] = ([], ids, winner)
+        trials[pos][0].append(delta)
+    independent, reserved = [], set()
+    # Most recent independent trials have priority. Never reuse a losing frame
+    # in another trial, or turn one N-way choice into N-1 validation results.
+    for pos in reversed(trials):
+        deltas, ids, winner = trials[pos]
+        identities = {copies.get(i, i) for i in ids}
+        if reserved.isdisjoint(identities):
+            reserved.update(identities)
+            mean = {k: sum(d.get(k, 0) for d in deltas) / len(deltas) for k in AXES}
+            independent.append((pos, mean, ids, winner))
+    return [v[1] for v in independent[3:]], independent[:3]
 
 
 def _validate(rows, check, weights, candidate):
@@ -84,8 +131,9 @@ def _validate(rows, check, weights, candidate):
     return "candidate", stats
 
 
-def learn(rows, comparisons, allowed, *, baseline=None, checkpoint=None):
+def learn(rows, comparisons, allowed, *, baseline=None, checkpoint=None, copies=None):
     """A pair votes once. In the interactive preview require gains over the user's own rules."""
+    copies = copies or {}
     votes = {}
     for pos, event in enumerate(comparisons):
         if checkpoint and pos % 64 == 0:
@@ -94,6 +142,10 @@ def learn(rows, comparisons, allowed, *, baseline=None, checkpoint=None):
         winner = event["winner"]
         if winner not in ids or len(set(ids)) < 2 or not allowed.issuperset(ids):
             continue
+        # Comparing two renditions of one file is not independent feedback.
+        # Retain the actual indices for scoring and the photographer's undo log.
+        if len({copies.get(i, i) for i in ids}) != len(ids):
+            continue
         a = evidence(rows[winner])
         for other in ids:
             if other == winner:
@@ -101,21 +153,17 @@ def learn(rows, comparisons, allowed, *, baseline=None, checkpoint=None):
             b = evidence(rows[other])
             delta = {k: a[k] - b[k] for k in a.keys() & b.keys()}
             if any(abs(x) > 0.001 for x in delta.values()):
-                pair = tuple(sorted((winner, other)))
+                pair = tuple(sorted((copies.get(winner, winner), copies.get(other, other))))
                 votes.pop(pair, None)
                 votes[pair] = (pos, delta, ids, winner)
     n = len(votes)
     out = {"n": n, "weights": DEFAULTS.copy(), "reason": "insufficient"}
+    train, check = _split(votes, copies)
+    out["independent"] = len(train) + len(check)
     if n < 8:
         return out
-    if baseline is None:
-        # The offline evaluator has an independent whole-shoot test set.
-        records = list(votes.values())
-        train, check = [v[1] for v in records[:-3]], records[-3:]
-    else:
-        train, check = _split(votes)
-        if len(train) < 5:
-            return {**out, "reason": "overlap"}
+    if len(train) < 5:
+        return {**out, "reason": "overlap"}
     weights = {k: sum(v.get(k, 0) for v in train) / len(train) for k in AXES}
     margins = [sum(weights[k] * v.get(k, 0) for k in AXES) for _, v, _, _ in check]
     if sum(m > 0 for m in margins) < 2 or sum(margins) <= 0:
@@ -162,6 +210,24 @@ def target(state, req, indices):
 
 
 def rules(p, state, req, indices, write):
+    # Shared templates live outside the per-project writer lock. Keep reads
+    # lock-free: the book is published by an atomic file replacement.
+    if req["scope"] not in SHARED or req["op"] in ("list", "read"):
+        return _rules(p, state, req, indices, write)
+    guard = p.parent / "taste-writes.sqlite3"
+    if guard.is_symlink():
+        raise ValueError("共享偏好存储路径异常，未保存")
+    try:
+        with closing(sqlite3.connect(guard, timeout=0.3)) as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            return _rules(p, state, req, indices, write)
+    except sqlite3.Error as exc:
+        if getattr(exc, "sqlite_errorcode", None) in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+            raise ValueError("另一项目正在保存共享偏好，调整仍保留，请稍后重试。") from None
+        raise ValueError("无法核实共享偏好写入权限，未保存。") from None
+
+
+def _rules(p, state, req, indices, write):
     scope, op = req["scope"], req["op"]
     external = scope in SHARED
     path = p.parent / "taste-rules.json" if external else p / "state.json"
@@ -253,6 +319,7 @@ def preview(state, view, req, indices, *, checkpoint=None):
     pairs = replay(log)[role]["comparisons"] if enabled else []
     allowed = set(indices)
     model = {"reason": "off", "weights": DEFAULTS.copy(), "n": 0}
+    copies = _copy_map(view, checkpoint) if enabled else {}
     if enabled and req.get("learn") is True:
         model = learn(
             rows,
@@ -260,17 +327,11 @@ def preview(state, view, req, indices, *, checkpoint=None):
             allowed if req["scope"] == "group" else set(range(len(rows))),
             baseline=weights,
             checkpoint=checkpoint,
+            copies=copies,
         )
     combined = {k: weights[k] + model["weights"][k] for k in AXES}
     groups = []
     reserved = set()
-    # A duplicate cluster can also occur inside an overlapping burst.
-    copies = {
-        i: g["indices"][0]
-        for g in view.get("groups", [])
-        if g["kind"] == "duplicate"
-        for i in g["indices"]
-    }
 
     def canonical(ids):
         return sorted({copies.get(i, i) for i in ids})
@@ -395,6 +456,7 @@ def evaluate(shoots, axis, *, checkpoint=None):
             if axis == "photographer" and len(models) < 128:
                 models[cohort] = model
         report = {"shoot": doc["shoot"], "fit": model["reason"], "evidence": model["n"]}
+        report["independent"] = model["independent"]
         report["groupCount"] = len(doc["groups"]) if "groups" in doc else None
         for mode, weights in (("base", DEFAULTS), ("candidate", model["weights"])):
             baseline, picks = _holdout_order(doc, weights)

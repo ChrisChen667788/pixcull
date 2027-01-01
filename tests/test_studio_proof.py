@@ -246,7 +246,7 @@ def test_provider_schema_and_data_boundary(monkeypatch):
 
     monkeypatch.setattr("http.client.HTTPSConnection", Connection)
     cfg = {"endpoint": "https://example.org/v1", "model": "m", "secret": "temporary"}
-    result = studio.command({"action": "probe", "config": cfg})
+    result = studio.command({"action": "probe", "config": cfg, "allowSynthetic": True})
     assert result["passed"] == 4 and cfg["secret"] not in json.dumps(result)
     messages.clear()
     req = {

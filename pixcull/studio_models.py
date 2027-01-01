@@ -209,10 +209,10 @@ def _request(cfg, route, body=None):
                 429: "rate_limited",
             }.get(response.status, "redirect" if 300 <= response.status < 400 else "unavailable")
             delay = 0
-            if response.status == 429:
-                delay = _retry_after(
-                    response.getheader("Retry-After") if hasattr(response, "getheader") else None
-                )
+            if response.status in (429, 503):
+                header = response.getheader("Retry-After") if hasattr(response, "getheader") else None
+                if response.status == 429 or header:
+                    delay = _retry_after(header)
             raise ModelError(
                 f"模型请求失败 · HTTP {response.status} · {reason}", code=code, retry_after=delay
             )

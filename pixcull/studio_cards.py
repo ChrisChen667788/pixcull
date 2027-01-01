@@ -49,6 +49,37 @@ def _physical_parent(data):
     return None
 
 
+def _verified_parent(data):
+    """A USB partition may omit the physical flag. Check its whole disk independently."""
+    known = _physical_parent(data)
+    if known or "VirtualOrPhysical" in data or data.get("BusProtocol") != "USB":
+        return known
+    if data.get("Internal") is not False or data.get("APFSContainerReference"):
+        return None
+    parent = data.get("ParentWholeDisk")
+    member = data.get("DeviceIdentifier")
+    if not (isinstance(parent, str) and re.fullmatch(r"disk[0-9]{1,5}", parent)
+            and isinstance(member, str) and re.fullmatch(parent + r"s[0-9]{1,5}", member)):
+        return None
+    try:
+        response = subprocess.run(
+            ["/usr/sbin/diskutil", "info", "-plist", parent],
+            check=True, capture_output=True, timeout=2, stdin=subprocess.DEVNULL,
+        )
+        disk = plistlib.loads(response.stdout)
+    except (OSError, ValueError, TypeError, OverflowError, ExpatError,
+            plistlib.InvalidFileException, subprocess.SubprocessError):
+        return None
+    if (
+        isinstance(disk, dict)
+        and disk.get("DeviceIdentifier") == disk.get("ParentWholeDisk") == parent
+        and disk.get("BusProtocol") == "USB" and disk.get("Internal") is False
+        and disk.get("VirtualOrPhysical") == "Physical"
+    ):
+        return parent
+    return None
+
+
 def _volume_info(mount, owner, topology=False):
     """Read only the selected mounted volume. Never use the reader serial as a card ID."""
     try:
@@ -76,7 +107,7 @@ def _volume_info(mount, owner, topology=False):
         kind = "sd" if data.get("BusProtocol") in ("Secure Digital", "SD") else "volume"
         code = hashlib.sha256(studio._json([str(owner), str(uuid.UUID(value))])).hexdigest()
         if topology:
-            return kind, code, _physical_parent(data)
+            return kind, code, _verified_parent(data)
         return kind, code
     except (
         OSError,
@@ -198,39 +229,6 @@ def verify(key, root, items):
         ]
 
 
-def _capture_stamp(row):
-    domain = "utc" if row.get("utc") is not None else "local"
-    fraction = row.get("fraction")
-    # Different zero padding represents the same time. Missing precision
-    # does not prove that a frame was captured exactly on the second.
-    return (
-        domain,
-        row.get("clockSecond", row.get(domain)),
-        fraction.rstrip("0") if fraction else None,
-    )
-
-
-def _pair_reason(left, right):
-    """Only original capture clocks in the same time domain support a match."""
-    if not left.get("camera") or not right.get("camera"):
-        return "unknownBody"
-    if left["camera"] != right["camera"]:
-        return "body"
-    for row in (left, right):
-        if issue := camera.capture_issue(row):
-            return issue
-    if (left.get("utc") is None) != (right.get("utc") is None):
-        return "zone"
-    domain = "utc" if left.get("utc") is not None else "local"
-    if left.get(domain) is None or right.get(domain) is None:
-        return "unknownTime"
-    if _capture_stamp(left) != _capture_stamp(right):
-        if bool(left.get("fraction")) != bool(right.get("fraction")):
-            return "precision"
-        return "time"
-    return None
-
-
 def _local_variants(summary, rows):
     # Keep original basename groups for older clients. Explain uncertainty
     # separately, including collisions omitted by the original card report.
@@ -238,7 +236,7 @@ def _local_variants(summary, rows):
     matches, issues = [], []
     for group in summary["variants"] + summary["variantConflicts"]:
         ids = group["raw"] + group["jpeg"]
-        reason = "ambiguous" if len(ids) != 2 else _pair_reason(*(by_id[i] for i in ids))
+        reason = "ambiguous" if len(ids) != 2 else camera.pair_reason(*(by_id[i] for i in ids))
         if reason:
             issues.append({"ids": ids, "reason": reason})
         else:
@@ -250,7 +248,6 @@ def _report(rows):
     summary = camera.reconcile(rows)
     cards = defaultdict(list)
     groups = defaultdict(list)
-    by_name = defaultdict(list)
     content_groups = {}
     for row in rows:
         card = row.get("card")
@@ -258,7 +255,6 @@ def _report(rows):
             cards[card].append(row)
         if row["state"] == "ready":
             content_groups.setdefault(row["digest"], len(content_groups) + 1)
-            by_name[Path(row["name"]).name.casefold()].append(row["i"])
     for name, members in cards.items():
         # Multiplicity matters: two cards with unequal copy counts are not identical.
         if all(r["state"] == "ready" for r in members):
@@ -267,7 +263,9 @@ def _report(rows):
     return {
         "cards": {name: len(members) for name, members in cards.items()},
         "twins": [names for names in groups.values() if len(names) > 1],
-        "conflicts": [by_name[name] for name in summary["nameConflicts"]],
+        "conflicts": [
+            sorted(i for copies in group for i in copies) for group in summary["nameGroups"]
+        ],
         "copies": summary["duplicates"],
         "pairs": [v["raw"] + v["jpeg"] for v in summary["variants"]],
         **_local_variants(summary, rows),
@@ -467,11 +465,23 @@ def _across_sources(files, records):
         buckets = defaultdict(list)
         for i in both:
             row = records[i]
-            if _pair_reason(row, row):
+            if camera.pair_reason(row, row):
                 continue
-            buckets[(row["camera"], _capture_stamp(row))].append(i)
+            buckets[(row["camera"], camera.capture_stamp(row))].append(i)
         matched = set()
         for ids in buckets.values():
+            # The same stem can span multiple counter rollovers. Mirrored
+            # copies of one capture are already reconciled by content. They
+            # must not pollute a later split exposure's uncertainty report.
+            if len(ids) >= 2 and Counter(
+                (files[i]["group"], bool(records[i].get("raw")))
+                for i in ids if files[i]["side"] == "A"
+            ) == Counter(
+                (files[i]["group"], bool(records[i].get("raw")))
+                for i in ids if files[i]["side"] == "B"
+            ):
+                matched.update(ids)
+                continue
             if len(ids) != 2:
                 continue
             i, j = ids
@@ -489,10 +499,76 @@ def _across_sources(files, records):
             if len(remaining) == 2 and bool(records[remaining[0]].get("raw")) != bool(
                 records[remaining[1]].get("raw")
             ):
-                reason = _pair_reason(*(records[i] for i in remaining)) or "ambiguous"
+                reason = camera.pair_reason(*(records[i] for i in remaining)) or "ambiguous"
             ambiguous.append(remaining)
             issues.append({"ids": remaining, "reason": reason})
     return {"crossPairs": pairs, "crossUncertain": ambiguous, "crossIssues": issues}
+
+
+def _match_copies(files, ids, *, review=None):
+    """Pair within one digest only. Prefer equal paths, then equal leaf names.
+
+    The remaining pairings are for accounting, not a claim of provenance.
+    Preserve inventory order throughout, including for repeated basenames.
+    """
+    left, right = ([i for i in ids if files[i]["side"] == side] for side in ("A", "B"))
+    if not left or not right:
+        return left, right, []
+    for leaf in (False, True):
+        def key(i, leaf=leaf):
+            name = files[i]["name"]
+            return studio.review.key(Path(name).name if leaf else name)
+
+        available = defaultdict(list)
+        for i in reversed(right):
+            available[key(i)].append(i)
+        if review is not None:
+            for name, count in Counter(map(key, left)).items():
+                if name in available and count != len(available[name]):
+                    review["ambiguous"] = True
+        matched, rest = set(), []
+        for i in left:
+            candidates = available.get(key(i))
+            if candidates:
+                matched.add(candidates.pop())
+            else:
+                rest.append(i)
+        left, right = rest, [i for i in right if i not in matched]
+        if not left or not right:
+            return left, right, []
+    if review is not None and max(len(left), len(right)) > 1:
+        review["ambiguous"] = True
+    count = min(len(left), len(right))
+    return left[count:], right[count:], [[a, b] for a, b in zip(left, right, strict=False)]
+
+
+def _copy_review(files, ids):
+    # A byte match cannot prove that changing a suffix actually converted
+    # a RAW. Inspect both sides, including all extra copies of the same file.
+    aliases = {".jpeg": ".jpg", ".tiff": ".tif"}
+    formats = set()
+    left = 0
+    for i in ids:
+        suffix = Path(files[i]["name"]).suffix.casefold()
+        formats.add(aliases.get(suffix, suffix))
+        left += files[i]["side"] == "A"
+    return {
+        "ids": ids, "A": left, "B": len(ids) - left,
+        "ambiguous": False, "formats": len(formats) > 1,
+    }
+
+
+def _by_camera(files, unmatched):
+    """Count unmatched copies, not just unique group IDs. Never infer a missing body."""
+    totals = {}
+    for row in files:
+        body = row["camera"]
+        counts = totals.setdefault(body, {"camera": body, "A": 0, "B": 0, "onlyA": 0, "onlyB": 0})
+        counts[row["side"]] += 1
+    for side, indices in unmatched.items():
+        for i in indices:
+            totals[files[i]["camera"]]["only" + side] += 1
+    return sorted(totals.values(), key=lambda row: -(row["onlyA"] + row["onlyB"]))
 
 
 def _compare(root, key, req):
@@ -547,16 +623,22 @@ def _compare(root, key, req):
     def both(ids):
         return files[ids[0]]["side"] != files[ids[-1]]["side"]
 
-    copies, conflicts = [], []
+    copies, conflicts, renamed, reviews = [], [], [], []
     unmatched = {"A": [], "B": []}
     for ordinal, ids in enumerate(by_digest.values(), 1):
         for i in ids:
             files[i]["group"] = ordinal
+        review = None
         if both(ids):
             copies.append(ids)
-        for side in unmatched:
-            occurrences = [i for i in ids if files[i]["side"] == side]
-            unmatched[side].extend(occurrences[len(ids) - len(occurrences) :])
+            review = _copy_review(files, ids)
+        extra_a, extra_b, changes = _match_copies(files, ids, review=review)
+        unmatched["A"].extend(extra_a)
+        unmatched["B"].extend(extra_b)
+        if review and (review["ambiguous"] or review["formats"]):
+            reviews.append(review)
+        else:
+            renamed.extend(changes)
     for ids in by_name.values():
         if both(ids) and len({files[i]["group"] for i in ids}) > 1:
             conflicts.append(ids)
@@ -569,6 +651,8 @@ def _compare(root, key, req):
     return {
         "files": files,
         "copies": copies,
+        "renamed": renamed,
+        "copyReview": reviews,
         "conflicts": conflicts,
         "common": common,
         "unmatched": unmatched,
@@ -576,6 +660,7 @@ def _compare(root, key, req):
         "onlyB": sum(right.values()) - common,
         "identical": left == right,
         "storage": _storage_relation(sources[0].medium, sources[1].medium),
+        "byCamera": _by_camera(files, unmatched),
         **_across_sources(files, [row for _, check in sides for row in check.rows]),
         "unassigned": [i for i, row in enumerate(files) if not row["camera"]],
     }

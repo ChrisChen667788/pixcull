@@ -156,6 +156,7 @@ def inspect_native(trace, *, budget):
         stamps["preview12"]
         <= proof["oldToolStart"]
         <= stamps["speech"]
+        <= stamps["capture"]
         <= proof["cancelSent"]
         <= proof["cancelAck"]
         < stamps["preview6"]
@@ -380,7 +381,9 @@ _PREDECESSORS = {
     "capture": {"inputBegin", "speech"},
     "outputEnd": {"cut"},
     "inputEnd": {"capture"},
-    "cancelSent": {"speech"},
+    # Timestamps may tie after conversion to milliseconds. Require capture
+    # before cancellation on the wire as well as in the interval check.
+    "cancelSent": {"capture"},
     "cancelAck": {"cancelSent"},
     "newToolStart": {"click"},
     "newToolEnd": {"newToolStart"},

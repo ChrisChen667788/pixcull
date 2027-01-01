@@ -16,6 +16,7 @@ from PIL.ExifTags import IFD
 
 from pixcull.io.formats import RAW_EXTS
 from pixcull.io.studio_preview import load_preview
+from pixcull.review import key as review_key
 from pixcull.studio_proof import digest, token
 
 
@@ -345,6 +346,39 @@ def capture_issue(row):
     return None
 
 
+def capture_stamp(row):
+    domain = "utc" if row.get("utc") is not None else "local"
+    fraction = row.get("fraction")
+    # Different zero padding represents the same time. Missing precision
+    # does not prove that a frame was captured exactly on the second.
+    return (
+        domain,
+        row.get("clockSecond", row.get(domain)),
+        fraction.rstrip("0") if fraction else None,
+    )
+
+
+def pair_reason(left, right):
+    """Only original capture clocks in the same time domain support a match."""
+    if not left.get("camera") or not right.get("camera"):
+        return "unknownBody"
+    if left["camera"] != right["camera"]:
+        return "body"
+    for row in (left, right):
+        if issue := capture_issue(row):
+            return issue
+    if (left.get("utc") is None) != (right.get("utc") is None):
+        return "zone"
+    domain = "utc" if left.get("utc") is not None else "local"
+    if left.get(domain) is None or right.get(domain) is None:
+        return "unknownTime"
+    if capture_stamp(left) != capture_stamp(right):
+        if bool(left.get("fraction")) != bool(right.get("fraction")):
+            return "precision"
+        return "time"
+    return None
+
+
 def reconcile(records, expected=None):
     """Newer observation wins. Two renditions with the same stem remain distinct."""
     latest = {}
@@ -355,7 +389,7 @@ def reconcile(records, expected=None):
         elif r.get("version", 0) == latest[i].get("version", 0) and r != latest[i]:
             latest[i] = {"i": i, "version": r.get("version", 0), "state": "conflict"}
     contents = defaultdict(list)
-    names = defaultdict(set)
+    names = defaultdict(dict)
     variants = defaultdict(dict)
     cameras = defaultdict(list)
     unresolved = {}
@@ -366,12 +400,12 @@ def reconcile(records, expected=None):
             continue
         contents[r["digest"]].append(i)
         name = Path(r["name"])
-        names[name.name.casefold()].add(r["digest"])
+        names[review_key(name.name)].setdefault(r["digest"], []).append(i)
         kind = (
             "raw" if r.get("raw") else "jpeg" if name.suffix.lower() in (".jpg", ".jpeg") else None
         )
         if kind:
-            key = (name.parent, name.stem.casefold())
+            key = (name.parent, review_key(name.stem))
             variants[key].setdefault(kind, []).append(i)
         if r.get("camera"):
             cameras[r["camera"]].append(i)
@@ -402,19 +436,32 @@ def reconcile(records, expected=None):
             reason = issue
         elif (left.get("utc") is None) != (right.get("utc") is None):
             reason = "zone"
+        elif any("clockSource" in row or "fraction" in row for row in (left, right)):
+            # Compare original decimal EXIF digits. Even adjacent exposures can
+            # have identical float timestamps. Never pair an unidentified body.
+            reason = pair_reason(left, right)
+            if reason is None:
+                pairs.append(group)
+                continue
+            if reason == "time":
+                reason = clock
         elif all(
             type(t) in (float, int) and -62135596800 <= t <= 253402300799 for t in stamps
         ) and math.floor(stamps[0]) != math.floor(stamps[1]):
-            # EXIF precision may differ, so compare only whole seconds.
+            # Legacy replay rows have only whole-second display evidence.
             reason = clock
         else:
             pairs.append(group)
             continue
         collisions.append({**group, "reason": reason})
+    conflicts = sorted(k for k, versions in names.items() if len(versions) > 1)
     return {
         "observed": len(latest),
         "duplicates": [v for v in contents.values() if len(v) > 1],
-        "nameConflicts": sorted(k for k, v in names.items() if len(v) > 1),
+        "nameConflicts": conflicts,
+        # Group by the byte digest, return only project ordinals. The display
+        # spelling, source folder and identity of each original stay unchanged.
+        "nameGroups": [list(names[key].values()) for key in conflicts],
         "variants": pairs,
         "variantConflicts": collisions,
         "cameras": dict(cameras),
@@ -899,9 +946,6 @@ def _field_sources(request, rows, brief):
     if type(include) is not bool or (include and not brief):
         raise ValueError("请先确认拍摄清单的关联范围")
     if include:
-        from pixcull.studio_brief import banned
-
-        excluded = banned(brief) | set(brief.get("cancelled", []))
         for item in brief["items"]:
             if item["forbidden"] or item.get("optional"):
                 continue
@@ -913,7 +957,7 @@ def _field_sources(request, rows, brief):
             linked[raw] = [
                 i
                 for i in item["indices"]
-                if type(i) is int and 0 <= i < len(rows) and i not in excluded
+                if type(i) is int and 0 <= i < len(rows)
             ]
     clocks = request.get("captureTimes", [None] * len(rows))
     if (
@@ -949,7 +993,7 @@ def _missing_bodies(roster, known):
 
 
 def milestones(request, rows, *, brief=None):
-    from pixcull.studio_brief import parse, recall
+    from pixcull.studio_brief import banned, parse, recall
 
     sources, linked = _field_sources(request, rows, brief)
     checks = []
@@ -992,6 +1036,14 @@ def milestones(request, rows, *, brief=None):
             if type(i) is not int or not 0 <= i < len(rows) or i in identity:
                 raise ValueError("请重新核对重复内容组")
             identity[i] = group[0]
+    # Disabling positive hints must never re-enable a prohibited photo. Apply
+    # the restriction to all observed copies, even when the restricted index
+    # is not the first member of a group. Never infer copies from filenames.
+    restricted = set()
+    if brief:
+        restricted = banned(brief) | set(brief.get("cancelled", []))
+        blocked_groups = {identity[i] for i in restricted if i in identity}
+        restricted.update(i for i, key in identity.items() if key in blocked_groups)
     rules = parse(request["text"])
     occurrences = Counter(rule["raw"].strip() for rule in rules)
     for index, rule in enumerate(rules):
@@ -1027,12 +1079,13 @@ def milestones(request, rows, *, brief=None):
             raise ValueError("同一张照片不能同时确认和排除")
         # Keep feedback reversible across a disconnection. An unavailable
         # photo can be neither a candidate nor proof that a stage was covered.
-        held = sorted(set(confirmed) & unavailable)
-        represented = {identity.get(i, i) for i in dismissed}
+        held = sorted((set(confirmed) & unavailable) - restricted)
+        held_dismissed = sorted(set(dismissed) & unavailable)
+        represented = {identity.get(i, i) for i in dismissed if i not in unavailable}
         accepted, options, repeated = [], [], []
         for indices, dest in ((confirmed, accepted), (candidates, options)):
             for i in indices:
-                if i in unavailable or i in dismissed:
+                if i in restricted or i in unavailable or i in dismissed:
                     continue
                 key = identity.get(i, i)
                 if key in represented:
@@ -1062,13 +1115,16 @@ def milestones(request, rows, *, brief=None):
                 "index": index,
                 "label": rule["label"],
                 "held": held,
+                "heldDismissals": held_dismissed,
+                "transferPending": request.get("transferred") is not True or bool(incomplete or unavailable),
+                "withheld": len(set(confirmed) & restricted),
                 "counted": accepted,
                 "reasons": [reasons[i] for i in state["evidence"]],
                 "repeated": len(set(repeated)),
                 **state,
             }
         )
-    return {"stages": checks, "excluded": excluded}
+    return {"stages": checks, "excluded": excluded, "restricted": sorted(restricted)}
 
 
 def _read_handoff(raw):

@@ -6,6 +6,7 @@ import base64
 import io
 import json
 import secrets
+from collections import Counter
 from datetime import UTC, datetime
 
 from PIL import Image
@@ -765,10 +766,15 @@ def review(p, s, req, source):
 
 def _tasks(s):
     entries = []
+    groups = Counter()
+    instructions = {}
     for batch, answers in s.get("handoffVotes", {}).items():
         for ref, r in answers.items():
+            meaning = _vote_id(r)
+            # Local comparison only. Do not expose a stable fingerprint of the note.
             item = {
-                "id": token(batch, ref, _vote_id(r)),
+                "id": token(batch, ref, meaning),
+                "instruction": instructions.setdefault(meaning, len(instructions)),
                 "i": r["i"],
                 "role": r["role"],
                 "source": batch[:8],
@@ -778,7 +784,12 @@ def _tasks(s):
                 "priorNote": r.get("priorNote"),
                 "group": r.get("group"),
             }
+            groups[item["group"]] += 1
             entries.append((item, batch, ref))
+    for item, _, _ in entries:
+        # A replacement from a client can leave one member of the old group.
+        if item["group"] and groups[item["group"]] < 2:
+            item["group"] = None
     return entries
 
 
@@ -818,8 +829,14 @@ def triage(s, req):
             raise ValueError("请选择同一组意见")
         hits = [x for x in rows if x[0]["group"] in groups]
     # Grouping affects presentation only. A dissent must be resolved independently.
-    if mode == "resolve" and len({x["vote"] for x, _, _ in hits}) > 1:
-        raise ValueError("存在不同意见，请分别处理")
+    if mode == "resolve":
+        by_frame = {}
+        for item, _, _ in hits:
+            value = item["instruction"]
+            if by_frame.setdefault(item["i"], value) != value:
+                raise ValueError("同一张照片的意见、标注或调整不同，请分别处理")
+        if len({x["vote"] for x, _, _ in hits}) > 1:
+            raise ValueError("存在不同意见，请分别处理")
     fresh = {k: dict(v) for k, v in s["handoffVotes"].items()}
     for row, batch, ref in hits:
         changed = dict(fresh[batch][ref])

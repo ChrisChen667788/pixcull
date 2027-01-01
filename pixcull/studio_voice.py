@@ -28,6 +28,7 @@ class Turn:
     final: bool = False
     caption_running: bool = False
     loading: bool = False
+    load_budget: float = 30
     closing: bool = False
     preparing: bool = False
 
@@ -96,12 +97,13 @@ class Turns:
                 self._closed[key] = now + 60
             return "interrupted" if state is not None else "sealed"
 
-    def start_caption(self, state, *, loading=False):
+    def start_caption(self, state, *, loading=False, load_budget=30):
         with self._lock:
             if state.caption_running or state.closing or state.cancelled.is_set():
                 return False
             state.caption_running = True
             state.loading = loading
+            state.load_budget = min(self.lifetime, load_budget)
             return True
 
     def decoder_ready(self, state):
@@ -125,7 +127,7 @@ class Turns:
             # Cold startup can outlast the entire utterance after an abort.
             # The caption deadline starts only when the worker has its weights.
             if not self._lock.wait_for(
-                lambda: not state.loading or state.cancelled.is_set(), timeout=30
+                lambda: not state.loading or state.cancelled.is_set(), timeout=state.load_budget
             ):
                 raise TimeoutError
             if not self._lock.wait_for(
@@ -253,14 +255,17 @@ def _prepare(lang, cancel_event):
         raise ValueError("请选择支持的本机识别语言")
     if not assistant._voice_lock.acquire(blocking=False):
         raise ValueError("本机识别正在使用中，请稍后重试。")
+    timing = {}
     try:
         if lang == "zh":
-            chinese.transcribe(None, cancel_event=cancel_event)
+            chinese.transcribe(None, cancel_event=cancel_event, timing=timing)
         else:
             directory = assistant._local_whisper()
             if directory is None:
                 raise ValueError
-            recognizer.transcribe(None, cancel_event=cancel_event, path_or_hf_repo=str(directory))
+            recognizer.transcribe(
+                None, cancel_event=cancel_event, path_or_hf_repo=str(directory), timing=timing
+            )
     except (RecognitionInterruptedError, RecognitionCancelledError):
         raise
     except Exception:
@@ -279,6 +284,8 @@ def _prepare(lang, cancel_event):
         finally:
             _stream_lock.release()
     result = {"ready": True, "streaming": streaming}
+    if timing:
+        result["timing"] = timing
     if lang != "zh" and recognizer.cpu:
         result["cpu"] = True
     return result

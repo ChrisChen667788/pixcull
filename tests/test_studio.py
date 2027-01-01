@@ -3240,3 +3240,18 @@ def test_broken_optional_face_import_is_checked_once_and_never_marks_people_clea
         assert attempts == [1]
     finally:
         studio._detector.cache_clear()
+
+
+def test_open_thumbnail_does_not_require_editing_or_grouping(folder, monkeypatch):
+    import sys
+
+    for name in ("pixcull.studio_receipt", "pixcull.studio_edit", "pixcull.scoring.studio_groups"):
+        parent, key = name.rsplit(".", 1)
+        monkeypatch.delattr(sys.modules[parent], key, raising=False)
+        monkeypatch.delitem(sys.modules, name, raising=False)
+        if key != "studio_receipt":
+            monkeypatch.setitem(sys.modules, name, None)
+    uid = studio.create("personal", folder)
+    state = act(uid, "open")
+    assert len(state["rows"]) == 14 and not state["recentExport"]
+    assert studio.image(uid, 0, False).startswith(b"\xff\xd8")

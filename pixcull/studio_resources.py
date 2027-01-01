@@ -57,6 +57,12 @@ def sample():
     return load, pressure()
 
 
+def spare_for_prewarm():
+    """Take a single startup reading. No retry thread competes with the first gallery."""
+    load, memory = sample()
+    return memory not in (2, 4) and load is not None and 0 <= load < 1.2
+
+
 def rest_ms(reason, elapsed):
     if reason == "load":
         return max(35, min(1000, elapsed // 2))

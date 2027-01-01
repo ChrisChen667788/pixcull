@@ -477,6 +477,25 @@ def _item_order(items):
     return hashlib.sha256(_json(items)).hexdigest()
 
 
+def _cached_signatures(p, size):
+    cache = p / "signatures.json"
+    if not cache.is_file() or cache.is_symlink():
+        return None
+    signatures = _load(cache)
+    if isinstance(signatures, list) and len(signatures) == size:
+        return signatures
+    return None
+
+
+def _face_assets():
+    from pixcull.model_assets import face_asset
+
+    return all(
+        face_asset(name).is_file()
+        for name in ("face_landmarker.task", "blaze_face_short_range.tflite")
+    )
+
+
 def _view(p, s, items, *, observed=None):
     from pixcull import studio_preference, studio_receipt
 
@@ -496,6 +515,7 @@ def _view(p, s, items, *, observed=None):
         taste=studio_preference.status(s),
         brief=s.get("brief"),
         recentExport=studio_receipt.summary(s),
+        faceAssets=_face_assets(),
         directory=bool(s["root"]),
         canUndo=bool(s["history"]),
         rows=rows,
@@ -519,19 +539,17 @@ def _view(p, s, items, *, observed=None):
     for r in rows:
         if r["tag"] or r["flag"]:
             r["label"] = " ".join(t for t in (r["tag"], r["flag"]) if t)
-    from pixcull.scoring import studio_calibration, studio_groups
+    from pixcull.scoring import studio_calibration
 
     result["calibration"] = studio_calibration.evidence(rows, s.get("annotations", {}))
     result["annotations"] = s.get("annotations", {})
     result["pairs"] = s.get("pairs", [])
     result["group_level"] = s.get("group_level", 0)
-    if result["group_level"] and (p / "signatures.json").exists():
-        signatures = _load(p / "signatures.json")
-        if len(signatures) == len(rows):
-            tagged = [r | {"signature": f} for r, f in zip(rows, signatures, strict=True)]
-            result["groups"] = studio_groups.groups(
-                tagged, result["group_level"], s.get("split", [])
-            )
+    if result["group_level"] and (signatures := _cached_signatures(p, len(rows))):
+        from pixcull.scoring import studio_groups
+
+        tagged = [r | {"signature": f} for r, f in zip(rows, signatures, strict=True)]
+        result["groups"] = studio_groups.groups(tagged, result["group_level"], s.get("split", []))
     return result
 
 
@@ -621,6 +639,8 @@ def _publish(p, s, items, *, verify_inputs=False):
 
 @lru_cache(maxsize=1)
 def _detector():
+    if not _face_assets():
+        return None
     from pixcull.detectors.face import FaceDetector, face_detection_status
 
     # A broken optional import can spend minutes scanning fonts before it
@@ -1497,7 +1517,7 @@ def _sync_preview(req, project, index, check):
     )
 
 
-def render_preview(req):
+def render_preview(req, *, motion=None):
     from pixcull.studio_edit import jpeg
 
     i = _indices(req, 10**9)[0]
@@ -1530,7 +1550,8 @@ def render_preview(req):
 
     def render():
         check()
-        return jpeg(source_for(req["id"], i), req["value"], 1600)
+        kwargs = {"motion": motion} if motion is not None else {}
+        return jpeg(source_for(req["id"], i), req["value"], 1600, **kwargs)
 
     try:
         from pixcull.studio_thumbnails import pool
@@ -1917,6 +1938,16 @@ def _taste_preview(request):
                 result = inspect_copy(raw, request.get("omit", []), tick)
         else:
             view = _view(p, state, items)
+            # A stack split hides duplicate membership from the gallery. Recover
+            # identity from the existing project cache for this private preview
+            # only, without opening images or returning digests to the client.
+            if (
+                state.get("collectTaste")
+                and (state.get("split") or not state.get("group_level"))
+                and (signatures := _cached_signatures(p, len(view["rows"])))
+            ):
+                for row, sig in zip(view["rows"], signatures, strict=True):
+                    row["signature"] = sig
             checkpoint()
             result = studio_taste.preview(state, view, request, indices, checkpoint=checkpoint)
         with _LOCK, _project_writer(p, enabled=action == "tasteAsked"):
@@ -1964,12 +1995,9 @@ def _brief_recall(request):
         items = _load(p / "inventory.json")
     rules = studio_brief.parse(request["text"])
     rows = _rows(p, state, items)
-    cache = p / "signatures.json"
-    if cache.is_file() and not cache.is_symlink():
-        signatures = _load(cache)
-        if isinstance(signatures, list) and len(signatures) == len(rows):
-            for row, sig in zip(rows, signatures, strict=True):
-                row["signature"] = sig
+    if signatures := _cached_signatures(p, len(rows)):
+        for row, sig in zip(rows, signatures, strict=True):
+            row["signature"] = sig
     result = studio_brief.suggest(rows, rules, request["item"], request.get("links"))
     with _LOCK:
         check()
@@ -2068,8 +2096,10 @@ def command(request):
                 raise ValueError("系统持续繁忙，请稍后再复核大批记录")
             return review_csv(request)
     if action == "pairedTrial":
-        from pixcull.studio_trials import paired
+        from pixcull.studio_trials import import_pairs, paired
 
+        if "importJson" in request:
+            return import_pairs(request["importJson"], request.get("pairs"))
         return paired(request.get("pairs"))
     if action in ("eventReview", "eventIssue", "eventBib", "stageSync"):
         from pixcull import studio_event
@@ -2463,14 +2493,14 @@ def command(request):
         if action == "fieldScan":
             return studio_field.scan(request, p, state, items, _source)
         if action == "fieldStatus":
-            # Field hints never need face measurements or a label database. Use
-            # the current inventory and explicitly enabled, confirmed brief only.
+            # The saved brief always enforces bans and withdrawals. Positive
+            # hints require opt-in and a current revision. Never read face data.
             links = request.get("includeLinks", False)
             saved = state.get("brief")
             if links and (not saved or saved.get("revision") != state["revision"]):
                 raise ValueError("清单关联已变更，请关闭关联线索或重新确认清单")
             result = studio_field.milestones(
-                request, items, brief=saved["brief"] if links else None
+                request, items, brief=saved["brief"] if saved else None
             )
             if "handoff" in request:
                 return_snapshot = studio_field.handoff(

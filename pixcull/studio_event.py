@@ -76,6 +76,7 @@ def _race_conflicts(tasks, text, checks):
     """Only the event organizer can disambiguate a roster. No automatic merges."""
     sheet = token("sport-roster-v1", text)
     by_number = Counter()
+    rounds = defaultdict(set)
     by_lane = Counter()
     people = defaultdict(set)
     lookalikes = defaultdict(set)
@@ -84,6 +85,7 @@ def _race_conflicts(tasks, text, checks):
         scope = tuple(t["scope"][:2])
         by_number[tuple(t["scope"])] += 1
         bib = t["scope"][2]
+        rounds[bib].add(t["stage"])
         if bib.isascii() and bib.isdigit():
             lookalikes[(*scope, bib.lstrip("0"))].add(bib)
         by_lane[(*scope, t["lane"])] += 1
@@ -100,6 +102,9 @@ def _race_conflicts(tasks, text, checks):
         if by_number[tuple(t["scope"])] > 1:
             reasons.append("同场同组重号")
         bib = t["scope"][2]
+        # Reusing a bib in a different race is common. It is a routing cue,
+        # not an identity match or a reason to approve/hold a photograph.
+        t["bibRounds"] = len(rounds[bib])
         t["similar"] = sorted(lookalikes.get((*scope, bib.lstrip("0")), set()) - {bib})
         if t["similar"]:
             reasons.append("相似号码，核对前导零")

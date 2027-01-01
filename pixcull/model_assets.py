@@ -16,11 +16,91 @@ shipped.
 """
 from __future__ import annotations
 
+import hashlib
 import os
+import tempfile
+from functools import lru_cache
 from pathlib import Path
 
 #: The copies that ship in the wheel.
 PACKAGED_MODELS = Path(__file__).resolve().parent / "models"
+
+
+# A weight-free installation may use an explicitly selected, locally held
+# set. Pins identify supported bytes only, never permission to publish them.
+_LOCAL_PINS = {
+    "detectors/_models/blaze_face_short_range.tflite": (
+        229746, "b4578f35940bf5a1a655214a1cce5cab13eba73c1297cd78e1a04c2380b0152f",
+    ),
+    "detectors/_models/face_landmarker.task": (
+        3758596, "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff",
+    ),
+    "models/rescorer_axis_aesthetic.joblib": (
+        283965, "5837b0b2a0d6b13e99739fc0d3ffd8f541d46f286029cec5f544423b291b1a12",
+    ),
+    "models/rescorer_axis_composition.joblib": (
+        288559, "3e50c7f2dd9e16c8510c990fa07fde65994fc38fad441a18288fcf39e477a297",
+    ),
+    "models/rescorer_axis_light.joblib": (
+        275561, "3fee9ab651b03a8f7b2c88cc8c2212c45eacdf85b33e224c398bea18ce842f5e",
+    ),
+    "models/rescorer_axis_meta.json": (
+        904, "fb1cf19d9a74f7ed6d0509c3c62a35e0a9024b425abb428e11183382824f4a92",
+    ),
+    "models/rescorer_axis_moment.joblib": (
+        275674, "18fd9a836528b2226e7c96c60571b88f4925d0466de30483d12b580c13071f7d",
+    ),
+    "models/rescorer_axis_subject.joblib": (
+        284523, "fb8d52bd9e4f36a7ec0561208f713702371a562c6c2ad6070e24a22e34d77648",
+    ),
+    "models/rescorer_axis_technical.joblib": (
+        278813, "b5e8d3678087212bd622ed22c5ef4c13b07225e95a6c31427b7fca5aa8b6e221",
+    ),
+    "models/rescorer_v1.joblib": (
+        139129, "609a0c3bb0a6c6fa2ee346dc31e30de3469d96c67ee3950f078efdbf17d28e32",
+    ),
+}
+
+
+@lru_cache(maxsize=10)
+def _private_copy(root: str, key: str):
+    """Read at most the known length. Load only an immutable snapshot of those bytes."""
+    pin = _LOCAL_PINS.get(key)
+    directory = Path(root)
+    if not pin or not directory.is_absolute():
+        return None
+    size, digest = pin
+    source = directory / key
+    try:
+        if source.resolve(strict=True) != source or not source.is_file():
+            return None
+        with source.open("rb") as stream:
+            content = stream.read(size + 1)
+        if len(content) != size or hashlib.sha256(content).hexdigest() != digest:
+            return None
+        # Never pass the original path to joblib after validation. Another
+        # writer or a remount could replace it between the check and loading.
+        holder = tempfile.TemporaryDirectory(prefix="pixcull-asset-")
+        cached = Path(holder.name) / source.name
+        cached.write_bytes(content)
+        cached.chmod(0o400)
+        return holder, cached
+    except (OSError, ValueError, RuntimeError):
+        return None
+
+
+def _optional_file(default: Path, key: str) -> Path:
+    root = os.environ.get("PIXCULL_LOCAL_ASSETS")
+    if not root or default.is_file():
+        return default
+    copy = _private_copy(root, key)
+    return copy[1] if copy else default
+
+
+def face_asset(name: str) -> Path:
+    return _optional_file(
+        Path(__file__).parent / "detectors" / "_models" / name, "detectors/_models/" + name
+    )
 
 
 def resolve(path: Path | str | None) -> Path | None:
@@ -38,6 +118,8 @@ def resolve(path: Path | str | None) -> Path | None:
     if p.is_absolute() or p.exists():
         return p
     packaged = PACKAGED_MODELS / p.name
+    if p.parent == Path("models"):
+        packaged = _optional_file(packaged, p.as_posix())
     return packaged if packaged.is_file() else p
 
 

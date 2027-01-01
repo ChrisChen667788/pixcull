@@ -84,3 +84,36 @@ def test_crossover_ui_limits_schema_scale_and_multiple_genre_withdrawal():
     ]:
         with pytest.raises(ValueError):
             review_csv(req | change)
+
+
+def test_crossover_reversal_is_not_hidden_in_a_zero_pooled_median():
+    rows = example() + [row | {"person": "P001" + row["person"][-1]} for row in example()]
+    for row in rows:
+        row["seconds"] = "44" if row["arm"] == row["order"][0] else "40"
+    report = summarize(rows[::-1], 4)["byGenre"]["wedding"]["metrics"]["seconds"]
+    assert report["medianBminusA"] == 0
+    assert report["byOrder"] == {"AB": -4, "BA": 4}
+    assert report["directionReversed"]
+    assert "byOrder" not in summarize(rows[:4], 2)["byGenre"]["wedding"]["metrics"]["seconds"]
+    rows[0]["consent"] = "withdrawn"
+    assert "byOrder" not in summarize(rows, 4)["byGenre"]["wedding"]["metrics"]["seconds"]
+
+
+def test_inconsistent_participant_code_padding_cannot_bypass_withdrawal():
+    rows = example()
+    rows.append(rows[0] | {"person": "P00000", "consent": "withdrawn"})
+    with pytest.raises(ValueError, match="匿名代号"):
+        summarize(rows, 2)
+
+def test_incomplete_people_reserve_slots_but_withdrawals_do_not():
+    rows = example()
+    result = summarize(rows[:-1], 4)["byGenre"]["wedding"]
+    assert result["missingArm"] == {"A": 1, "B": 0}
+    assert result["openSlots"] == {"AB": 1, "BA": 1}
+    assert not result["overPlan"] and not result["balancedAndEnough"]
+    withdrawn = rows[:3] + [rows[2] | {"consent": "withdrawn"}]
+    result = summarize(withdrawn, 4)["byGenre"]["wedding"]
+    assert result["missingArm"] == {"A": 0, "B": 0}
+    assert result["openSlots"] == {"AB": 1, "BA": 2}
+    same = rows[:2] + [r | {"person": "P0123"} for r in rows[:2]]
+    assert summarize(same, 2)["byGenre"]["wedding"]["overPlan"]

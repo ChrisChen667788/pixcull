@@ -23,6 +23,8 @@ def private_root(tmp_path, monkeypatch):
 
 
 def call(action, config=None, **extra):
+    if action in ("checkModel", "probe"):
+        extra.setdefault("allowSynthetic", True)
     return studio.command({"action": action, "config": config or BASE, **extra})
 
 
@@ -1188,3 +1190,209 @@ def test_reject_ambiguous_provider_packet_before_intent(monkeypatch, prefix):
     with pytest.raises(models.ModelError) as error:
         models._request(BASE, "/chat/completions", {"model": "example"})
     assert error.value.code == "invalid_response"
+
+
+def test_equivalent_model_addresses_share_daily_charges_and_waits(tmp_path, monkeypatch):
+    from pixcull import studio_budget as ledger
+
+    now = [1000.0]
+    monkeypatch.setattr(ledger, "_now", lambda: now[0])
+    cfg = BASE | {"budget": BUDGET}
+    alias = cfg | {"endpoint": "https://PROVIDER.INVALID.:443/v1"}
+    ledger.allowance(tmp_path, alias, reserve=True)
+    assert call("modelBudget", cfg)["budget"]["used"] == 100
+    ledger._limit(tmp_path, cfg, delay=20)
+    ledger._limit(tmp_path, alias, listing=True, delay=8)
+    assert call("modelBudget", alias)["waits"] == {"model": 20, "listing": 8}
+    now[0] += 9
+    assert call("modelBudget", cfg | {"model": "different"})["waits"] == {}
+    assert call("modelBudget", alias | {"budget": None})["waits"] == {"model": 11}
+    with pytest.raises(models.ModelError, match="11 秒"):
+        ledger.allowance(tmp_path, alias, reserve=True)
+    assert call("modelBudget", cfg)["budget"]["used"] == 100
+    for address in ("https://provider.invalid:8443/v1", "https://provider.invalid/V1"):
+        r = call("modelBudget", cfg | {"endpoint": address})
+        assert r["budget"]["used"] == 0 and not r["waits"]
+    now[0] += 11
+    assert not call("modelBudget", cfg)["waits"]
+
+
+def test_maintenance_retry_after_stops_manual_reprobe_without_daily_charge(monkeypatch):
+    requests = []
+
+    class Wire:
+        status = 503
+
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def request(self, *args):
+            requests.append(1)
+
+        def getresponse(self):
+            return self
+
+        def getheader(self, name):
+            assert name == "Retry-After"
+            return "55"
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(models.http.client, "HTTPSConnection", Wire)
+    cfg = BASE | {"budget": BUDGET}
+    result = call("checkModel", cfg)
+    assert result["code"] == "unavailable" and result["retryAfter"] == 55
+    with pytest.raises(models.ModelError, match="未发送"):
+        call("checkModel", cfg)
+    assert requests == [1]
+    assert call("modelBudget", cfg)["budget"]["used"] == 100
+
+
+
+def test_legacy_spelling_charge_is_carried_forward_once(tmp_path):
+    import hashlib
+    import sqlite3
+    from contextlib import closing
+
+    from pixcull.studio_budget import allowance
+
+    cfg = BASE | {"budget": BUDGET}
+    legacy = cfg | {"endpoint": "https://PrOvIdEr.invalid.:443/v1"}
+    first = allowance(tmp_path, cfg, reserve=True)
+    key = hashlib.sha256(json.dumps([legacy["endpoint"], cfg["model"], "CNY"]).encode()).hexdigest()
+    with closing(sqlite3.connect(tmp_path / "model-budget.sqlite3")) as conn, conn:
+        conn.execute("INSERT INTO allowance VALUES(?,?,?)", (first["day"], key, 200))
+    assert allowance(tmp_path, legacy)["used"] == 300
+    assert allowance(tmp_path, cfg, reserve=True)["used"] == 400
+    assert allowance(tmp_path, legacy)["available"] == 1
+
+
+@pytest.mark.parametrize("action", ["checkModel", "probe"])
+@pytest.mark.parametrize("value", [None, False, 1, "true"])
+def test_remote_command_probes_require_consent_before_key_or_cost(monkeypatch, action, value):
+    def unexpected(*args, **kw):
+        pytest.fail("remote probe touched credentials or sent before consent")
+
+    monkeypatch.setattr(profiles, "resolve", unexpected)
+    monkeypatch.setattr(assistant, "_query", unexpected)
+    request = {"action": action, "config": BASE}
+    if value is not None:
+        request["allowSynthetic"] = value
+    with pytest.raises(models.ModelError) as exc:
+        studio.command(request)
+    assert exc.value.code == "consent_required"
+
+
+def test_usage_window_tracks_accepted_requests_only_and_resets_after_idle(monkeypatch):
+    from pixcull import studio_usage as usage
+
+    tick = [0]
+    wall = [1700000000000]
+    monkeypatch.setattr(usage, "_clock", lambda: tick[0])
+    monkeypatch.setattr(usage, "_wall_ms", lambda: wall[0])
+    monkeypatch.setattr(usage, "_BOOKS", {})
+    session = {"root": "x", "project": "a", "config": BASE}
+    empty = usage.summary(session)
+    assert empty["startedMs"] is None and empty["updatedMs"] is None
+
+    def denied():
+        raise ValueError("unavailable")
+
+    with pytest.raises(ValueError):
+        usage.begin("x", "a", BASE, "pick", denied)
+    assert usage.summary(session) == empty
+    attempt, _ = usage.begin("x", "a", BASE, "pick", lambda: True)
+    pending = usage.summary(session)
+    assert pending["startedMs"] == pending["updatedMs"] == wall[0]
+    wall[0] += 150
+    tick[0] = 2000
+    assert usage.summary(session)["pending"] == 1
+    attempt.observe(35)
+    attempt.finish(False)
+    done = usage.summary(session)
+    assert done["updatedMs"] == wall[0] and done["startedMs"] == wall[0] - 150
+    assert done["reportedTokens"] == 35 and done["pending"] == 0
+    assert usage.summary(session | {"project": "b"})["startedMs"] is None
+    tick[0] += 1801
+    assert usage.summary(session)["startedMs"] is None
+    assert BASE["secret"] not in json.dumps(done)
+
+
+@pytest.mark.parametrize("failure", [False, True])
+def test_final_statement_only_once_for_owner_even_on_failed_request(monkeypatch, failure):
+    monkeypatch.setattr(assistant.usage, "_BOOKS", {})
+
+    def provider(cfg, prompt):
+        if prompt in dict(assistant.PROBES):
+            cfg["_usage"](10)
+            return dict(assistant.PROBES)[prompt]
+        if failure:
+            raise models.ModelError("failed")
+        cfg["_usage"](11)
+        return "eyes"
+
+    monkeypatch.setattr(assistant, "_query", provider)
+    cfg = BASE | {"requestLimit": 1, "budget": BUDGET}
+    handle = call("checkModel", cfg, id="A")["handle"]
+    opts = {"id": "A", "handle": handle, "prompt": "show eyes", "usage": True}
+    if failure:
+        with pytest.raises(ValueError, match="failed"):
+            call("translate", **opts)
+    else:
+        call("translate", **opts)
+    assert handle not in assistant._sessions
+    assert call("modelSession", id="B", handle=handle, statement=True) == {"valid": False}
+    assert call("modelSession", id="A", handle=handle) == {"valid": False}
+    with pytest.raises(ValueError, match="授权已失效"):
+        call("translate", **opts)
+    report = call("modelSession", id="A", handle=handle, statement=True)
+    assert not report["valid"] and report["statement"]["requests"] == 5
+    assert report["statement"]["costs"] == {"CNY": 500}
+    assert report["statement"]["reportedTokens"] == (40 if failure else 51)
+    assert report["statement"]["unknown"] == int(failure)
+    assert report["statement"]["failed"] == int(failure)
+    assert BASE["secret"] not in str(report) and opts["prompt"] not in str(report)
+    assert call("modelSession", id="A", handle=handle, statement=True) == {"valid": False}
+
+
+@pytest.mark.parametrize("mode", ["expired", "forget", "daily"])
+def test_closed_statement_cannot_renew_authorization_or_outlive_scope(monkeypatch, mode):
+    monkeypatch.setattr(assistant.usage, "_BOOKS", {})
+
+    def provider(cfg, prompt):
+        return dict(assistant.PROBES).get(prompt, "eyes")
+
+    monkeypatch.setattr(assistant, "_query", provider)
+    cfg = BASE | {"requestLimit": 20 if mode == "daily" else 1, "budget": BUDGET}
+    handle = call("checkModel", cfg, id="A")["handle"]
+    call("translate", id="A", handle=handle, prompt="show eyes", usage=True)
+    if mode == "forget":
+        call("forget", id="A", handle=handle)
+    elif mode == "expired":
+        now = assistant.time.monotonic()
+        monkeypatch.setattr(assistant.time, "monotonic", lambda: now + 91)
+    result = call("modelSession", id="A", handle=handle, statement=True)
+    if mode == "daily":
+        assert result["statement"]["requests"] == 5 and not result["valid"]
+        assert call("modelSession", id="A", handle=handle, statement=True) == {"valid": False}
+    else:
+        assert result == {"valid": False}
+    assert handle not in assistant._sessions
+    with pytest.raises(ValueError, match="授权已失效"):
+        call("modelStats", id="A", handle=handle)
+
+
+def test_other_studio_deleting_profile_invalidates_unclaimed_final_statement(tmp_path, monkeypatch):
+    monkeypatch.setattr(assistant.usage, "_BOOKS", {})
+    monkeypatch.setattr(assistant, "_statements", {})
+    monkeypatch.setattr(assistant, "_query", lambda cfg, p: dict(assistant.PROBES).get(p, "eyes"))
+    row = call("saveModel", dict(BASE, requestLimit=1))["profiles"][0]
+    handle = call("checkModel", row)["handle"]
+    call("translate", handle=handle, prompt="preview", usage=True)
+    assert handle not in assistant._sessions and len(assistant._statements) == 1
+    profiles.manage(
+        tmp_path, {"action": "removeModel", "config": row}, studio._write, lambda *_: None
+    )
+    assert call("modelSession", handle=handle, statement=True) == {"valid": False}
+    assert not assistant._statements

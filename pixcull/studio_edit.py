@@ -270,7 +270,7 @@ def _geometry(rgb, v, side, *, trace=None):
     return np.ascontiguousarray(rgb)
 
 
-def _placed(recipe, native_size):
+def _placed(recipe, native_size, *, motion=None):
     """Transform each ellipse from its own draw-time crop. Never mutate saved geometry."""
     masks = recipe.get("masks", [])
     if not any("anchor" in s for mask in masks for s in [mask, *mask.get("parts", [])]):
@@ -302,6 +302,15 @@ def _placed(recipe, native_size):
             "ry": float(ry),
             "_inverse": np.linalg.inv(basis),
         }
+
+    # The active brush was drawn on a different crop. Return the inverse
+    # mapping for keyboard nudges in *display* coordinates, using exactly the
+    # same rounded native crop as the renderer. Never persist it in a recipe.
+    if motion is not None:
+        layer = masks[-1]
+        last = layer["parts"][-1] if layer.get("parts") else layer
+        if "anchor" in last:
+            motion.extend((plane(last["anchor"]) @ np.linalg.inv(dest))[:2].ravel().tolist())
 
     result = []
     for mask in masks:
@@ -405,10 +414,10 @@ def _local(rgb, m, protection=()):
     patch[:] = np.clip((a + alpha * change) * 65535 + 0.5, 0, 65535).astype("uint16")
 
 
-def develop(path, recipe, side):
+def develop(path, recipe, side, *, motion=None):
     v = validate(recipe)
     pixels = _decode(Path(path))
-    v = _placed(v, pixels.shape[1::-1])
+    v = _placed(v, pixels.shape[1::-1], motion=motion)
     rgb = _geometry(pixels, v, side)
     del pixels
     return _adjust(rgb, v)
@@ -887,20 +896,29 @@ def jpeg_pair(path, before, after, side):
 @lru_cache(maxsize=12)
 def _preview(path, recipe, side, stamp):
     stream = io.BytesIO()
-    render(path, json.loads(recipe), side).save(stream, format="JPEG", quality=95, subsampling=0)
-    return stream.getvalue()
+    settings = json.loads(recipe)
+    motion = []
+    if settings.get("masks"):
+        image = _eight(develop(path, settings, side, motion=motion))
+    else:
+        image = render(path, settings, side)
+    image.save(stream, format="JPEG", quality=95, subsampling=0)
+    return stream.getvalue(), tuple(motion)
 
 
-def jpeg(path, recipe, side, *, cache=True):
+def jpeg(path, recipe, side, *, cache=True, motion=None):
     """Use the local display cache only for in-app previews, never for recipient copies."""
     s = Path(path).stat()
     fn = _preview if cache and side <= 1600 else _preview.__wrapped__
-    return fn(
+    payload, transform = fn(
         path,
         json.dumps(validate(recipe), sort_keys=True),
         side,
         (s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns),
     )
+    if motion is not None:
+        motion.extend(transform)
+    return payload
 
 
 @lru_cache(maxsize=1)

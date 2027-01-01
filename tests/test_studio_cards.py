@@ -630,6 +630,22 @@ def _compare_cards(a, b):
     )
 
 
+@pytest.mark.parametrize("swap", [False, True])
+def test_extra_copy_before_original_does_not_displace_exact_name(deck, swap):
+    left, right = deck / "a", deck / "b"
+    shutil.copy2(right / "IMG_0001.jpg", right / "0-early.jpg")
+    report = _compare_cards(right, left) if swap else _compare_cards(left, right)
+    side = "A" if swap else "B"
+    assert [report["files"][i]["name"] for i in report["unmatched"][side]] == ["0-early.jpg"]
+    assert report["common"] == 2 and not report["renamed"]
+    (left / "IMG_9999.jpg").rename(left / "elsewhere.jpg")
+    report = _compare_cards(right, left) if swap else _compare_cards(left, right)
+    pair, = report["renamed"]
+    assert {report["files"][i]["name"] for i in pair} == {"IMG_9999.jpg", "elsewhere.jpg"}
+    assert [report["files"][i]["side"] for i in pair] == ["A", "B"]
+    assert not report["identical"] and report["only" + side] == 1
+
+
 def test_independent_card_reconciliation_distinguishes_counts_and_clock_rollover(deck):
     import json
 
@@ -1206,3 +1222,192 @@ def test_separate_subsecond_fields_never_borrow_edit_time():
     assert studio_field._clock(data.get, capture_only=True)["local"] is None
     data[36867] = data[306]
     assert studio_field._clock(data.get)["fraction"] == "370"
+
+
+def test_camera_balance_includes_duplicate_copies_and_unattributed_files(deck):
+    from json import dumps
+
+    left, right = deck / "a", deck / "b"
+    shutil.copy2(left / "IMG_0001.jpg", left / "copy.jpg")
+    Image.new("RGB", (22, 32)).save(right / "unknown.jpg")
+    exif = Image.Exif()
+    exif[42033] = "second-private-body"
+    for name in ("third", "fourth"):
+        Image.new("RGB", (22, 32)).save(right / (name + ".jpg"), exif=exif)
+    for photo in right.iterdir():
+        os.utime(photo, (1700000000, 1700000000))
+    report = _compare_cards(left, right)
+    bodies = report["byCamera"]
+    assert len(bodies) == 3 and bodies[0]["onlyB"] == 2
+    unknown = next(x for x in bodies if x["camera"] is None)
+    assert unknown == {"camera": None, "A": 0, "B": 1, "onlyA": 0, "onlyB": 1}
+    assert next(x for x in bodies if x["A"])["onlyA"] == 1
+    for side in ("A", "B"):
+        assert sum(x["only"+side] for x in bodies) == report["only"+side]
+        assert sum(x[side] for x in bodies) == report["common"] + report["only"+side]
+    assert "second-private-body" not in dumps(bodies) and "confidential" not in dumps(bodies)
+
+
+def test_card_trial_boundaries_and_duplicate_across_generated_sources():
+    from scripts.studio_cards_trial import rehearse
+
+    for invalid in (0, 16, 4097):
+        with pytest.raises(ValueError):
+            rehearse(invalid)
+    row = rehearse(32)
+    assert row["frames"] == 65 and row["bodies"] == 2 and row["pairedUtcInstants"] == 32
+    assert row["generatedStorage"] == "sameFilesystem" and not row["liveCameras"]
+    assert row["duplicateCopies"] == 1 and row["conflictingNames"] == 32
+    assert row["restoredFrames"] == 16 and row["unresolved"] == 0 and row["sourceUnchanged"]
+
+
+def test_rollover_mirrors_do_not_disguise_or_inflate_a_later_pair_issue():
+    raw = {
+        "name": "0001.cr3", "raw": True, "camera": "X",
+        "utc": 86400, "clockSource": "capture", "fraction": "40",
+    }
+    jpeg = raw | {"name": "0001.jpg", "raw": False}
+    rows = [raw, jpeg, raw | {"utc": 172800}, raw, jpeg, jpeg | {"utc": 172800}]
+    files = [
+        {"side": "A" if i < 3 else "B", "group": v}
+        for i, v in enumerate([1, 2, 3, 1, 2, 4])
+    ]
+    report = studio_cards._across_sources(files, rows)
+    assert report == {"crossPairs": [[2, 5]], "crossIssues": [], "crossUncertain": []}
+    rows[5]["fraction"] = None
+    report = studio_cards._across_sources(files, rows)
+    assert not report["crossPairs"]
+    assert report["crossIssues"] == [{"ids": [2, 5], "reason": "precision"}]
+    files[4]["group"] = 8
+    report = studio_cards._across_sources(files, rows)
+    assert not report["crossPairs"] and set(report["crossUncertain"][0]) == set(range(6))
+
+def test_usb_partition_must_correspond_to_physical_parent(monkeypatch):
+    import plistlib
+    from types import SimpleNamespace
+
+    part = {
+        "DeviceIdentifier": "disk24s1", "ParentWholeDisk": "disk24",
+        "BusProtocol": "USB", "Internal": False,
+    }
+    whole = part | {"DeviceIdentifier": "disk24", "VirtualOrPhysical": "Physical"}
+    for changed in ({}, {"Internal": True}, {"ParentWholeDisk": "disk2"},
+                    {"VirtualOrPhysical": "Virtual"}, {"DeviceIdentifier": "disk3"}):
+        raw = plistlib.dumps(whole | changed)
+        calls = []
+
+        def probe(cmd, *, calls=calls, raw=raw, **kw):
+            calls.append(cmd[-1])
+            assert kw["timeout"] <= 2
+            return SimpleNamespace(stdout=raw)
+
+        monkeypatch.setattr(studio_cards.subprocess, "run", probe)
+        assert studio_cards._verified_parent(part) == (None if changed else "disk24")
+        for update in ({"ParentWholeDisk": "disk24s1"}, {"APFSContainerReference": "disk10"},
+                       {"VirtualOrPhysical": "Virtual"}, {"Internal": True}, {"BusProtocol": "ATA"}):
+            assert studio_cards._verified_parent(part | update) is None
+        assert calls == ["disk24"]
+
+    def timeout(*args, **kwargs):
+        raise studio_cards.subprocess.TimeoutExpired("diskutil", 2)
+
+    monkeypatch.setattr(studio_cards.subprocess, "run", timeout)
+    assert studio_cards._verified_parent(part) is None
+
+
+def test_scratch_rehearsal_never_writes_unverified_disk_and_skips_appledouble(tmp_path, monkeypatch):
+    from scripts.studio_cards_trial import _snapshot, rehearse
+
+    left, right = tmp_path / "left", tmp_path / "right"
+    left.mkdir()
+    right.mkdir()
+    _photo(left / "00.jpg", 0)
+    (left / "._00.jpg").write_bytes(b"metadata")
+    assert list(_snapshot(left)) == [left / "00.jpg"]
+    with pytest.raises(ValueError, match="挂载点"):
+        rehearse(32, scratch=[left, right])
+    with pytest.raises(ValueError, match="同时"):
+        rehearse(32, mounts=[left, right], scratch=[left, right])
+    monkeypatch.setattr(type(left), "is_mount", lambda self: True)
+    with pytest.raises(ValueError, match="物理介质"):
+        rehearse(32, scratch=[left, right])
+    assert not list(right.iterdir()) and len(list(left.iterdir())) == 2
+
+
+def test_name_collisions_use_the_same_unicode_and_content_identity_in_both_desks():
+    from pixcull import studio_field as field
+
+    rows = [
+        {"i": i, "name": f"{i}/{stem}.jpg", "state": "ready", "digest": str(i % 2)}
+        for i, stem in enumerate(("Café", "Cafe\u0301", "CAFÉ", "Cafe"))
+    ]
+    summary = field.reconcile(rows[::-1])
+    assert summary["nameConflicts"] == ["café.jpg"]
+    assert summary["nameGroups"] == [[[0, 2], [1]]]
+    assert studio_cards._report(rows)["conflicts"] == [[0, 1, 2]]
+    # Removed cards do not prove an identity conflict or a backup.
+    rows[1]["state"] = "offline"
+    assert not field.reconcile(rows)["nameGroups"]
+    assert not studio_cards._report(rows)["conflicts"]
+    assert field.reconcile(rows)["unresolved"] == {1: "offline"}
+    raw = {"i": 4, "state": "ready", "name": "0/CAFE\u0301.CR3", "raw": True, "digest": "raw"}
+    assert field.reconcile([*rows, raw])["variants"] == [{"raw": [4], "jpeg": [0]}]
+
+
+def test_equal_content_favors_relative_path_then_normalized_leaf_before_renames():
+    names = [
+        "1/SPARE.jpg", "2/é.jpg", "3/é.jpg", "4/shot.jpg", "5/named.jpg",
+        "3/é.jpg", "other/e\u0301.JPG", "other/SHOT.jpg", "other/new.jpg",
+    ]
+    files = [{"side": "A" if i < 5 else "B", "name": name} for i, name in enumerate(names)]
+    assert studio_cards._match_copies(files, list(range(9))) == ([4], [], [[0, 8]])
+    assert studio_cards._match_copies(files, [0, 1, 2, 3, 4, 5]) == ([0, 1, 3, 4], [], [])
+    assert studio_cards._match_copies(files, [1, 2, 6]) == ([2], [], [])
+
+
+@pytest.mark.parametrize("swap", [False, True])
+def test_uncertain_rename_lists_all_candidates_and_no_unique_pair(deck, swap):
+    left, right = deck / "a", deck / "b"
+    source = right / "IMG_0001.jpg"
+    shutil.copy2(source, right / "alias.jpg")
+    source.rename(right / "other.jpg")
+    result = _compare_cards(right, left) if swap else _compare_cards(left, right)
+    group, = result["copyReview"]
+    assert group["ambiguous"] and not group["formats"]
+    assert (group["A"], group["B"]) == ((2, 1) if swap else (1, 2))
+    assert {result["files"][i]["name"] for i in group["ids"]} == {
+        "IMG_0001.jpg", "alias.jpg", "other.jpg",
+    }
+    assert not result["renamed"] and result["common"] == 2
+    assert result["onlyA" if swap else "onlyB"] == 1
+
+
+def test_copy_file_extension_equivalence_and_mislabelled_raw(deck):
+    left, right = deck / "a", deck / "b"
+    other = right / "IMG_0001.jpeg"
+    (right / "IMG_0001.jpg").rename(other)
+    assert _compare_cards(left, right)["copyReview"] == []
+    raw = other.rename(right / "IMG_0001.cr3")
+    with pytest.raises(ValueError, match="仍有原片待核"):
+        _compare_cards(left, right)
+    raw.rename(right / "IMG_0001.png")
+    result = _compare_cards(left, right)
+    group, = result["copyReview"]
+    assert group["formats"] and not group["ambiguous"]
+    assert result["identical"] and not result["crossPairs"]
+    assert group["A"] == group["B"] == 1
+    assert len(group["ids"]) == 2
+
+
+def test_matching_names_have_priority_but_different_equal_length_aliases_are_ambiguous(deck):
+    left, right = deck / "a", deck / "b"
+    for side, names in ((left, ["1.jpg", "2.jpg"]), (right, ["3.jpg", "4.jpg"])):
+        for name in names:
+            shutil.copy2(side / "IMG_0001.jpg", side / name)
+    result = _compare_cards(left, right)
+    assert result["identical"] and not result["renamed"]
+    group, = result["copyReview"]
+    assert len(group["ids"]) == 6 and group["ambiguous"] and not group["formats"]
+    (right / "3.jpg").rename(right / "1.jpg")
+    result = _compare_cards(left, right)
+    assert not result["copyReview"] and len(result["renamed"]) == 1

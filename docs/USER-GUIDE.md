@@ -353,6 +353,7 @@ PixCull 读取下面这些环境变量,**只有这些**。设了别的名字,程
 | `PIXCULL_FACE_IDENTITY` | Set to `off` before starting the pipeline or server to disable face identity embeddings, clustering and centroid matching. Existing files are retained. |
 | `PIXCULL_INLINE_ROWS` | how many rows the first paint inlines |
 | `PIXCULL_LIBRARY_DIR` | cross-run library index location |
+| `PIXCULL_LOCAL_ASSETS` | Optional model directory for the lightweight build. Keep the expected relative paths. Bundled files take precedence. |
 | `PIXCULL_LANG` | page language for the server-rendered pages (`en_US`, `zh_CN`, or another supported locale) |
 | `PIXCULL_LICENSE_API` | licence server base URL |
 | `PIXCULL_LLM_BUDGET_YUAN` | daily cloud-judging spend ceiling |

@@ -763,3 +763,244 @@ def test_timeline_explains_current_feedback_across_overrides_and_roles():
     state["tasteLog"].append({"seq": 11, "undo": 10})
     report = pref.review(state, {"role": "photographer", "page": 1})
     assert report["cull"] == 1 and report["items"][-1]["current"] == 3
+
+
+@pytest.mark.parametrize("override", [
+    {"origin": "model"}, {"choice": "different"}, {"undone": True},
+    {"role": "client"}, {"intent": "technical"}, {"consent": False},
+    {"disputed": True}, {"status": "withdrawn"}, {"source": "automatic"},
+])
+def test_holdout_isolates_nonfinal_comparisons_before_training(override):
+    from copy import deepcopy
+
+    from pixcull.studio_holdout import audit
+
+    snap = deepcopy(_holdout_copy())
+    doc = snap["sessions"][0]
+    doc["comparisons"] = [dict(c, **override) for c in doc["comparisons"]]
+    report = audit(snap)
+    assert report["excluded"]["notCleared"] == 3
+    assert report["reasons"]["comparison"] == 1
+    result = report["genres"]["portrait"]
+    assert result["sessions"] == 3 and len(result["shoot"]["folds"]) == 3
+    assert "trip_" not in json.dumps(report)
+    doc["comparisons"] = [dict(c, role="photographer", origin="human", choice="preferred")
+                          for c in _holdout_copy()["sessions"][0]["comparisons"]]
+    assert audit(snap)["genres"]["portrait"]["sessions"] == 4
+
+
+
+def test_shared_writer_rejects_cross_project_loss_and_recovers_after_exit(projects, tmp_path):
+    import subprocess
+    import sys
+    import time
+
+    base = studio._base()
+    data = {"action": "tasteRules", "revision": 0, "op": "save", "scope": "team",
+            "confirmFuture": True, "indices": [1, 2], "version": "", "weights": taste.DEFAULTS}
+    held = data | {"id": projects[0], "context": "外景"}
+    second = data | {"id": projects[1], "context": "室内"}
+    ready = tmp_path / "ready"
+    child = r"""
+import sys, json, time
+from pathlib import Path
+from pixcull import studio
+studio._base = lambda: Path(sys.argv[1])
+write = studio._write
+def pause(path, data):
+    if path.name == 'taste-rules.json':
+        Path(sys.argv[2]).touch()
+        time.sleep(40)
+    write(path, data)
+studio._write = pause
+studio.command(json.loads(sys.argv[3]))
+"""
+    proc = subprocess.Popen([sys.executable, "-c", child, str(base), str(ready), json.dumps(held)])
+    try:
+        deadline = time.monotonic() + 20
+        while not ready.exists() and proc.poll() is None and time.monotonic() < deadline:
+            time.sleep(0.04)
+        assert ready.exists()
+        # Reads remain available and a project-only save never waits on the shared book.
+        assert studio.command(second | {"op": "list"})["names"] == []
+        assert studio.command(second | {"scope": "project"})["version"]
+        with pytest.raises(ValueError, match="共享偏好"):
+            studio.command(second)
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+    assert studio.command(second)["version"] and studio.command(held)["version"]
+    assert set(studio.command(second | {"op": "list"})["names"]) == {"外景", "室内"}
+    with pytest.raises(ValueError, match="变更"):
+        studio.command(second)
+
+
+
+def test_role_decisions_reopen_and_replay_in_fresh_interpreter(projects):
+    import subprocess
+    import sys
+
+    uid = projects[0]
+
+    def act(action, **fields):
+        revision = studio.command({"id": uid, "action": "open"})["revision"]
+        return studio.command({"id": uid, "action": action, "revision": revision, **fields})
+
+    expected = {}
+    for n, role in enumerate(("photographer", "lead", "client", "delivery")):
+        act("setTaste", enabled=True, role=role)
+        act("manual", indices=[4], value="cull", origin="model")
+        act("manual", indices=[n], value="keep", origin="human")
+        act("manual", indices=[4], value="cull", origin="human")
+        act("undo")
+        act("tasteTrial", indices=[n, 4], value="preferred", winner=n, origin="human")
+        expected[role] = {"decisions": {str(n): "keep"}, "winners": [n]}
+    snapshot = act("tasteReport")
+    assert len(snapshot["events"]) == 16
+    result = subprocess.run(
+        [sys.executable, "-c", (
+            "import json,sys;from pixcull.studio_preference import replay;"
+            "print(json.dumps(replay(json.load(sys.stdin))))"
+        )],
+        input=json.dumps(snapshot["events"]), capture_output=True, text=True, check=True, timeout=30,
+    )
+    roles = json.loads(result.stdout)
+    assert roles == snapshot["roles"]
+    assert {
+        k: {"decisions": v["decisions"], "winners": [c["winner"] for c in v["comparisons"]]}
+        for k, v in roles.items()
+    } == expected
+    before = act("open")["rows"]
+    act("forgetTaste", confirm=True)
+    assert not act("tasteReport")["events"] and act("open")["rows"] == before
+
+
+def test_copy_identity_keeps_training_and_recent_validation_independent():
+    rows, pairs = samples(8)
+    state = {
+        "collectTaste": True,
+        "tasteRole": "lead",
+        "tasteLog": [
+            {"seq": n, "choice": "preferred", "role": "lead", **item}
+            for n, item in enumerate(pairs)
+        ],
+    }
+    req = {"scope": "project", "weights": taste.DEFAULTS, "learn": True}
+
+    def score(groups):
+        view = {"rows": rows, "groups": groups}
+        return taste.preview(state, view, req, list(range(16)))["model"]
+
+    assert score([])["reason"] == "candidate"
+    # Both orders of the duplicate group must reserve the entire photo identity.
+    for group in ([0, 12], [12, 0]):
+        model = score([{"kind": "duplicate", "indices": group}])
+        assert model["reason"] == "overlap" and model["weights"] == taste.DEFAULTS
+    rows[0]["metrics"]["signature"] = {"digest": "aa" * 32}
+    rows[12]["signature"] = {"digest": "aa" * 32}
+    # Splitting a stack in the UI does not make it an independent test image.
+    assert score([])["reason"] == "overlap"
+    rows[13]["signature"] = {"digest": "bb" * 32}
+    rows[1]["signature"] = {"digest": "bb" * 32}
+    assert score([])["n"] == 7 and score([])["reason"] == "insufficient"
+    assert len(state["tasteLog"]) == 8
+
+
+def test_same_copy_cannot_vote_for_itself_or_leak_into_clarification():
+    rows, pairs = samples(8)
+    rows[1]["signature"] = rows[0]["signature"] = {"digest": "ab" * 32}
+    # The same file can have different manually selected subjects, hence different features.
+    result = _learned_preview(rows, pairs)
+    assert result["model"]["n"] == 7 and not result["learn"]
+    assert not result["clarify"]
+    view = {"rows": rows, "groups": [{"kind": "burst", "indices": [0, 1]}]}
+    empty = taste.preview(
+        {"collectTaste": True}, view, {"scope": "project", "weights": taste.DEFAULTS}, [0, 1]
+    )
+    assert empty["clarify"] == []
+
+
+def test_split_stack_keeps_duplicate_out_of_preview_without_exposing_digest(tmp_path, monkeypatch):
+    from pixcull import review
+
+    monkeypatch.setattr(studio, "_base", lambda: tmp_path / "workspace")
+    folder = tmp_path / "cards"
+    folder.mkdir()
+    rows, pairs = samples(8)
+    for i in range(16):
+        Image.new("RGB", (90, 70), (18 * i, 60, 80)).save(folder / f"{i:02}.jpg")
+    (folder / "12.jpg").write_bytes((folder / "00.jpg").read_bytes())
+    token = review.digest(folder / "00.jpg")
+    uid = studio.create("personal", folder)
+    revision = 0
+
+    def call(action, **kw):
+        nonlocal revision
+        result = studio.command({"id": uid, "revision": revision, "action": action, **kw})
+        revision = result.get("revision", revision)
+        assert token not in json.dumps(result)
+        return result
+
+    call("setTaste", enabled=True, role="lead")
+    for event in pairs:
+        call("tasteTrial", origin="human", value="preferred", **event)
+    grouped = call("organize", level=1)
+    assert any(g["kind"] == "duplicate" for g in grouped["groups"])
+    separate = call("split", indices=[12])
+    assert not any(g["kind"] == "duplicate" for g in separate["groups"])
+    # Replace only the score signal, keep the actual project, groups and cache.
+    measure = studio._rows
+
+    def controlled(*args, **kw):
+        result = measure(*args, **kw)
+        for row, measured in zip(result, rows, strict=True):
+            row.update(measured)
+        return result
+
+    monkeypatch.setattr(studio, "_rows", controlled)
+    args = {"scope": "project", "weights": taste.DEFAULTS, "learn": True, "indices": list(range(16))}
+    before = call("tastePreview", **args)
+    assert not before["learn"] and before["model"]["reason"] == "overlap"
+    call("undo")
+    assert call("tastePreview", **args)["model"] == before["model"]
+
+
+@pytest.mark.parametrize("baseline", [None, taste.DEFAULTS])
+def test_single_large_trial_never_substitutes_for_independent_choices(baseline):
+    rows, pairs = samples()
+    allowed = set(range(len(rows)))
+
+    def evaluate(log):
+        return taste.learn(rows, log, allowed, baseline=baseline)
+
+    one = {"winner": 1, "indices": [1, *range(0, 20, 2)]}
+    result = evaluate([one])
+    assert result["n"] == 10 and result["independent"] == 1
+    assert result["reason"] == "overlap" and result["weights"] == taste.DEFAULTS
+    many = {"winner": 1, "indices": [1, 0, 2, 4, 6, 8]}
+    result = evaluate([many, *pairs[6:9]])
+    assert result["reason"] == "overlap" and result["independent"] == 4
+    result = evaluate([many, *pairs[5:]])
+    assert result["reason"] == "candidate" and result["independent"] == 8
+    assert result["weights"] == evaluate(pairs[:8])["weights"]
+    # The first five trials reuse one losing photo. They are one independent group.
+    shared = [{"indices": [0, 2 * i + 1], "winner": 2 * i + 1} for i in range(5)]
+    result = evaluate(shared + pairs[5:8])
+    assert result["reason"] == "overlap" and result["independent"] == 4
+
+
+def test_aggregate_gain_must_not_hide_one_regressed_holdout_shoot():
+    from pixcull.studio_holdout import audit
+
+    snap = _holdout_copy()
+    snap["sessions"][0].update(keep=[0], critical=[])
+    for key in ("photographer", "shoot"):
+        section = audit(snap)["genres"]["portrait"][key]
+        assert section["base_f1"] < section["candidate_f1"]
+        assert section["base_winRate"] < section["candidate_winRate"]
+        assert section["newCriticalMisses"] == 0 and section["regressed"] == 1
+        assert section["status"] == "keepBaseline"
+        assert all(f["independent"] == f["evidence"] >= 8 for f in section["folds"])
+    snap["withdrawn"] = ["trip_0"]
+    section = audit(snap)["genres"]["portrait"]["shoot"]
+    assert section["status"] == "inspect" and section["regressed"] == 0

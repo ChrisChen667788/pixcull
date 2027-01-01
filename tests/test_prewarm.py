@@ -126,3 +126,15 @@ def test_prewarm_starts_only_after_the_socket_is_listening():
         "pre-warming starts before the port is bound; the import lock it "
         "holds makes the main thread's own imports queue behind torch"
     )
+
+
+def test_prewarm_respects_pressure_and_unavailable_load(monkeypatch):
+    from pixcull import studio_resources
+
+    for reading, allowed in [
+        ((0.2, 1), True), ((1.19, None), True), ((1.2, 1), False),
+        ((10.0, 1), False), ((0.1, 2), False), ((0.1, 4), False),
+        ((None, None), False), ((float("nan"), 1), False),
+    ]:
+        monkeypatch.setattr(studio_resources, "sample", lambda reading=reading: reading)
+        assert studio_resources.spare_for_prewarm() is allowed

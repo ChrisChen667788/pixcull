@@ -52,6 +52,7 @@ KNOWN: dict[str, str] = {
     "PIXCULL_FACE_IDENTITY":        "enable face identity embeddings and matching (off to disable)",
     "PIXCULL_INLINE_ROWS":          "how many rows the first paint inlines",
     "PIXCULL_LIBRARY_DIR":          "cross-run library index location",
+    "PIXCULL_LOCAL_ASSETS":         "directory of optional local model files used when the bundled file is absent",
     "PIXCULL_LANG":                 "page language for the server-rendered pages (en_US / zh_CN / a supported locale)",
     "PIXCULL_LICENSE_API":          "licence server base URL",
     "PIXCULL_LLM_BUDGET_YUAN":      "daily cloud-judging spend ceiling",

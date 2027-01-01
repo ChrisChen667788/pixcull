@@ -362,8 +362,8 @@
       const { groups, model } = response;
       showValidation(model, response.learn);
       const reason = {
-        insufficient: '有效比较不足，至少需要 8 对有差异的照片',
-        overlap: '独立样本不足，需留出 3 组不同照片复核',
+        insufficient: '有效比较不足，至少需要 8 组独立选择',
+        overlap: '独立样本不足。多选一只计一组，训练 5 组、复核 3 组，照片和副本不重复',
         unscored: '近期比片缺少评分，完成检测后再试',
         drift: '近期选择与过去偏好不一致，已暂停叠加',
         regression: '叠加后出现新增失误，沿用手动规则',
@@ -373,7 +373,7 @@
       }[model.reason];
       text(
         'styleStatus',
-        (learn ? model.n + ' 条有效比较 · ' + reason + '。' : '') +
+        (learn ? model.n + ' 条有效比较 · ' + (model.independent ?? 0) + ' 个独立组 · ' + reason + '。' : '') +
           (groups.length
             ? groups.length +
               ' 组 · ' +
@@ -4018,6 +4018,85 @@
       'PixCull-Space-Counts',
     );
   };
+  // Check each line independently. Shared photos and the requested total are
+  // reconciled only by the server preview, never by this navigation aid.
+  function reviewGaps() {
+    const panel = $('briefReview'), next = $('briefNextGap');
+    panel.hidden = !rules.length;
+    const clarify = $('briefClarify');
+    clarify.hidden = !rules.some(rule => rule.unclear);
+    const cards = $('briefRows').children;
+    if (!rules.length) {
+      next.disabled = true;
+      text('briefReviewCount', '');
+      text('briefReviewHint', '');
+      return [];
+    }
+    const linked = new Set();
+    for (const ids of links) for (const id of ids) linked.add(id);
+    const restricted = limitations(-1, linked);
+    const gaps = [], counts = new Map();
+    rules.forEach((rule, i) => {
+      const ids = links[i];
+      let reason = '', detail = '', available = null;
+      if (rule.unclear) reason = '需澄清';
+      else if (rule.forbidden && !ids.size) reason = '禁发未关联';
+      else if (!rule.optional && !rule.forbidden) {
+        available = 0;
+        for (const id of ids) if (!restricted.has(id)) available++;
+        if ([...pins[i]].some((id) => restricted.has(id))) reason = '指定片受限';
+        else if (available < rule.minimum) {
+          reason = '必交不足';
+          detail = '缺 ' + (rule.minimum - available) + ' 张';
+        }
+      }
+      const card = cards[i];
+      if (card) {
+        if (reason) card.dataset.gap = detail || reason;
+        else delete card.dataset.gap;
+        const progress = rule.unclear ? '请改写' : available === null
+          ? '关联 ' + ids.size + ' 张'
+          : '可用 ' + available + ' / ' + rule.minimum + ' 张';
+        const held = available !== null ? ids.size - available : 0;
+        const pinsLabel = pins[i]?.size ? '指定 ' + pins[i].size + ' 张' : '';
+        const line = card.lastElementChild;
+        line.textContent = [when(rule), progress, held ? held + ' 张受限' : '', pinsLabel]
+          .filter(Boolean).join(' · ');
+        if (detail || reason === '指定片受限')
+          line.append(node('strong', detail || reason, 'briefGap'));
+      }
+      if (reason) {
+        gaps.push(i);
+        counts.set(reason, (counts.get(reason) || 0) + 1);
+      }
+    });
+    text('briefReviewCount', gaps.length ? gaps.length + ' / ' + rules.length + ' 项待核对' : '逐行检查未发现缺口');
+    text('briefReviewHint', gaps.length
+      ? [...counts].map(([reason, n]) => reason + ' ' + n).join(' · ')
+      : '单项数量已满足。请预览方案，检查照片复用与总张数。');
+    const count = counts.get('需澄清') || 0;
+    clarify.textContent = count > 1 ? '下一条待澄清原文 · ' + count : '定位待澄清原文';
+    next.disabled = !gaps.length;
+    return gaps;
+  }
+  $('briefClarify').onclick = () => {
+    if (!fresh() || !rules.length) return;
+    const after = rules.findIndex((rule, i) => rule.unclear && i > current);
+    const i = after < 0 ? rules.findIndex(rule => rule.unclear) : after;
+    if (i < 0) return;
+    inspect(i);
+    locate(i);
+    status('第 ' + (rules[i].sourceLine || i + 1) + ' 行 · ' + rules[i].issue);
+  };
+  $('briefNextGap').onclick = () => {
+    const gaps = reviewGaps();
+    if (!gaps.length) return;
+    const i = gaps.find((index) => index > current) ?? gaps[0];
+    inspect(i);
+    const card = $('briefRows').children[i];
+    card.focus({ preventScroll: true });
+    card.scrollIntoView({ block: 'nearest' });
+  };
   function refreshRules() {
     productWall();
     siteRender();
@@ -4030,27 +4109,18 @@
         b.setAttribute('aria-controls', 'briefChoose');
         root.append(b);
       }
-      const progress = r.unclear
-        ? '请改写'
-        : r.forbidden || r.optional
-          ? '关联 ' + links[i].size + ' 张'
-          : links[i].size + ' / ' + r.minimum + ' 张';
       const info = node('span', null, 'briefMeta');
       info.append(node('small', rowLabel(r)), node('small', '第 ' + (r.sourceLine || i + 1) + ' 行'));
       b.replaceChildren(
         info,
         node('b', r.unclear ? r.raw.trim() : r.label),
-        node(
-          'span',
-          [when(r), progress, pins[i]?.size ? '指定 ' + pins[i].size + ' 张' : '']
-            .filter(Boolean)
-            .join(' · '),
-        ),
+        node('span'),
       );
       b.dataset.kind = r.unclear ? 'issue' : r.forbidden ? 'ban' : r.optional ? 'optional' : 'required';
       b.title = r.issue || r.note || r.raw;
       press(b, i === current);
     });
+    reviewGaps();
   }
   let priorLinks = new Map(),
     template = 'blank';
@@ -4110,21 +4180,23 @@
     option.append(node('span', label), node('b', '0'));
     filters.append(option);
   }
-  function limitations() {
+  function limitations(except = current, subset = null) {
     const issues = new Map();
+    const excluded = new Set(lines('clientDrop'));
     for (const i of job.missing || []) issues.set(i, '原片缺失');
-    for (const [i, r] of job.rows.entries()) {
+    for (const i of subset || job.rows.keys()) {
+      const r = job.rows[i];
+      if (!r) {
+        issues.set(i, '原片缺失');
+        continue;
+      }
       if (r.darkFrame) issues.set(i, '暗场校准帧');
       else if (r.metrics?.error) issues.set(i, '检测不可读');
       else if (r.manual === 'cull') issues.set(i, '人工淘汰');
+      if (excluded.has(r.name)) issues.set(i, '客户取消');
     }
-    const excluded = new Set(lines('clientDrop'));
-    if (excluded.size)
-      job.rows.forEach((r, i) => {
-        if (excluded.has(r.name)) issues.set(i, '客户取消');
-      });
     rules.forEach((rule, j) => {
-      if (rule.forbidden && j !== current) for (const i of links[j]) issues.set(i, '清单禁发');
+      if (rule.forbidden && j !== except) for (const i of links[j]) issues.set(i, '清单禁发');
     });
     return issues;
   }
@@ -4521,6 +4593,7 @@
   $('clientDrop').oninput = () => {
     resetPlan();
     siteRender();
+    reviewGaps();
     if (current >= 0 && !rules[current]?.unclear) drawPhotos();
   };
   $('briefFile').onchange = () =>
@@ -5730,7 +5803,8 @@ const fieldMonitor = (() => {
     if (wake < Infinity)
       dockTimer = setTimeout(renderDock, Math.min(2147483647, (wake - now) * 1000 + 50));
     const review = checked && stages.find((stage) => stage.state === 'review');
-    const waiting = checked && stages.some((stage) => stage.state === 'waiting');
+    const waiting = checked && stages.some((stage) => stage.state === 'waiting' ||
+      (stage.state === 'met' && stage.transferPending));
     const lead = gap || review;
     dock.dataset.state = waiting ? 'waiting' : lead?.state || 'quiet';
     let state = '现场核查',
@@ -5865,7 +5939,7 @@ const fieldMonitor = (() => {
         ? '只查文件名和拍摄时段。请先在“拍摄清单”确认关联，再启用此项。'
         : box.checked
           ? '只使用已手动关联的同一清单行。候选需看图确认，不识别人脸。'
-          : '仅查文件名和相机拍摄时段。不使用人物关联或人脸识别。',
+          : '只查文件名和拍摄时段。禁发与撤回仍生效，不识别人脸。',
     );
   }
   function invalidate() {
@@ -5895,7 +5969,10 @@ const fieldMonitor = (() => {
     $('fieldRefresh').disabled = scanning;
     $('fieldPreview').disabled = scanning || !complete || loadingSrt || aligning;
     $('fieldReset').disabled = scanning;
-    const canShare = complete && !canRetry && checked && stages.length > 0 && !scanning;
+    const conflict = checked && stages.some(s => s.held.length || s.heldDismissals.length);
+    const canShare = complete && !canRetry && !conflict && checked && stages.length > 0 && !scanning;
+    text('fieldShareHelp', conflict ? '请先核对暂缓的确认或排除记录，再交接。'
+      : '请先完成原片扫描，并检查至少一项必拍要求。');
     $('fieldShare').disabled = $('fieldChoose').disabled = !canShare || comparing;
     $('fieldShareHelp').hidden = canShare;
     for (const id of [...clockInputs, 'fieldSrt']) $(id).disabled = scanning;
@@ -6091,6 +6168,44 @@ const fieldMonitor = (() => {
       block.append(node('b', value), node('small', label));
       panel.append(block);
     }
+    if (summary.nameGroups?.length) {
+      const details = node('details', null, 'fieldNameIssues');
+      const list = node('ol');
+      const more = button('继续查看', () => drawNames(true));
+      const entries = [];
+      for (const [group, versions] of summary.nameGroups.entries())
+        for (const [version, copies] of versions.entries())
+          for (const i of copies) entries.push({ group, version, copies: copies.length, i });
+      const heading = '同名异片 · ' + summary.nameGroups.length + ' 组 · ' + entries.length + ' 份';
+      details.append(node('summary', heading), node('small',
+        '同名组内按实际文件内容区分。重复副本仍保留，文件名不会用来认定同一张。'), list);
+      let offset = 0;
+      function drawNames(focus) {
+        more.remove();
+        const first = offset;
+        for (const { group, version, copies, i } of entries.slice(offset, offset + 12)) {
+          const entry = node('li');
+          entry.tabIndex = -1;
+          const row = records[i];
+          const body = row.camera ? '机身 ' + row.camera.slice(0, 8) : '机身未知';
+          entry.append(
+            node('strong', '第 ' + (group + 1) + ' 组 · 内容 ' + (version + 1) +
+              (copies > 1 ? ' · 同内容 ' + copies + ' 份' : '')),
+            node('span', '#' + (i + 1) + ' · ' + row.name),
+            node('small', body + ' · ' + (row.clock || '拍摄时间未知') + (row.zone || '')),
+          );
+          list.append(entry);
+          offset++;
+        }
+        if (offset < entries.length) {
+          more.textContent = '继续查看 · 还有 ' + (entries.length - offset) + ' 份';
+          details.append(more);
+        }
+        if (focus) list.children[first]?.focus();
+      }
+      details.ontoggle = () => { if (details.open && !offset) drawNames(false); };
+      panel.append(details);
+    }
     const conflicts = summary.variantConflicts || [];
     if (conflicts.length) {
       const review = node('details', null, 'fieldPairIssues');
@@ -6101,13 +6216,15 @@ const fieldMonitor = (() => {
         zone: '仅一张有时区，无法对齐',
         ambiguous: '同一文件名有多份原片或成片',
         body: '机身不同',
+        unknownBody: '缺少机身代号，无法确认同一机位',
+        precision: '仅一张记录了秒以下时间，无法确认同一帧',
         utc: '拍摄时间不同 · UTC',
         local: '拍摄时间不同 · 本地时钟',
       };
       review.append(title, node('small', '以下文件分别保留，未计入配对候选。请核对来源和相机时钟。'), list);
-      const more = button('继续查看', () => draw(true));
+      const more = button('继续查看', () => drawVariants(true));
       let offset = 0;
-      function draw(focus) {
+      function drawVariants(focus) {
         more.remove();
         const first = offset;
         for (const group of conflicts.slice(offset, offset + 10)) {
@@ -6129,7 +6246,7 @@ const fieldMonitor = (() => {
         }
         if (focus) list.children[first]?.focus();
       }
-      review.ontoggle = () => { if (review.open && !offset) draw(false); };
+      review.ontoggle = () => { if (review.open && !offset) drawVariants(false); };
       panel.append(review);
     }
     const times = $('fieldTimes');
@@ -6481,8 +6598,8 @@ const fieldMonitor = (() => {
   function statusArgs(notes, items) {
     const changed = new Set();
     for (const item of Object.values(items)) {
-      for (const i of item.confirmed) {
-        if (!complete || (item.digests?.[i] && records[i].digest !== item.digests[i])) changed.add(i);
+      for (const i of [...item.confirmed, ...item.dismissed]) {
+        if (!complete || !item.digests?.[i] || records[i]?.digest !== item.digests[i]) changed.add(i);
       }
     }
     return {
@@ -6633,6 +6750,9 @@ const fieldMonitor = (() => {
     const remarks = [];
     if (draft.kept) remarks.push('已保留 ' + draft.kept + ' 项核查记录');
     if (draft.reset) remarks.push(draft.reset + ' 项已修改、删除或重名，未沿用原记录');
+    const restricted = new Set(result.restricted);
+    if (restricted.size)
+      remarks.push('已排除 ' + restricted.size + ' 张禁发、已撤回或内容相同的照片');
     if (result.excluded) remarks.push(result.excluded + ' 项非必拍要求不参与补拍提醒');
     text('fieldReviewNote', remarks.join('。'));
     const root = $('fieldStages');
@@ -6656,7 +6776,8 @@ const fieldMonitor = (() => {
     for (const stage of stages) {
       const info = (feedback[stage.index] ??= { confirmed: [], dismissed: [] });
       const panel = node('section', null, 'pcStage');
-      const label = stage.expired && stage.state === 'gap' ? '补拍窗口已结束' : names[stage.state];
+      const label = stage.expired && stage.state === 'gap' ? '补拍窗口已结束'
+        : stage.state === 'met' && stage.transferPending ? '已满足张数 · 传输待确认' : names[stage.state];
       const title = node('b', stage.label + '　·　' + label);
       if (stage.alert) title.classList.add('fieldGap');
       panel.append(title);
@@ -6673,7 +6794,7 @@ const fieldMonitor = (() => {
         );
       if (stage.evidence.length && !complete)
         panel.append(node('small', '请先扫描项目原片，再确认候选。', 'fieldWindow'));
-      const confirmFrame = (i, label) => {
+      const confirmFrame = (i, label, dismiss = false) => {
         const check = button(label, async () => {
           const valid = () => turn === statusTurn && sheet.open && stamp === key() && complete;
           if (!valid() || check.disabled) return;
@@ -6682,12 +6803,12 @@ const fieldMonitor = (() => {
           try {
             const file = await verifySource(i);
             if (!valid()) return;
-            info.confirmed.push(i);
+            (dismiss ? info.dismissed : info.confirmed).push(i);
             (info.digests ??= {})[i] = file.digest;
           } catch (error) {
             if (!valid()) return;
             discardScan();
-            const reason = '本次未确认。' + error.message + '，请重新扫描项目原片。';
+            const reason = (dismiss ? '本次未排除。' : '本次未确认。') + error.message + '，请重新扫描项目原片。';
             text('fieldReviewNote', reason);
             message(reason);
             return;
@@ -6707,10 +6828,7 @@ const fieldMonitor = (() => {
           node('span', job.rows[i].name),
           node('small', cues.join(' · '), 'fieldClue'),
           confirmFrame(i, '确认已拍'),
-          button(
-            '排除此候选',
-            change(() => info.dismissed.push(i)),
-          ),
+          confirmFrame(i, '排除此候选', true),
         );
         if (!complete) f.querySelectorAll('button').forEach((b) => (b.disabled = true));
         list.append(f);
@@ -6727,7 +6845,9 @@ const fieldMonitor = (() => {
         const rejected = [...info.confirmed, ...info.dismissed].some(
           (i) => records[i].digest === digest,
         );
-        if (!rejected) {
+        if (restricted.has(frame)) {
+          panel.append(node('small', '当前照片受清单限制。请在图库中另选照片补记。', 'fieldWindow'));
+        } else if (!rejected) {
           const manual = node('details', null, 'fieldManual');
           const preview = node('figure');
           preview.append(
@@ -6740,6 +6860,8 @@ const fieldMonitor = (() => {
         }
       }
       const describe = (indices) => indices.map((i) => '#' + (i + 1)).join('、');
+      if (stage.withheld)
+        panel.append(node('p', stage.withheld + ' 张已确认照片受清单限制，未计入本阶段。', 'fieldHeld'));
       const held = new Set(stage.held);
       const ready = stage.counted;
       if (ready.length)
@@ -6757,6 +6879,45 @@ const fieldMonitor = (() => {
             'fieldHeld',
           ),
         );
+      if (stage.heldDismissals.length)
+        panel.append(node('p', '排除已暂停 ' + describe(stage.heldDismissals) +
+          '。原片离线或已更换，请重试传输或撤回旧排除。', 'fieldHeld'));
+      if (info.confirmed.length || info.dismissed.length) {
+        const undo = node('div', null, 'fieldCorrection');
+        const select = node('select');
+        select.setAttribute('aria-label', stage.label + ' · 选择要撤回的记录');
+        const suspended = new Set([...stage.held, ...stage.heldDismissals]);
+        const entries = [
+          ...info.confirmed.map(i => ({i, key: 'confirmed', title: '确认'})),
+          ...info.dismissed.map(i => ({i, key: 'dismissed', title: '排除'})),
+        ];
+        entries.sort((a, b) => Number(suspended.has(b.i)) - Number(suspended.has(a.i)));
+        for (const {i, title} of entries) {
+          const flag = suspended.has(i) ? '暂缓 · ' : '';
+          select.append(node('option', flag + title + ' #' + (i + 1)));
+        }
+        const revoke = button('撤回这条', async () => {
+          if (turn !== statusTurn || !sheet.open || stamp !== key() || !checked) return;
+          const entry = entries[select.selectedIndex];
+          if (!entry) return;
+          info[entry.key] = info[entry.key].filter(i => i !== entry.i);
+          delete info.digests[entry.i];
+          info.inspected = false;
+          invalidate();
+          const expected = statusTurn + 1;
+          await refresh();
+          if (expected !== statusTurn || !sheet.open || stamp !== key()) return;
+          const next = $('fieldStages').children[stages.findIndex(s => s.index === stage.index)];
+          if (next) {
+            next.tabIndex = -1;
+            (next.querySelector('.fieldCorrection select') || next).focus();
+            text('fieldReviewNote', '已撤回' + entry.title + ' #' + (entry.i + 1) +
+              '。其余记录保留，请重新核查本阶段。');
+          } else $('fieldRefresh').focus();
+        });
+        undo.append(select, revoke);
+        panel.append(undo);
+      }
       const actions = node('div', null, 'pcRow');
       actions.append(
         button(
@@ -7264,13 +7425,16 @@ const fieldMonitor = (() => {
       b.onclick=fn;
       return b;
     };
-    let at=0, one=false, undo=[], last, waiting=null;
+    let at=0, one=false, undo=[], last, waiting=null, swipe=null;
+    const position=add(desk,'output');
+    position.setAttribute('aria-live','polite');
+    position.hidden=true;
     const before = make(desk,'上一张',()=>jump(at-1));
     const mode = make(desk,'逐张看',()=>{one=!one;jump(at,false);});
     const after = make(desk,'下一张',()=>jump(at+1));
     const back = make(desk,'撤销',()=>{
       if (!undo.length || waiting) return;
-      const row=undo.pop();
+      const {row, index}=undo.pop();
       invalidateRound();
       inputs.forEach((e,i)=>{
         const r=row[i];
@@ -7284,11 +7448,24 @@ const fieldMonitor = (() => {
       resetResume();
       last=snapshot();
       update();
+      if (one) {
+        jump(index);
+        position.textContent+=' · 已撤销';
+      }
     });
     function jump(n,focus=true) {
+      if (waiting) return;
+      swipe=null;
       at=Math.max(0,Math.min(inputs.length-1,n));
       one=focus||one;
-      inputs.forEach((e,i)=>e.card.hidden=one && i!==at);
+      list.classList.toggle('singleReview',one);
+      inputs.forEach((e,i)=>{
+        e.card.hidden=one && i!==at;
+        if (e.card.hidden) e.resetZoom?.();
+      });
+      position.hidden=!one;
+      position.textContent=one?'第 '+(at+1)+' / '+inputs.length+' 张':'';
+      mode.setAttribute('aria-pressed',String(one));
       mode.textContent=one?'显示全部':'逐张看';
       before.disabled=at===0; after.disabled=at===inputs.length-1;
       if (one) {
@@ -7296,31 +7473,99 @@ const fieldMonitor = (() => {
         inputs[at].choice.focus({preventScroll:true});
       }
     }
+    // Keep vertical scrolling and browser pinch zoom native. Once another
+    // finger joins, do not resume a swipe when it lifts, even off the photo.
+    const fingers=new Set();
+    const fit=()=>Math.abs((window.visualViewport?.scale??1)-1)<0.02;
+    function clearSwipe(){swipe=null;fingers.clear();}
+    window.addEventListener('blur',clearSwipe);
+    document.addEventListener('visibilitychange',clearSwipe);
+    document.addEventListener('pointerdown',ev=>{
+      swipe=null;
+      if (ev.pointerType!=='touch') return;
+      fingers.add(ev.pointerId);
+      const current=inputs[at];
+      if (fingers.size!==1 || !ev.isPrimary || !one || waiting || !fit() ||
+          !current.stage.contains(ev.target) || current.stage.matches('.zoom,.marking')) return;
+      swipe={id:ev.pointerId, x:ev.clientX, y:ev.clientY, current,
+        distance:Math.max(44,Math.min(96,current.stage.clientWidth*0.19))};
+    },true);
+    document.addEventListener('pointermove',ev=>{
+      if (ev.pointerId===swipe?.id && Math.abs(ev.clientY-swipe.y)>32) swipe=null;
+    },true);
+    document.addEventListener('pointercancel',ev=>{
+      fingers.delete(ev.pointerId);
+      swipe=null;
+    },true);
+    document.addEventListener('pointerup',ev=>{
+      fingers.delete(ev.pointerId);
+      const start=swipe;
+      swipe=null;
+      if (!start || ev.pointerId!==start.id || fingers.size || !one || waiting || !fit() ||
+          start.current!==inputs[at] || start.current.stage.matches('.zoom,.marking')) return;
+      const dx=ev.clientX-start.x, dy=ev.clientY-start.y;
+      if (Math.abs(dx)<start.distance || Math.abs(dy)>32 || Math.abs(dx)<2*Math.abs(dy)) return;
+      const next=at+(dx<0?1:-1);
+      if (next>=0 && next<inputs.length) jump(next);
+    },true);
     const tray=add(desk,'section');
     tray.hidden=true;
     const info=add(tray,'p');
+    info.id='quotaIssue';
+    tray.setAttribute('aria-labelledby',info.id);
     const drop=add(tray,'select');
     drop.setAttribute('aria-label','选择换出的照片');
+    const swap=add(tray,'div');
+    swap.className='swapPreview';
+    swap.id='swapPreview';
+    swap.setAttribute('aria-live','polite');
+    drop.setAttribute('aria-describedby',swap.id);
+    function nextRank(item) {
+      return item.rank||Math.max(0,...inputs.map(x=>x.rank||0))+1;
+    }
+    function previewSwap() {
+      swap.replaceChildren();
+      if (!waiting) return;
+      const prior=inputs[Number(drop.value)];
+      const pair=[[prior,'转候补 '+nextRank(waiting)], [waiting,'转入选']];
+      for (const [item,action] of pair) {
+        const cell=add(swap,'figure');
+        const image=add(cell,'img');
+        image.alt='';
+        image.src=item.src;
+        add(cell,'figcaption','第 '+(item.idx+1)+' 张 · '+action);
+      }
+    }
+    drop.onchange=previewSwap;
+    tray.addEventListener('keydown',ev=>{
+      if (ev.key!=='Escape'||!waiting) return;
+      ev.preventDefault();
+      keepOriginal();
+    });
     function dismiss() {
       waiting=null;
       tray.hidden=true;
+      swap.replaceChildren();
       list.inert=false;
     }
     make(tray,'放入候补',()=>{
       const item=waiting; dismiss();
-      item.choice.value='maybe'; commit(item);
+      item.choice.value='maybe'; commit(item); item.choice.focus({preventScroll:true});
     });
-    make(tray,'确认换片',()=>{
+    const confirmSwap=make(tray,'确认换片',()=>{
       const item=waiting,prior=inputs[Number(drop.value)];
       dismiss();
       prior.choice.value='maybe';
-      prior.rank=item.rank||Math.max(0,...inputs.map(x=>x.rank||0))+1;
+      prior.rank=nextRank(item);
       item.choice.value='keep';
       commit(item);
+      item.choice.focus({preventScroll:true});
     });
-    make(tray,'保留原选',()=>{
-      const item=waiting; dismiss(); update(); item.choice.focus();
-    });
+    confirmSwap.className='confirmSwap';
+    function keepOriginal() {
+      const item=waiting; dismiss(); update(); item.choice.focus({preventScroll:true});
+    }
+    make(tray,'保留原选',keepOriginal);
     function snapshot() {
       return inputs.map(e=>({vote:e.choice.value,note:e.note.value,rank:e.rank,region:e.region,changes:edits(e)}));
     }
@@ -7333,6 +7578,7 @@ const fieldMonitor = (() => {
         tray.hidden=false;
         info.textContent='限选 '+pack.quota+' 张。第 '+(e.idx+1)+' 张将超额，请确认换出或放入候补。';
         drop.replaceChildren(...kept.filter(x=>x!==e).map(x=>new Option('换出第 '+(x.idx+1)+' 张',x.idx)));
+        previewSwap();
         list.inert=true;
         drop.focus();
         update();
@@ -7345,7 +7591,7 @@ const fieldMonitor = (() => {
       }
       if (last && JSON.stringify(last)!==JSON.stringify(snapshot())) {
         invalidateRound();
-        undo.push(last);
+        undo.push({row:last, index:e?.idx??at});
         if (undo.length>64) undo.shift();
       }
       last=snapshot();
@@ -7391,6 +7637,7 @@ const fieldMonitor = (() => {
         e.first=null;
         if (!panel.children.length) buildCoordinates();
         panel.hidden=!panel.hidden;
+        stage.classList.toggle('marking',!panel.hidden);
         edit.setAttribute('aria-expanded',String(!panel.hidden));
         e.hint.textContent=panel.hidden?'':'在照片上选择两个对角，或用键盘在下方填写百分比。';
         paint(e);
@@ -7443,6 +7690,10 @@ const fieldMonitor = (() => {
       const level=add(card,'small',pack.compact?'轻量预览 · 本机':'显影预览 · 本机');
       zoom.setAttribute('aria-pressed','false');
       level.setAttribute('role','status');
+      e.resetZoom=()=>{
+        if (stage.classList.contains('zoom')) zoom.click();
+        stage.scrollLeft=stage.scrollTop=0;
+      };
       if (!pack.compact) continue;
       const picker=add(card,'label','载入本张细节');
       picker.className='resumeFile detailFile';
@@ -7453,10 +7704,16 @@ const fieldMonitor = (() => {
       const manualFile=textFallback(card,'细节',12*1024*1024,loadDetail);
       file.onchange=()=>loadDetail(file.files[0]);
       async function loadDetail(source) {
+        if (picker.hidden || card.hidden || !stage.classList.contains('zoom')) {
+          file.value='';
+          manualFile.reset();
+          return;
+        }
+        if (!source) return;
         const turn=++serial;
         file.value='';
         manualFile.reset();
-        if (!source) return;
+        level.textContent='正在核对本张细节…';
         let raw;
         try {
           if (source.size>12*1024*1024) throw Error();
@@ -7507,7 +7764,7 @@ const fieldMonitor = (() => {
     search.type='search';
     search.placeholder='序号、版本或备注';
     search.autocomplete='off';
-    const help=add(find,'p','在表单外按 / 搜索，按 Esc 返回照片。按 Alt + 左右键翻片，Alt + Enter 定位下载。');
+    const help=add(find,'p','逐张看时，在适合窗口的照片上左右滑动翻片。双指缩放和区域标注不翻片。在表单外按 / 搜索，按 Esc 返回照片。按 Alt + 左右键翻片，Alt + Enter 定位下载。');
     help.id='reviewKeys';
     const found=add(find,'p');
     found.setAttribute('role','status');
@@ -7942,14 +8199,37 @@ const fieldMonitor = (() => {
       .localText textarea{background:#f6f8fa;border-color:#8c99a2;color:#20242a}
       summary:focus-visible,.localText textarea:focus-visible{outline-color:#155946}
     }
+    #reviewControls nav section button:not(.confirmSwap),#reviewControls nav>button:not([aria-pressed=true]){
+      background:transparent;color:inherit;border-color:#818b96
+    }
+    #reviewControls nav button{cursor:pointer}
+    #reviewControls nav button:disabled{cursor:default;opacity:.55}
+    #reviewControls nav section button{flex:1 1 auto;font-size:14px}
+    #reviewControls nav section{gap:10px 6px}
+    @media(min-width:621px){
+      #reviewControls nav section:not([hidden]):has(.swapPreview){display:grid;align-items:center;
+        grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:16px}
+      #reviewControls nav section p{grid-column:1 / 3;margin:0}
+      #reviewControls nav section .swapPreview{grid-column:1 / -1;gap:12px}
+      #reviewControls .swapPreview img{height:clamp(100px,20vh,220px)}
+    }
+    .swapPreview{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;flex-basis:100%;font-size:13px}
+    .swapPreview figure{margin:0;display:grid;gap:5px;text-align:center}
+    .swapPreview img{width:100%;height:clamp(56px,11vh,112px);border-radius:6px;object-fit:contain}
+    nav section:has(.swapPreview){max-height:60vh;overflow:auto;overscroll-behavior:contain}
+    @media(max-width:620px){nav section:has(.swapPreview){max-height:calc(100dvh - 126px)}}
     .photo{overflow:auto;background:#0b0c0e;display:flex;align-items:center;max-height:55vh}
+    .singleReview .photo:not(.zoom):not(.marking){touch-action:pan-y pinch-zoom;user-select:none}
+    nav output{font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
     .photo>div{position:relative;flex:none;margin:auto;max-width:100%;line-height:0}
     .photo img{height:auto;max-height:52vh;width:auto;max-width:100%}
     .photo.zoom{display:block}.photo.zoom>div{width:190%;max-width:none}.photo.zoom img{max-height:none;width:100%}
     .photo b{position:absolute;pointer-events:none;outline:2px solid #fff;box-shadow:0 0 0 3px #163528;background:#b1e6d533}
     .tools{padding-inline:12px}.tools label{margin:0;width:calc(50% - 5px);display:grid;gap:4px}
     .tools input{width:100%;margin:0}article input[type=file]{min-width:0}
-    @media(max-width:620px){body{padding:0 10px 92px}nav{position:fixed;left:0;right:0;background:Canvas;color:CanvasText;margin:0;padding:10px;gap:5px;box-shadow:0 -1px #82868b}
+    @media(max-width:620px){body{padding:0 10px calc(110px + env(safe-area-inset-bottom))}nav{position:fixed;left:0;right:0;background:Canvas;color:CanvasText;margin:0;padding:10px;gap:5px;box-shadow:0 -1px #82868b}
+      nav{padding-bottom:max(10px,env(safe-area-inset-bottom))}
+      nav output{flex-basis:100%;text-align:center}
       nav>button{flex:1;font-size:14px;padding-inline:4px}header{position:static}nav section{max-height:45vh;overflow:auto}}
     #reviewControls select{
       appearance:none;-webkit-appearance:none;height:44px;min-height:44px;
@@ -7987,7 +8267,7 @@ const fieldMonitor = (() => {
     }
     @media(max-width:620px){
       #reviewFind,#reviewRounds{padding-inline:10px}
-      #reviewControls :is(input,select,button,summary,h2){scroll-margin-block:16px 94px}
+      #reviewControls :is(input,select,button,summary,h2){scroll-margin-block:16px calc(110px + env(safe-area-inset-bottom))}
     }
     @media(forced-colors:active){#reviewControls :focus-visible{outline-color:Highlight}}
     #readerGate {max-width:540px;margin:9vh auto;line-height:1.7;overflow-wrap:anywhere}
@@ -8240,18 +8520,33 @@ const fieldMonitor = (() => {
     }
     for (const group of groups.values()) {
       const section=node('details',null,'pcPanel'), choices=[...new Set(group.map(e=>votes[e.vote]))];
+      const differs=new Set(group.map(e=>e.instruction)).size>1;
+      const detail=choices.length>1?'有分歧 · ':differs?'备注或调整不同 · ':'';
       section.append(node('summary',job.rows[group[0].i].name+' · '+group.length+' 条 · '+
-        (choices.length>1?'有分歧 · ':'')+choices.join(' / ')));
+        detail+choices.join(' / ')));
       for(const e of group)render(section,e);
-      section.open=choices.length>1;
+      section.open=differs;
       rows.append(section);
     }
     const buttons=all('#inboxActions button[data-mode]');
     const checked=()=>[...rows.querySelectorAll('input:checked')].map(c=>c.value);
     rows.onchange=()=>{
-      const n=checked().length;
-      for (const b of buttons) b.disabled=n<(b.dataset.mode==='group'?2:1);
-      text('inboxStatus',n?'已勾选 '+n+' 条':'');
+      const ids=new Set(checked()), n=ids.size;
+      const selected=entries.filter(e=>ids.has(e.id)), byFrame=new Map();
+      const differs=selected.some(e=>{
+        if(!byFrame.has(e.i)) byFrame.set(e.i,e.instruction);
+        return byFrame.get(e.i)!==e.instruction || e.vote!==selected[0].vote;
+      });
+      const groupsChosen=new Set(selected.map(e=>e.group));
+      for(const b of buttons) {
+        const op=b.dataset.mode;
+        b.disabled=!n ||
+          (op==='group'&&(n<2||selected.some(e=>e.group||e.i!==selected[0].i))) ||
+          (op==='split'&&(groupsChosen.size!==1||groupsChosen.has(null))) ||
+          (op==='resolve'&&(differs||selected.some(e=>e.status==='resolved'))) ||
+          (op==='reopen'&&selected.some(e=>e.status!=='resolved'));
+      }
+      text('inboxStatus',n?'已勾选 '+n+' 条'+(differs?' · 意见、标注或调整不同，请分别处理。':''):'');
     };
     rows.onchange();
     const uid=job.id,rev=job.revision;

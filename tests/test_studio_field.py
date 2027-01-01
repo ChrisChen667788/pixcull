@@ -1329,3 +1329,72 @@ def test_transfer_rejects_missing_end_even_with_tolerant_decoder(tmp_path, monke
         assert row["state"] == expected
         assert ("digest" in row) == (expected == "ready")
         assert ImageFile.LOAD_TRUNCATED_IMAGES
+
+
+@pytest.mark.parametrize("links", [False, True])
+def test_field_restrictions_cover_names_clocks_copies_and_prior_feedback(links):
+    text = "00:00-00:10 入场 1张"
+    rows = [{"name": name} for name in ("入场.jpg", "b.jpg", "c.jpg", "d.jpg", "e.jpg")]
+    saved = {
+        "items": [
+            {"raw": text, "indices": [0, 1, 2, 3], "forbidden": False},
+            {"raw": "禁发 胸牌", "indices": [0], "forbidden": True},
+        ],
+        "cancelled": [1],
+    }
+    req = {
+        "text": text,
+        "transferred": True,
+        "captureTimes": [None, 30, 120, 180, 240],
+        "duplicates": [[0, 2], [3, 1]],
+        "includeLinks": links,
+        "feedback": {"0": {"confirmed": [1, 2]}},
+    }
+    result = field.milestones(req, rows, brief=saved)
+    stage = result["stages"][0]
+    assert stage["state"] == "review" and not stage["counted"]
+    assert stage["evidence"] == [4] and stage["reasons"] == [["time"]]
+    assert result["restricted"] == [0, 1, 2, 3]
+    assert stage["withheld"] == 2 and not stage["held"]
+    # Missing transfer evidence still wins. A stale confirmation cannot waive it.
+    offline = field.milestones(req | {"unavailable": [4]}, rows, brief=saved)["stages"][0]
+    assert offline["state"] == "waiting" and not offline["alert"]
+    assert req["feedback"]["0"]["confirmed"] == [1, 2]
+    assert field.milestones(req | {"includeLinks": False}, rows)["stages"][0]["state"] == "met"
+
+
+@pytest.mark.parametrize(("edits", "reason"), [
+    ({"fraction": "123456781"}, "utc"),
+    ({"fraction": "123456780"}, None),
+    ({"fraction": None}, "precision"),
+    ({"camera": None}, "unknownBody"),
+    ({"clockSource": "file"}, "fileTime"),
+])
+def test_field_actual_capture_evidence_matches_card_precision(edits, reason):
+    row = {
+        "i": 0, "name": "shot.CR3", "raw": True, "state": "ready", "digest": "raw",
+        "camera": "A", "clockSource": "capture", "utc": 1723000000.1234567,
+        "clockSecond": 1723000000, "fraction": "12345678",
+    }
+    other = row | {"i": 1, "name": "shot.JPG", "raw": False, "digest": "jpeg"} | edits
+    result = field.reconcile([other, row])
+    if reason:
+        assert not result["variants"]
+        assert result["variantConflicts"][0]["reason"] == reason
+    else:
+        assert result["variants"] == [{"raw": [0], "jpeg": [1]}]
+
+
+def test_offline_exclusion_cannot_mask_a_reconnected_copy():
+    rows = [{"name": "敬茶_A.jpg"}, {"name": "敬茶_B.jpg"}]
+    req = {"text": "敬茶 1张", "feedback": {"0": {"dismissed": [0], "inspected": True}},
+           "duplicates": [[0, 1]], "transferred": True}
+    held = field.milestones(req | {"unavailable": [0]}, rows)["stages"][0]
+    assert held["heldDismissals"] == [0] and held["transferPending"]
+    assert held["state"] == "waiting" and not held["alert"] and held["evidence"] == [1]
+    restored = field.milestones(req, rows)["stages"][0]
+    assert not restored["heldDismissals"] and not restored["transferPending"]
+    assert restored["state"] == "gap" and restored["alert"] and not restored["evidence"]
+    req.update(transferred=False, feedback={"0": {"confirmed": [0]}})
+    stage = field.milestones(req, rows)["stages"][0]
+    assert stage["state"] == "met" and stage["transferPending"] and not stage["alert"]

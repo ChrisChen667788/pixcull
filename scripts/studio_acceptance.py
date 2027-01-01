@@ -9,7 +9,7 @@ from pathlib import Path
 
 from pixcull.studio_proof import digest
 from pixcull.studio_trials import paired
-from scripts.release_plan import targets
+from scripts.release_plan import queue_digest, targets
 
 
 def _unique_fields(pairs):
@@ -25,7 +25,7 @@ def _stamp(path):
     info = path.stat()
     if path.is_symlink() or not path.is_file() or info.st_nlink != 1:
         raise ValueError("演练文件不能使用链接")
-    return info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+    return info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns, info.st_dev
 
 
 def _preview_evidence(path, expected):
@@ -100,10 +100,18 @@ def _json(path):
     return value
 
 
-def _readback(directory):
-    if directory.resolve() != directory or not directory.is_dir():
+def _dir_stamp(path):
+    if path.resolve() != path or not path.is_dir():
         raise ValueError("演练目录不可用")
-    manifest = _json(directory / "decisions.json")
+    info = path.stat()
+    return info.st_dev, info.st_ino, info.st_mtime_ns, info.st_ctime_ns
+
+
+def _readback(directory, files, directories):
+    directories[directory] = _dir_stamp(directory)
+    decisions = directory / "decisions.json"
+    files[decisions] = _stamp(decisions)
+    manifest = _json(decisions)
     if not isinstance(manifest, dict) or not manifest:
         raise ValueError("逐文件选择记录不能为空")
     hashes = {}
@@ -117,8 +125,7 @@ def _readback(directory):
             raise ValueError("只接受匿名文件代号和规范的判片状态")
     for group in ("sources", "outputs"):
         root = directory / group
-        if root.resolve() != root or not root.is_dir():
-            raise ValueError("缺少演练原片或输出目录")
+        directories[root] = _dir_stamp(root)
         names = set()
         for f in sorted(root.iterdir()):
             if (
@@ -130,13 +137,47 @@ def _readback(directory):
                 raise ValueError("请使用无链接的非空匿名文件副本")
             if f.name.lower() in names or f.stem not in manifest:
                 raise ValueError("存在无判片记录的文件或同名冲突")
-            _stamp(f)
+            files[f] = _stamp(f)
             names.add(f.name.lower())
             hashes[group + "/" + f.name] = digest(f)
         stems = {Path(n).stem for n in hashes if n.startswith(group + "/")}
         if (group == "sources" and stems != set(manifest)) or (group == "outputs" and not stems):
             raise ValueError("缺少演练对照文件")
     return hashes, manifest
+
+
+def _stage_delta(folder, reference, step, files, decisions, current, votes, explain):
+    changed = [
+        name
+        for name in sorted(files.keys() | current.keys())
+        if files.get(name) != current.get(name)
+    ]
+    labels = [
+        key
+        for key in sorted(decisions.keys() | votes.keys())
+        if decisions.get(key) != votes.get(key)
+    ]
+    # A single "changed" count can hide an omitted original behind a new
+    # export. Keep separate, anonymous buckets even beyond the PNG sample.
+    delta = {kind: {"added": 0, "missing": 0, "modified": 0} for kind in ("sources", "outputs")}
+    for name in changed:
+        kind = name.partition("/")[0]
+        reason = "added" if name not in files else "missing" if name not in current else "modified"
+        delta[kind][reason] += 1
+    result = {"files": len(current), "changed": changed, "choices": labels, "fileDelta": delta}
+    if explain:
+        outputs = [name for name in changed if name.startswith("outputs/")]
+        result["diagnostics"] = {
+            name: _explain_output(
+                folder / reference / name,
+                folder / step / name,
+                files.get(name),
+                current.get(name),
+            )
+            for name in outputs[:12]
+        }
+        result["unexamined"] = max(0, len(outputs) - 12)
+    return result
 
 
 def replay(root, *, explain=False):
@@ -149,7 +190,12 @@ def replay(root, *, explain=False):
             results.append({"generation": v, "status": "missing"})
             continue
         try:
-            proof = _json(folder / "fixture.json")
+            # A baseline or its authorization can change during a long replay.
+            # Pin directory membership too, so a late output cannot be missed.
+            directories = {folder: _dir_stamp(folder)}
+            authorization = folder / "fixture.json"
+            stamps = {authorization: _stamp(authorization)}
+            proof = _json(authorization)
             if (
                 not isinstance(proof, dict)
                 or proof.get("authorized") is not True
@@ -166,33 +212,24 @@ def replay(root, *, explain=False):
                 not isinstance(artifact, str) or not re.fullmatch("[0-9a-f]{64}", artifact)
             ):
                 raise ValueError("构建摘要无效")
-            files, decisions = _readback(folder / "baseline")
+            files, decisions = _readback(folder / "baseline", stamps, directories)
             checks = {}
             for step in ("upgrade", "rollback", "offline"):
-                current, votes = _readback(folder / step)
-                changed = [
-                    name
-                    for name in sorted(files.keys() | current.keys())
-                    if files.get(name) != current.get(name)
-                ]
-                labels = [
-                    key
-                    for key in sorted(decisions.keys() | votes.keys())
-                    if decisions.get(key) != votes.get(key)
-                ]
-                checks[step] = {"files": len(current), "changed": changed, "choices": labels}
-                if explain:
-                    outputs = [name for name in changed if name.startswith("outputs/")]
-                    checks[step]["diagnostics"] = {
-                        name: _explain_output(
-                            folder / "baseline" / name,
-                            folder / step / name,
-                            files.get(name),
-                            current.get(name),
-                        )
-                        for name in outputs[:12]
-                    }
-                    checks[step]["unexamined"] = max(0, len(outputs) - 12)
+                current, votes = _readback(folder / step, stamps, directories)
+                if step == "upgrade":
+                    upgraded, upgraded_votes = current, votes
+                checks[step] = _stage_delta(
+                    folder, "baseline", step, files, decisions, current, votes, explain
+                )
+            # A different result on the older build must still block the
+            # migration, even if both candidate exports are byte-identical.
+            repeat = _stage_delta(
+                folder, "upgrade", "offline", upgraded, upgraded_votes, current, votes, explain
+            )
+            if any(_dir_stamp(p) != s for p, s in directories.items()) or any(
+                _stamp(p) != s for p, s in stamps.items()
+            ):
+                raise ValueError("演练副本或授权已变化")
             passed = not any(row["changed"] or row["choices"] for row in checks.values())
             results.append(
                 {
@@ -201,6 +238,7 @@ def replay(root, *, explain=False):
                     "artifactSha256": artifact,
                     "status": "match" if passed else "changed",
                     "steps": checks,
+                    "offlineVsUpgrade": repeat,
                 }
             )
         except (OSError, ValueError, TypeError, KeyError):
@@ -209,8 +247,8 @@ def replay(root, *, explain=False):
 
 
 def review(rows, artifact=None, *, replays=None):
-    if len(rows) != 200 or [r.index for r in rows] != list(range(1, 201)):
-        raise ValueError("需要完整的 200 项路线图")
+    if len(rows) != 200 or list(rows) != list(targets()):
+        raise ValueError("需要完整的 200 项路线图，版本、状态、验收条件须与当前工作树一致")
     gaps = [
         {
             "index": r.index,
@@ -225,6 +263,7 @@ def review(rows, artifact=None, *, replays=None):
     doc = {
         "schema": "pixcull.candidate.check.1",
         "targets": len(rows),
+        "queueDigest": queue_digest(rows),
         "counts": dict(Counter(r.status for r in rows)),
         "gaps": gaps,
         "releaseAuthorized": False,
@@ -246,7 +285,8 @@ def review(rows, artifact=None, *, replays=None):
             or path.suffix not in (".whl", ".zip", ".dmg")
         ):
             raise ValueError("只接受本机构建副本")
-        doc["artifact"] = {"size": path.stat().st_size, "sha256": digest(path)}
+        original = _stamp(path)
+        doc["artifact"] = {"size": original[1], "sha256": digest(path)}
     doc["generations"] = []
     checks = {item["generation"]: item for item in replay(replays)} if replays is not None else {}
     supported = sorted({int(row.version.split(".")[0]) for row in rows})
@@ -260,6 +300,7 @@ def review(rows, artifact=None, *, replays=None):
         )
         if state != "match" or not bound:
             doc["state"] = "blocked"
+        repeat = check.get("offlineVsUpgrade")
         doc["generations"].append(
             {
                 "generation": generation,
@@ -267,6 +308,15 @@ def review(rows, artifact=None, *, replays=None):
                 "remaining": [row.index for row in bucket if row.status != "已验收"],
                 "replay": state,
                 "boundToArtifact": bound,
+                "offlineVsUpgrade": {
+                    "files": repeat["files"],
+                    "changed": len(repeat["changed"]),
+                    "choices": len(repeat["choices"]),
+                } if repeat else None,
+                "fileDelta": {
+                    **{name: data["fileDelta"] for name, data in check.get("steps", {}).items()},
+                    **({"offlineVsUpgrade": repeat["fileDelta"]} if repeat else {}),
+                },
                 "stages": {
                     stage: {
                         "files": data["files"],
@@ -277,6 +327,27 @@ def review(rows, artifact=None, *, replays=None):
                 },
             }
         )
+    # Distinguish regressions in the new build from differences observed
+    # even after rolling back to the old build. Never waive a changed byte.
+    for generation in doc["generations"]:
+        delta = generation["fileDelta"]
+        if not delta:
+            continue
+        generation["risks"] = [
+            label for label, present in (
+                ("originals", any(any(d["sources"].values()) for d in delta.values())),
+                ("missing-output", any(d["outputs"]["missing"] for d in delta.values())),
+                ("added-output", any(d["outputs"]["added"] for d in delta.values())),
+                ("modified-output", any(d["outputs"]["modified"] for d in delta.values())),
+                ("selection", any(d["choices"] for d in generation["stages"].values())),
+                ("rollback", any(generation["stages"]["rollback"][k] for k in ("changed", "choices"))),
+                ("offline-repeat", any(generation["offlineVsUpgrade"][k] for k in ("changed", "choices"))),
+            ) if present
+        ]
+    if artifact is not None and (path.resolve() != path or _stamp(path) != original):
+        raise ValueError("演练期间候选包发生变化，请重新核对")
+    if list(rows) != list(targets()):
+        raise ValueError("演练期间路线图发生变化，请重新核对")
     doc["planDigest"] = hashlib.sha256(
         json.dumps([vars(r) for r in rows], sort_keys=True).encode()
     ).hexdigest()
@@ -297,6 +368,9 @@ def main():
     candidate = cli.add_parser("candidate")
     candidate.add_argument("--artifact", type=Path)
     candidate.add_argument(
+        "--require-ready", action="store_true", help="有未验目标或跨代回放缺口时保留报告并以非零状态退出"
+    )
+    candidate.add_argument(
         "--replays", type=Path, help="本机已授权演练目录，按产品代际核对候选构建摘要"
     )
     args = parser.parse_args()
@@ -307,6 +381,8 @@ def main():
     else:
         result = review(targets(), args.artifact, replays=args.replays)
     print(json.dumps(result, ensure_ascii=False, allow_nan=False, indent=2))
+    if args.command == "candidate" and args.require_ready and result["state"] == "blocked":
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":

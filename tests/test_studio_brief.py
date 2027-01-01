@@ -178,7 +178,16 @@ def test_agenda_records_exact_source_line_and_never_makes_travel_wishes_mandator
     "source,label",
     [
         ("不要交付 化妆间", "化妆间"),
+        ("Please don’t publish backstage", "backstage"),
+        ("Don't share: arrival", "arrival"),
+        ("Do not post children", "children"),
+        ("請勿上傳：胸牌", "胸牌"),
+        ("ゲストの顔は公開禁止", "ゲストの顔"),
+        ("スタッフの写真 掲載不可", "スタッフの写真"),
         ("儿童正脸 禁发", "儿童正脸"),
+        ("严禁上传 全家福", "全家福"),
+        ("嚴禁公開 幼兒", "幼兒"),
+        ("顔写真は非公開", "顔写真"),
         ("- Do not publish backstage", "backstage"),
         ("禁止外发：嘉宾证件", "嘉宾证件"),
         ("[ ] 不得交付 胸牌", "胸牌"),
@@ -201,6 +210,34 @@ def test_explicit_negative_never_becomes_an_inclusion(source, label):
         "未经同意的照片不要公开",
         "酒店 不少于五张",
         "不要漏拍 捧花",
+        "不要漏掉 亲友",
+        "不要漏新娘",
+        "不要忘了拍新娘父母",
+        "不要省略合照",
+        "不要錯過 迎賓",
+        "不要忽略 交换戒指",
+        "受付の写真はSNS掲載なし",
+        "控室の写真は非公開にしてください",
+        "非公开 合照",
+        "先禁止上传嘉宾证件",
+        "Do not publish children and include the bride",
+        "Do not post guests & deliver the venue",
+        "Please keep the family portraits private",
+        "Family photos for internal use only",
+        "For private use only - guests",
+        "Guest list is confidential",
+        "Guests can't be posted",
+        "Don't share backstage unless approved",
+        "Do not post children, but include parents",
+        "子どもの顔は公開しないでください",
+        "請勿拍攝 休息區",
+        "未经许可，不能发给客户",
+        "No photos of minors without consent",
+        "家属暂缓交付",
+        "客户不希望公开侧脸",
+        "不建议发布 未成年人",
+        "仅限内部使用",
+        "Please don’t skip the cake",
         "拍摄限 3 张",
         "10:00 - 28:10 主讲人",
         "10:00- 会议",
@@ -604,3 +641,113 @@ def test_portrait_cast_replacements_keep_separate_people_and_private_restriction
             preview(req | {"replacements": changes})
     with pytest.raises(ValueError, match="第 2 行"):
         preview(req | {"text": sheet.replace("001,必拍", ",必拍")})
+
+
+def test_recall_latin_names_and_numbers_require_distinct_subjects():
+    rows = [
+        {"name": "Joanna_Bobcat.jpg"},
+        {"name": "Bob_Joanna.jpg"},
+        {"name": "Ａｎｎ02_Bob.jpg", "score": 0, "scene": "general"},
+        {"label": "Ann & Bob", "name": "guest.jpg"},
+    ]
+    result = brief.suggest(rows, brief.parse("Ann & Bob"), 0)
+    assert [hit["i"] for hit in result["hits"]] == [2, 3, 1]
+    assert result["hits"][-1]["text"] == ["bob"] and not result["hits"][-1]["allTerms"]
+    numbered = [{"name": name} for name in ("070.jpg", "007.jpg", "r07.jpg")]
+    assert [hit["i"] for hit in brief.recall(numbered, brief.parse("07")[0])] == [2]
+
+
+def test_single_delivery_preview_uses_exact_rank_without_starting_solver(monkeypatch):
+    import builtins
+
+    original = builtins.__import__
+
+    def imports(name, *args, **kwargs):
+        if name.startswith("scipy."):
+            pytest.fail("A one-photo commission has no composition trade-off")
+        return original(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", imports)
+    view = seven()
+    view["rows"][3]["score"] = view["rows"][4]["score"]
+    view["groups"] = [{"kind": "duplicate", "indices": [3, 4]}]
+    req = {"text": "入场 1张\n禁发 儿童", "links": [[2, 3, 4, 5, 6], [5]], "limit": 1, "cancelled": [6]}
+    first = brief.plan(view, req)
+    assert first["indices"] == [3] and first["coverage"] == [[3]]
+    assert first["summary"]["repeatedGroups"] == 0 and first["forbidden"] == [5, 6]
+    assert brief.plan(view, req | {"pins": [[2], []]})["indices"] == [2]
+    assert brief.plan(view, req | {"confirmed": [4]})["indices"] == [4]
+    assert brief.plan(view, req | {"swap": [3, 4]})["coverage"] == [[4]]
+    with pytest.raises(ValueError, match="替换"):
+        brief.plan(view, req | {"swap": [3, 6]})
+    with pytest.raises(brief.ConflictError) as err:
+        brief.plan(view, req | {"confirmed": [0]})
+    assert err.value.details["code"] == "capacity"
+    view["rows"][3]["manual"] = "cull"
+    view["rows"][4]["metrics"] = {"error": "bad"}
+    assert brief.plan(view, req)["indices"] == [2]
+    view["rows"][2]["manual"] = "cull"
+    with pytest.raises(brief.ConflictError) as err:
+        brief.plan(view, req)
+    assert err.value.details["code"] == "shortage"
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "必须上传 嘉宾 未授权",
+        "请保留 原片仅作内部资料",
+        "不要再漏掉 伴娘",
+        "替补队员 不予交付",
+        "合影 暂不选用",
+        "每人各 3 张",
+        "合影 4 张以内",
+        "集合写真は3枚まで",
+        "控室の写真は共有しないでください",
+        "名札は社外秘",
+        "集合写真の使用はお断り",
+        "Delivery only after approval",
+        "Avoid the stage manager",
+        "Include up to 6 photos of the venue",
+        "Include two photos of the guest",
+        "Group photos 2 to 4 frames",
+        "不\u200b要发 后台",
+        "Guests\u202e do not deliver",
+        "合影\u2028后台",
+    ],
+)
+def test_mixed_contract_limits_consent_and_invisible_separators_need_review(line):
+    text = "开幕\n\n" + line
+    parsed = brief.parse(text)
+    assert parsed[1]["raw"] == line and parsed[1]["unclear"]
+    with pytest.raises(ValueError, match="第 3 行"):
+        brief.validate({"text": text, "links": [[0], [1]], "limit": 2}, 2)
+
+
+def test_limits_do_not_prevent_plain_minima_or_explicit_restrictions():
+    items = brief.parse("小组 至少3张\n登台 2 枚\nStaff at least 2 photos\n请勿公开 名牌\n備品は公開禁止")
+    assert not any(r["unclear"] for r in items)
+    assert [r["minimum"] for r in items] == [3, 2, 2, 0, 0]
+    assert [r["forbidden"] for r in items] == [False, False, False, True, True]
+
+
+@pytest.mark.parametrize("line", [
+    "参会者不授权公开", "主持人待确认", "主持人仅在嘉宾同意后发布", "宣传照须获同意后发布",
+    "后台无肖像授权", "未取得監護人同意", "宣传照经本人确认后发布", "只交新娘",
+    "Banner subject to consent", "Publish once approved", "Photos pending sign-off",
+    "Group pictures after parental permission", "Guest declined permission",
+    "集合写真は許可が出るまで保留", "本人の同意を得てから公開", "控室の写真は顔出しNG",
+    "公開は要確認", "肖像権の許可待ち",
+])
+def test_conditional_consent_requires_explicit_clarification_even_with_links(line):
+    text = "签到\n\n" + line
+    rule = brief.parse(text)[1]
+    assert rule["unclear"] and "授权" in rule["issue"]
+    with pytest.raises(ValueError, match="第 3 行"):
+        brief.validate({"text": text, "links": [[0], [1]], "limit": 2}, 2)
+
+
+def test_approval_keywords_do_not_hide_explicit_bans_or_normal_subjects():
+    items = brief.parse("授权仪式 2张\n签约确认书\nNoah and Nora\nApproved portraits\n許可証授与\n禁发 后台\nDo not post VIP")
+    assert not any(row["unclear"] for row in items)
+    assert [row["minimum"] for row in items] == [2, 1, 1, 1, 1, 0, 0]

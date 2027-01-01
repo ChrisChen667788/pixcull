@@ -1,104 +1,60 @@
 # PixCull
 
-**AI photo culling for working photographers.**
-Six calibrated scoring axes · burst folding · style-aware personalization ·
-Lightroom / Capture One round-trip. **Judged by MiniMax M3, with the local measurements handed to it as evidence — or fully on-device with `--vlm-mode off`.**
+**AI photo culling and delivery checks for photographers** · [中文介绍](https://github.com/ChrisChen667788/pixcull#中文)
 
-AI 摄影分拣:6 轴评分 · 连拍折叠 · 个性化学习 · Lr/C1 双向 round-trip。
-MiniMax M3 云端判图,本机实测指标作为证据一并送入;`--vlm-mode off` 可全程不出网。
+Group similar frames, inspect focus at 1:1 and carry your picks into Lightroom or Capture One. Before sending a job, check the finished folder against the client's latest choices.
 
-![PixCull results grid](https://raw.githubusercontent.com/ChrisChen667788/pixcull/main/docs/screenshots/01-results-grid.png)
+![Two cover options in PixCull Studio, one blue and one at sunset](https://raw.githubusercontent.com/ChrisChen667788/pixcull/main/docs/video/studio/snowline/covers.jpg)
 
-> **Upgrade to 3.94.1: earlier releases lose a scoring axis on a new install.**
-> Before 3.94.1 the aesthetic axis failed to load wherever setuptools was 82 or
-> newer (setuptools 82, February 2026, removed a module one of PixCull's
-> dependencies imports), and runs scored five of the six axes with only a
-> warning in the log. torch has required a recent setuptools since 2.13 (July
-> 2026), so every new installation since then was affected, every install from
-> PyPI included. `pip install -U pixcull`, then re-run the shoots that matter:
-> a `scores.csv` whose `laion_aes` column is empty or missing was scored without
-> the aesthetic axis.
+[Follow a real Studio session with 32 sample photos](https://github.com/ChrisChen667788/pixcull/blob/main/docs/video/studio/snowline/README.md). Screens show the **4.0.0.dev1 source preview**. The [v3.170.0 release](https://github.com/ChrisChen667788/pixcull/releases/tag/v3.170.0) checks filenames. Comparing a renamed export with the approved original requires the preview.
 
 ## Install
+
+Use Python 3.11–3.13 in a virtual environment. The following installs the version available on PyPI. For the Studio walkthrough use the [Git checkout with sample photographs](https://github.com/ChrisChen667788/pixcull#try-the-sample-shoot).
 
 ```bash
 pip install pixcull
 ```
 
-Faces, closed eyes and face blur are checked with MediaPipe, an optional
-extra: `pip install 'pixcull[face]'`. Without it a run says so and the
-other checks are unchanged.
-
-On a Linux machine with no desktop (a server, a container), OpenCV also
-needs two system libraries: `sudo apt-get install libgl1 libglib2.0-0`. A
-Chinese, Japanese or Korean watermark or contact-sheet title also needs a font
-with those characters: `sudo apt-get install fonts-wqy-microhei`.
-
-Python 3.11–3.13. First run downloads the optional scoring models to
-`~/.pixcull/models/`; the measurements they make run on-device and are
-Apple-silicon accelerated. Whether the *judge* is local or cloud is a
-separate question — see the last two bullets below.
-
-**Upgrading from 3.53.1?** The dependency floor moved to numpy 2 and
-torch 2.7, and five other things behave differently. [Read the upgrade notes first](https://github.com/ChrisChen667788/pixcull/blob/main/CHANGELOG.md#upgrading-from-3531--read-this-first).
+Install `pip install 'pixcull[face]'` for face, closed-eye and face-blur checks. On headless Linux install `libgl1 libglib2.0-0` for OpenCV and `fonts-wqy-microhei` for Chinese, Japanese or Korean contact sheets. Some models need a download on first use.
 
 ## Quickstart
 
 ```bash
-# score a folder of photos (JPG / RAW) — keep/maybe/cull + per-axis rubric
-pixcull run /path/to/photos -o ./out
-
-# write the decisions back as XMP sidecars for Lightroom / Capture One
-# (sidecars land next to each original; -t collected gathers them instead)
-pixcull export ./out
-
-# score a video → temporal windows + reel candidates
-pixcull video clip.mp4 -o ./out
-
-# fold near-duplicates, build a contact sheet, learn your taste, …
-pixcull --help
-```
-
-```bash
-# open the review workspace in your browser (v2.31 — now packaged)
+# Score a folder locally and review the output before writing sidecars.
+pixcull run /path/to/photos -o ./out --vlm-mode off
 pixcull serve
 ```
 
-The pip package ships the full scoring engine, the CLI **and** the
-interactive review workspace: keyboard-first grid, ⌘K palette, per-axis
-"why" explanations, n-way compare, maybe-resolution queue, XMP export.
-`pixcull serve` stores runs under `~/.pixcull/runs` by default
-(`--root` to change, `--host 0.0.0.0` to share on a trusted LAN).
+Back up existing sidecars before exporting. Run the following commands independently.
 
-![PixCull lightbox](https://raw.githubusercontent.com/ChrisChen667788/pixcull/main/docs/screenshots/03-lightbox.png)
+```bash
+# Write XMP sidecars for Lightroom or Capture One.
+pixcull export ./out
 
-## Highlights
+# Look for candidate moments in a video.
+pixcull video clip.mp4 -o ./video-out
 
-- **Glass-box scoring** — every keep/cull carries a per-axis breakdown
-  (technical / subject / composition / light / moment / aesthetic) and a
-  plain-language "why", not just a number.
-- **Learns your taste** — corrections feed a personal profile that tilts
-  the axis weights and the keep/cull boundary toward your own calls.
-  Measured on the author's own blind labels across five shoots, on a shoot
-  it had not seen it agrees with them more often (67% to 74% of
-  photographs), nearly all of it on the one shoot where they culled most
-  frames, while keep-F1 falls from 0.743 to 0.716;
-  `pixcull personalize learn` reports the held-out figure for your
-  corrections, with cull recall beside it.
-- **Burst & near-dup folding** — stacks collapse to the peak frame with a
-  one-key compare.
-- **Video too** — temporal scoring and reel-candidate detection with the
-  same glass-box treatment. With the optional audio model
-  (`pixcull models pull audio-tagger`, 16 MB) it also marks laughter,
-  applause and music on the timeline; without it, it says it did not listen.
-- **13 UI languages**, dark/light studio-neutral themes, WCAG-conscious.
-- **You choose where it runs** — with a MiniMax key configured, cloud judging is the default and your photos are uploaded to MiniMax (it asks once, and declining keeps you on-device); with no key, a bare `pixcull run` never leaves the machine. `--vlm-mode off` forces the on-device path outright. No telemetry either way.
-- **Cloud judging needs a funded MiniMax account.** It is their API and their bill, paid with your own key. Without balance the API returns 402 and PixCull falls back to the on-device rule stack, so nothing breaks; it just stops being the thing the first bullet describes. `pixcull m3 doctor` tells you which of those you are in, and distinguishes 'no balance' from 'bad key' — they look identical otherwise.
+pixcull --help
+```
 
-## Links
+## What to review
 
-- [GitHub + full README](https://github.com/ChrisChen667788/pixcull)
-- [Releases](https://github.com/ChrisChen667788/pixcull/releases)
-- [ModelScope mirror](https://www.modelscope.cn/models/haozi667788/pixcull)
+- **A close call.** Inspect technical quality, subject, composition, light, moment and aesthetics. Compare the burst candidates before choosing.
+- **Personal preferences.** Use your own corrections and check the result on a held-out shoot with `pixcull personalize learn`. [Evaluation notes](https://github.com/ChrisChen667788/pixcull/blob/main/docs/JUDGING.md)
+- **A print.** Hold M in the Studio editor to compare your recipe with the original. [See the monochrome JPEG from the preview](https://raw.githubusercontent.com/ChrisChen667788/pixcull/main/docs/video/studio/snowline/lake-export.jpg).
+- **Video.** With the optional audio model (`pixcull models pull audio-tagger`) the timeline can mark laughter, applause and music. Without the model, audio tagging is unavailable.
 
-MIT © Chris Chen
+## Portraits and video
+
+[Check the face and exposure](https://raw.githubusercontent.com/ChrisChen667788/pixcull/main/docs/video/studio/portrait/face-check.png) in v3.170.0. In the source preview, compare the same skin detail [before](https://raw.githubusercontent.com/ChrisChen667788/pixcull/main/docs/video/studio/portrait/skin-off.png) and [after](https://raw.githubusercontent.com/ChrisChen667788/pixcull/main/docs/video/studio/portrait/skin-on.png) a local adjustment. The portrait is the NASA astronaut sample from `scikit-image`.
+
+The classic player previews the same frame [in colour](https://raw.githubusercontent.com/ChrisChen667788/pixcull/main/docs/screenshots/18-video-review.png) and [in black and white](https://raw.githubusercontent.com/ChrisChen667788/pixcull/main/docs/screenshots/19-video-grade.png). [Mixed timeline](https://raw.githubusercontent.com/ChrisChen667788/pixcull/main/docs/screenshots/23-video-timeline.png) · [Transcript editor](https://raw.githubusercontent.com/ChrisChen667788/pixcull/main/docs/screenshots/24-transcript-edit.png)
+
+## Privacy and upgrades
+
+For local scoring use `--vlm-mode off`. With a configured MiniMax key and recorded consent, subsequent runs can send photos to MiniMax and incur charges. macOS can also read a saved key from Keychain. Use `pixcull m3 consent --revoke` to withdraw consent.
+
+Upgrading an older environment? If `laion_aes` is empty or missing in `scores.csv` from a run before 3.94.1, check the [upgrade notes](https://github.com/ChrisChen667788/pixcull/blob/main/CHANGELOG.md) before rescoring.
+
+[GitHub](https://github.com/ChrisChen667788/pixcull) · [Releases](https://github.com/ChrisChen667788/pixcull/releases) · [ModelScope](https://www.modelscope.cn/models/haozi667788/pixcull) · MIT © Chris Chen

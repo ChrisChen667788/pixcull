@@ -29,7 +29,7 @@
   const activeBox = () => current().boxes[index()];
   const status = (value) => text('peopleStatus', value);
   const name = (g) => '人物 ' + g.id;
-  const group = (id) => ({ id, boxes: {}, reference: null });
+  const group = (id) => ({ id, boxes: {}, gaps: {}, reference: null });
   const valid = () => state && sheet.open && identity === job?.id + ':' + job?.revision;
   // Detached canvases and pending image callbacks can outlive the dialog.
   const pendingTiles = new Set();
@@ -58,6 +58,14 @@
     movePanel.open = false;
     $('peopleRevoke').hidden = true;
     text('peopleMode', '');
+    text('peopleGapCount', '');
+    $('peopleGap').value = '';
+    $('peopleGap').options[0].text = '尚未核对';
+    $('peopleGapNext').disabled = true;
+    $('peopleQueue').hidden = true;
+    $('peopleQueueScope').value = 'all';
+    $('peopleQueueNext').disabled = true;
+    text('peopleQueueCount', '');
     edge.checked = false;
     reason.value = '';
     text('peopleCheck', '');
@@ -159,6 +167,7 @@
     if (!unique(current(), index(), { person })) return status('此人脸框已分配，请先拆出或移除。');
     change(() => {
       const old = activeBox();
+      delete current().gaps[index()];
       current().boxes[index()] = {
         rect, person, zoom: old?.zoom || 1, intent: old?.intent || '常规合影',
         light: old?.light || '',
@@ -194,10 +203,16 @@
       return status('两组在同一张照片都有框，请先核实，不会覆盖。');
     if (source.reference !== null && destination.reference !== null)
       return status('两组都已有参考帧，请先取消其中一张。');
+    for (const i of frames) {
+      const a = source.gaps[i], b = destination.gaps[i];
+      if ((a && destination.boxes[i]) || (b && source.boxes[i]) || (a && b && a !== b))
+        return status('第 ' + (i + 1) + ' 张的未关联原因有冲突，请先核实再合并。');
+    }
     const duplicate = Object.values(source.boxes).find((box) => box.pinned && pinned(destination, box.light) != null);
     if (duplicate) return status('两组都有' + duplicate.light + '参考，请先取消其中一张。');
     change(() => {
       Object.assign(destination.boxes, source.boxes);
+      Object.assign(destination.gaps, source.gaps);
       destination.reference ??= source.reference;
       if (source.id === state.lead) state.lead = destination.id;
       state.groups = state.groups.filter((g) => g !== source);
@@ -217,6 +232,83 @@
   focus.onchange = () => {
     state.id = Number(focus.value);
     draw();
+  };
+  const gap = $('peopleGap'), nextGap = $('peopleGapNext');
+  const gapLabels = { absent: '本人未入镜', blocked: '遮挡无法判断', missed: '疑似漏检，待圈选' };
+  const needsBox = (g, i) => !g.boxes[i] && (!g.gaps[i] || g.gaps[i] === 'missed');
+  // Rebuild from the current manual groups on every change, including undo.
+  // Keep no copies of boxes or references to groups after consent is withdrawn.
+  function outstanding() {
+    const missed = [], unknown = [];
+    for (const g of state.groups)
+      for (const [pos, frame] of frames.entries()) {
+        if (!needsBox(g, frame)) continue;
+        (g.gaps[frame] === 'missed' ? missed : unknown).push({ id: g.id, pos });
+      }
+    const scope = $('peopleQueueScope').value;
+    const queue = scope === 'missed' ? missed : scope === 'unknown' ? unknown : missed.concat(unknown);
+    const here = queue.findIndex(item => item.id === state.id && item.pos === position);
+    const next = here < 0 ? queue[0] : queue.length > 1 && queue[(here + 1) % queue.length];
+    return { scope, count: queue.length, missed: missed.length, target: next };
+  }
+  $('peopleQueueScope').onchange = () => {
+    if (!valid()) return clear();
+    renderGaps(current(),index());
+  };
+  $('peopleQueueNext').onclick = () => {
+    if (!valid()) return clear();
+    const { target } = outstanding();
+    if (!target) return;
+    state.id = target.id;
+    position = target.pos;
+    draw();
+    if (!failure.hidden) $('peopleRetry').focus();
+    else {
+      stage.focus({ preventScroll: true });
+      revealFrame();
+    }
+    status(name(current()) + ' · 第 ' + (position + 1) + ' 张 · ' +
+      (gapLabels[current().gaps[index()]] || '尚未核对'));
+  };
+  function renderGaps(g, i) {
+    gap.disabled = !!g.boxes[i];
+    gap.value = g.gaps[i] || '';
+    gap.options[0].text = gap.disabled ? '已关联' : '尚未核对';
+    const pending = frames.filter(f => needsBox(g, f));
+    const noted = frames.length - pending.length - Object.keys(g.boxes).length;
+    nextGap.disabled = !pending.some(f => f !== i);
+    text('peopleGapCount', name(g) + ' · 待核 ' + pending.length + ' 张 · 未入镜或遮挡 ' +
+      noted + ' 张。未关联不计入覆盖。');
+    const multi = state.groups.length > 1;
+    $('peopleQueue').hidden = !multi;
+    if (!multi) $('peopleQueueScope').value = 'all';
+    const queue = multi ? outstanding() : {};
+    $('peopleQueueNext').disabled = !queue.target;
+    const subject = { all: '待核', missed: '疑似漏检', unknown: '尚未核对' }[queue.scope];
+    const detail = queue.scope === 'all' && queue.missed ? ' · 含疑似漏检 ' + queue.missed + ' 处' : '';
+    const hint = !queue.count ? ' · 此范围已查完' : !queue.target ? ' · 仅剩当前这处' : '';
+    text('peopleQueueCount', multi ? '全部 ' + state.groups.length + ' 人 · ' + subject + ' ' +
+      queue.count + ' 处' + detail + hint : '');
+  }
+  gap.onchange = () => {
+    if (!valid()) return clear();
+    if (activeBox()) return;
+    change(() => {
+      if (gap.value) current().gaps[index()] = gap.value;
+      else delete current().gaps[index()];
+    });
+  };
+  nextGap.onclick = () => {
+    if (!valid()) return clear();
+    for (let step = 1; step < frames.length; step++) {
+      const next = (position + step) % frames.length;
+      if (!needsBox(current(), frames[next])) continue;
+      position = next;
+      draw();
+      stage.focus({preventScroll: true});
+      revealFrame();
+      return;
+    }
   };
   function revealFrame() {
     // The controls may have scrolled the top of the portrait out of view.
@@ -1215,7 +1307,7 @@
   // A spatial warning is a reason to recheck, never evidence of identity.
   function observation(g, i) {
     const box = g.boxes[i];
-    if (!box) return { label: missing(i) };
+    if (!box) return { label: missing(i, g) };
     const anchor = g.boxes[g.reference];
     const face = detection(i, box);
     const label = proof(i, box);
@@ -1408,7 +1500,8 @@
     }
     return found;
   }
-  function missing(i) {
+  function missing(i, g = current()) {
+    if (g.gaps[i]) return '未关联 · ' + gapLabels[g.gaps[i]];
     if (!state.useDetections) return '未关联 · 可手动圈选';
     const faces = detections(job.rows[i]);
     if (!faces.length) return '未关联 · 无可用检测框';
@@ -1552,8 +1645,12 @@
     for (const [j, face] of choices.entries()) {
       const sample = garment(image, areas[j], scratch);
       if (!sample) continue;
-      const score = similarity(work.anchor, sample);
-      sample.colors.fill(0);
+      let score;
+      try {
+        score = similarity(work.anchor, sample);
+      } finally {
+        sample.colors.fill(0);
+      }
       if (score > high) {
         other = high;
         high = score;
@@ -1619,7 +1716,7 @@
     const scratch = node('canvas');
     scratch.width = 18;
     scratch.height = 12;
-    const targets = frames.filter((i) => !work.g.boxes[i]);
+    const targets = frames.filter((i) => needsBox(work.g, i));
     const count = { missing: 0, conflict: 0, occluded: 0, offline: 0, found: 0 };
     matches.hidden = false;
     moveFind.setAttribute('aria-expanded', 'true');
@@ -1653,12 +1750,18 @@
         if (!choices.length) count.missing++;
         else {
           const photo = await nextPreview(work, i);
-          if (!stillCurrent(work)) return;
-          if (!photo) count.offline++;
-          else {
-            const result = rankMove(work, i, photo, scratch);
-            if (result === 'occluded') work.skipped.push(i);
-            count[result]++;
+          try {
+            if (!stillCurrent(work)) return;
+            if (!photo) count.offline++;
+            else {
+              const result = rankMove(work, i, photo, scratch);
+              if (result === 'occluded') work.skipped.push(i);
+              count[result]++;
+            }
+          } finally {
+            // The review tiles load their own previews. Drop this detached
+            // sampling image even on a stale revision or a failed pixel read.
+            releaseImage(photo);
           }
         }
         progress.value++;
@@ -1716,7 +1819,7 @@
     const g = current(), from = index(), viable = [];
     let uncertain = 0, missing = 0;
     for (const i of frames) {
-      if (g.boxes[i]) continue;
+      if (!needsBox(g, i)) continue;
       const { candidate, usable, ambiguous } = proximity(i);
       if (usable) viable.push({ i, candidate });
       else if (ambiguous) uncertain++;
@@ -1957,11 +2060,12 @@
     faces.replaceChildren();
     const detected = detections(row);
     const nextFrame = frames[position + 1];
-    $('peopleAssist').hidden = box?.intent !== '常规合影' || !frames.some((f) => !g.boxes[f]) ||
+    $('peopleAssist').hidden = box?.intent !== '常规合影' || !frames.some((f) => needsBox(g, f)) ||
       !detected.some((d) => d.n === box.person && d.frontal === true);
-    movePanel.hidden = !state.useDetections || !box || !frames.some(f=>!g.boxes[f]);
+    movePanel.hidden = !state.useDetections || !box || !frames.some(f=>needsBox(g, f));
     if (movePanel.hidden) movePanel.open=false;
-    $('peopleSuggest').hidden = nextFrame == null || !!g.boxes[nextFrame];
+    $('peopleSuggest').hidden = nextFrame == null || !needsBox(g, nextFrame);
+    renderGaps(g, i);
     for (const { n, rect, frontal } of detected) {
       const pick = button('使用检测框 ' + (n + 1) + (frontal === false ? ' · 侧脸' : ''),
         () => assign(rect, n));

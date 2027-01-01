@@ -21,17 +21,28 @@ function visibleRecommendations(indices) {
 
 function tastePairs(candidates, groups, prior, limit = 3) {
   const available = new Set(candidates);
+  // Resolve the whole duplicate set even when filters hide the original.
+  // The visible representative can change between a clarification and a trial.
+  const representatives = new Map();
+  for (const group of groups) {
+    if (group.kind !== 'duplicate') continue;
+    const first = group.indices.find(i => available.has(i));
+    for (const i of group.indices) {
+      representatives.set(i, group.indices[0]);
+      if (i !== first) available.delete(i);
+    }
+  }
+  const canonical = i => representatives.get(i) ?? i;
   const done = new Set();
   for (const { indices } of prior) {
-    const photos = [...indices].sort((a, b) => a - b);
+    const photos = indices.map(canonical).sort((a, b) => a - b);
     for (let i = 0; i < photos.length - 1; i++)
       for (let j = i + 1; j < photos.length; j++) done.add([photos[i], photos[j]].join(','));
   }
   const grouped = groups.filter((g) => g.kind === 'burst' || g.kind === 'similar');
-  for (const g of groups) {
-    if (g.kind !== 'duplicate') continue;
-    const copies = g.indices.filter((i) => available.has(i));
-    for (const i of copies.slice(1)) available.delete(i);
+  function alreadySeen(a, b) {
+    const x = canonical(a), y = canonical(b);
+    return x === y || done.has([Math.min(x, y), Math.max(x, y)].join(','));
   }
   const pairs = [];
   function take(indices, kind, one) {
@@ -42,7 +53,7 @@ function tastePairs(candidates, groups, prior, limit = 3) {
       if (
         last !== undefined &&
         last !== i &&
-        !done.has([Math.min(last, i), Math.max(last, i)].join(','))
+        !alreadySeen(last, i)
       ) {
         pairs.push({ kind, indices: pairs.length % 2 ? [i, last] : [last, i] });
         available.delete(i);
@@ -597,7 +608,7 @@ function styleFactors(factors,ranking) {
         node('small','试用后失去首选 '+regressions+' 组'));
       $('historyWindows').append(card);
     }
-    const reasons={insufficient:'有效比较不足 8 对',overlap:'训练与留出照片重叠或独立组不足',
+    const reasons={insufficient:'独立选择不足 8 组',overlap:'训练与留出照片重叠或独立组不足',
       drift:'近期待选偏好与早期不同',regression:'新排序丢失原本命中的首选',
       noGain:'新排序没有增加命中',unscored:'评分缺失'};
     const model=result.model, stats=model.validation, summary=$('historyDecision');
@@ -752,12 +763,42 @@ function styleFactors(factors,ranking) {
       const card = node('section');
       const verdict = node('strong', labels[info.status]);
       const pair = (field, format) => format(info['base_' + field]) + ' → ' + format(info['candidate_' + field]);
-      card.append(node('b', title), verdict,
+      card.append(node('b', title));
+      if (result.sources.synthetic) card.append(node('small', '合成样本 · 仅验证流程'));
+      card.append(verdict,
         node('small', '有候选规则 ' + info.candidate + ' / ' + info.tested + ' 场'),
         node('span', 'F1　' + pair('f1', rate)),
         node('span', '比片胜率　' + pair('winRate', rate)),
         node('span', '关键漏选　' + pair('criticalMisses', String)),
         node('small', '新增漏选 ' + info.newCriticalMisses + ' 张'));
+      if (info.regressed) card.append(node('strong',
+        info.regressed + ' 场 F1 或胜率下降，沿用基础排序。'));
+      const details = node('details');
+      const summary = node('summary', '逐场核对 · ' + info.folds.length + ' 场');
+      const list = node('ol');
+      summary.setAttribute('aria-label', title + ' · 逐场核对');
+      for (const fold of info.folds) {
+        const item = node('li');
+        const { base, candidate } = fold;
+        const change = field => rate(base[field]) + ' → ' + rate(candidate[field]);
+        const missed = candidate.newCriticalMisses;
+        const fallback = {insufficient:'有效比较不足', overlap:'独立组不足或照片重复',
+          drift:'近期选择与以往不一致'}[fold.fit];
+        const regression = candidate.f1 < base.f1 || candidate.winRate < base.winRate;
+        item.append(
+          node('b', '第 ' + fold.fold + ' 场 · ' + (fold.fit === 'candidate' ? '候选规则' : '回退基础排序')),
+          node('small', '拟合样本 ' + fold.evidence + ' 对 · ' + fold.independent + ' 个独立组'),
+          ...(fallback ? [node('small', fallback)] : []),
+          ...(regression ? [node('strong', '本场有指标下降')] : []),
+          node('span', 'F1　' + change('f1')),
+          node('span', '胜率　' + change('winRate')),
+          node('small', '比片 ' + base.pairs + ' 组 · 名次变化 ' + candidate.movedFrames + ' 张'),
+          node(missed ? 'strong' : 'small', '新增关键漏选 ' + missed + ' 张'),
+        );
+        list.append(item);
+      }
+      details.append(summary, list);
+      card.append(details);
       axes.append(card);
     }
   }
@@ -808,7 +849,8 @@ function styleFactors(factors,ranking) {
       text('holdoutExcluded', '撤回或排除 ' + (e.withdrawn || 0) + ' · 跨场重复 ' +
         (e.sharedAssets || 0) + ' · 未通过复核 ' + (e.notCleared || 0) +
         '（争议 ' + (why.disputed || 0) + '，未完成 ' + (why.unfinished || 0) +
-        '，未授权 ' + (why.noConsent || 0) + '，原因可能重叠）');
+        '，未授权 ' + (why.noConsent || 0) + '，比片来源或状态冲突 ' +
+        (why.comparison || 0) + '，原因可能重叠）');
       for (const [k, label] of Object.entries(genres)) {
         const block = data.genres[k];
         genre.add(new Option(label + ' · ' + block.sessions + ' 场 / ' + block.photographers + ' 人', k));

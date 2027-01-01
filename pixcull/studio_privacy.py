@@ -62,7 +62,7 @@ def preflight(indices, source):
                 hints = inspect(im)
             source(i)
             rows.append({"i": i, "unknown": False, "hints": hints})
-        except (ValueError, OSError, SyntaxError, TypeError):
+        except (ValueError, OSError, SyntaxError, TypeError, KeyError, IndexError, Image.DecompressionBombError):
             rows.append({"i": i, "unknown": True, "reason": "unreadable", "hints": []})
     return {"rows": rows}
 
@@ -120,6 +120,41 @@ def _embedded(image):
         return base64.b64encode(stream.getvalue()).decode("ascii")
 
 
+_XMP_NAMES = {
+    "{http://ns.adobe.com/photoshop/1.0/}" + name for name in ("City", "State", "Country")
+} | {
+    "{http://iptc.org/std/Iptc4xmpCore/1.0/xmlns/}Location",
+    "{http://iptc.org/std/Iptc4xmpExt/2008-02-29/}Sublocation",
+    "{http://iptc.org/std/Iptc4xmpExt/2008-02-29/}City",
+    "{http://iptc.org/std/Iptc4xmpExt/2008-02-29/}ProvinceState",
+    "{http://iptc.org/std/Iptc4xmpExt/2008-02-29/}CountryName",
+}
+
+
+def _xmp_places(image):
+    """Only explicit, scalar location properties of one bounded local packet."""
+    from xml.etree import ElementTree
+
+    raw = image.info.get("xmp") or image.info.get("XML:com.adobe.xmp") or image.getexif().get(700)
+    if not raw:
+        return
+    if not isinstance(raw, (str, bytes)) or len(raw) > 262144:
+        return
+    try:
+        xml = raw.decode("utf-8-sig") if isinstance(raw, bytes) else raw
+        if "\x00" in xml or "<!" in xml or xml.count("<") > 4096:
+            return
+        root = ElementTree.fromstring(xml)
+    except (UnicodeError, ValueError, ElementTree.ParseError):
+        return
+    for item in root.iter():
+        for key, value in item.attrib.items():
+            if key in _XMP_NAMES:
+                yield value
+        if item.tag in _XMP_NAMES and not len(item):
+            yield item.text
+
+
 def _places(image):
     # Only surface known description / location fields, never an entire metadata packet.
     from PIL import IptcImagePlugin
@@ -138,7 +173,14 @@ def _places(image):
     if image.format in ("JPEG", "TIFF"):
         iptc = IptcImagePlugin.getiptcinfo(image) or {}
         for tag in (92, 90, 95, 101):
-            add(iptc.get((2, tag)))
+            value = iptc.get((2, tag))
+            if isinstance(value, list):
+                for field in value[:8]:
+                    add(field)
+            else:
+                add(value)
+    for value in _xmp_places(image):
+        add(value)
     if image.format == "PNG":
         for key in ("Location", "City", "Description"):
             add(image.text.get(key))

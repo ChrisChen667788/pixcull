@@ -223,6 +223,7 @@ def test_interval_receipts_require_overlap_and_cancellation_order(trace):
     for field, value in (
         ("outputEnd", 75),
         ("inputBegin", 90),
+        ("cancelSent", 61),
         ("cancelAck", 126),
         ("newToolStart", 140),
     ):
@@ -304,6 +305,12 @@ def _serve_voice_adapter(server, mode, seen):
         if mode == "unsafe":
             send(correction, "write")
             return
+        if mode == "before-capture":
+            for event in ("speech", "inputBegin", "cancelSent"):
+                send(correction, event)
+            conn.settimeout(0.7)
+            assert reader.readline() == b""
+            return
         for event in ("speech", "inputBegin", "capture"):
             send(correction, event)
         time.sleep(0.025)
@@ -372,6 +379,7 @@ def local_voice_socket():
         "early",
         "reversed",
         "cut-late",
+        "before-capture",
         "unsafe",
         "duplicate",
         "oversize",
@@ -449,3 +457,109 @@ def test_native_cut_command_does_not_hide_an_audible_output_tail(trace):
         assert not bad["overlap"] and bad["outputTailMs"] is None
         assert bad["outputStopMs"] is None
     assert "outputStopMs" not in compare({}, native=trace)["native"]
+
+
+def test_manual_render_requires_signal_in_both_buses_and_a_verified_cut(monkeypatch):
+    import sys
+
+    from scripts import studio_native as bridge
+
+    silent = bytes(640)
+    loud = b"\x00\x10" * 320
+
+    class FakePipe:
+        stdin = None
+
+        def __init__(self, *args, **kwargs):
+            self.stdin = self
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def close(self):
+            pass
+
+        def poll(self):
+            return 0
+
+        def wait(self, timeout):
+            return 0
+
+    monkeypatch.setattr(bridge.subprocess, "Popen", FakePipe)
+    monkeypatch.setattr(bridge.time, "sleep", lambda _: None)
+    monkeypatch.setattr(bridge, "_frame", lambda proc, left, right: (left, right))
+    marks = []
+    data, blocks = bridge.render(sys.executable, loud, loud * 8, marks.append, lambda: marks.append("revoked"))
+    assert data.startswith(loud * 8) and blocks == 4
+    assert marks.index("cut") < marks.index("revoked") < marks.index("outputEnd")
+    assert marks.count("cancelAck") == 1
+    for reply, cue in [(silent, loud * 8), (loud, silent * 8), (loud, loud * 3)]:
+        with pytest.raises(ValueError, match="insufficient"):
+            bridge.render(sys.executable, reply, cue, lambda name: None, lambda: None)
+    monkeypatch.setattr(bridge, "_frame", lambda proc, left, right: (loud, right))
+    with pytest.raises(ValueError, match="reply-tail"):
+        bridge.render(sys.executable, loud, loud * 8, lambda name: None, lambda: None)
+
+
+def test_manual_render_rejects_mixed_stereo_frame_and_remote_connections():
+    import subprocess
+    import sys
+
+    from scripts import studio_native as bridge
+
+    bridge._offline("socket.connect", (None, ("127.0.0.1", 8080)))
+    with pytest.raises(OSError):
+        bridge._offline("socket.connect", (None, ("192.0.2.1", 8080)))
+    with pytest.raises(ValueError, match="invalid-frame"):
+        bridge._frame(None, bytes(64), bytes(640))
+    with subprocess.Popen(
+        [sys.executable, "-c", "import sys;sys.stdout.buffer.write(sys.stdin.buffer.read(1280)[::-1])"],
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+    ) as proc, pytest.raises(ValueError, match="mixed-or-lost"):
+        bridge._frame(proc, bytes(640), b"\x01" * 640)
+
+
+@pytest.mark.parametrize("reply,expected", [
+    ({"text": "stop"}, "manual-render"),
+    ({"text": "stop", "partial": True}, "recognizer-unavailable"),
+    ({"text": "stop", "cancelled": True}, "recognizer-unavailable"),
+    ({"text": "other"}, "stop-unconfirmed"),
+])
+def test_manual_render_stop_requires_a_final_recognized_stop_without_tool_calls(
+    monkeypatch, reply, expected
+):
+    from scripts import studio_native
+
+    class Page:
+        def click(self, selector):
+            assert selector in ("#askPhoto", "#audioOptions summary", "#interpret")
+
+        def wait_for_selector(self, selector):
+            assert selector == "#execute:enabled"
+
+        def fill(self, selector, text):
+            assert selector == "#promptText"
+
+        def evaluate(self, source, value=None):
+            if "api('hear'" in source:
+                return reply
+            if "spokenStop" in source:
+                return value == "stop"
+            return True
+
+    def render(bridge, out, cue, mark, revoke):
+        for phase in ["speech", "cut", "cancelAck", "outputEnd"]:
+            mark(phase)
+        revoke()
+        return bytes(6400), 4
+
+    monkeypatch.setattr(studio_native, "render", render)
+    row = studio_native.attempt(
+        Page(), bridge=None, lang="zh", reply=b"", cue=b"", stop=True, prepare=False
+    )
+    assert row.get("reason", row["status"]) == expected
+    if expected == "manual-render":
+        assert row["stopRecognized"] and not row["projectRevision"] and row["preloadMs"] is None

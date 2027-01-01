@@ -193,6 +193,7 @@ function setMode(next) {
   );
 }
 all('[data-mode]').forEach((b) => (b.onclick = () => setMode(b.dataset.mode)));
+let recentEpoch = 0;
 async function home() {
   if (running || saving) throw Error('请先暂停任务或等候保存');
   remember();
@@ -214,9 +215,30 @@ async function home() {
   space.replaceChildren();
   $('strip').replaceChildren();
   $('big').removeAttribute('src');
-  const projects = await api('recent');
+  // Retire the previous project's resume handler before waiting for disk.
+  const turn = ++recentEpoch;
   const list = $('recent');
+  const retry = $('recentRetry');
+  const focusOnReturn = document.activeElement === retry;
   list.replaceChildren();
+  list.classList.remove('isEmpty');
+  list.setAttribute('aria-busy', 'true');
+  $('resume').hidden = retry.hidden = true;
+  $('resume').onclick = null;
+  text('projectTotal', '正在读取…');
+  let projects;
+  try {
+    projects = await api('recent');
+  } catch {
+    if (turn !== recentEpoch || job) return;
+    text('projectTotal', '未能读取。请重试或直接打开文件夹。');
+    retry.hidden = false;
+    if (!dialog() && focusOnReturn) retry.focus();
+    return;
+  } finally {
+    if (turn === recentEpoch) list.removeAttribute('aria-busy');
+  }
+  if (turn !== recentEpoch || job) return;
   $('resume').hidden = !projects.length;
   text('projectTotal', projects.length ? projects.length + ' 个项目' : '');
   list.classList.toggle('isEmpty', !projects.length);
@@ -247,9 +269,12 @@ async function home() {
     list.append(b);
   }
   const last = storage('pixcull.studio.last');
-  $('resume').onclick = () =>
+  if (projects.length) $('resume').onclick = () =>
     safe(() => openProject(projects.find((p) => p.id === last)?.id || projects[0].id));
+  if (focusOnReturn && document.activeElement === document.body && !dialog())
+    (projects.length ? $('resume') : $('openFolder')).focus();
 }
+$('recentRetry').onclick = () => safe(home);
 $('back').onclick = () => safe(home);
 const cardCheck = createCardCheck();
 $('openFolder').onclick = () => {
@@ -418,9 +443,59 @@ function remember() {
   );
 }
 window.addEventListener('pagehide', remember);
+let openingProject;
+const openingDialog = $('projectOpening');
+function cancelOpening() {
+  const pending = openingProject;
+  if (!pending) return;
+  openingProject = null;
+  pending.controller.abort();
+  openingDialog.close();
+  if (!$('home').hidden) {
+    // Creation may have succeeded. Refresh recents without recreating the project.
+    $('openFolder').focus();
+    safe(home);
+  }
+}
+$('openingCancel').onclick = cancelOpening;
+openingDialog.oncancel = (e) => { e.preventDefault(); cancelOpening(); };
+$('openingRetry').onclick = () => {
+  if (openingProject?.failed) safe(() => openProject(openingProject.id));
+};
 async function openProject(id, start = performance.now()) {
+  if (openingProject?.id === id && !openingProject.failed) return;
+  openingProject?.controller.abort();
+  const pending = { id, controller: new AbortController() };
+  openingProject = pending;
   if (job?.id !== id) {stopVoice();resetStopExamples();}
-  const next = await api('open', { id });
+  text('openingTitle', '正在打开项目');
+  text('openingDetail', '正在读取照片清单和选片进度…');
+  text('openingCancel', '取消打开');
+  $('openingRetry').hidden = true;
+  if (!openingDialog.open) openingDialog.showModal();
+  $('openingCancel').focus();
+  const timer = setTimeout(() => {
+    if (openingProject === pending)
+      text('openingDetail', '仍在读取项目。可以取消等待，稍后从最近项目继续。');
+  }, 3500);
+  let next;
+  try {
+    next = await api('open', { id }, pending.controller.signal);
+  } catch (err) {
+    if (openingProject !== pending) return;
+    pending.failed = true;
+    text('openingTitle', '暂时无法打开项目');
+    text('openingDetail', err.message || '请检查目录是否仍可访问。');
+    text('openingCancel', '返回');
+    $('openingRetry').hidden = false;
+    $('openingRetry').focus();
+    return;
+  } finally {
+    clearTimeout(timer);
+  }
+  if (openingProject !== pending) return;
+  openingProject = null;
+  openingDialog.close();
   if (next.missing?.length) {
     setMode(next.mode);
     uploadTarget = id;
@@ -464,6 +539,10 @@ async function openProject(id, start = performance.now()) {
   if (job.prompt && !job.task) {
     text('batch', '本批共 ' + job.total + ' 张。可按场景、数量和质量要求进行本机筛选。');
     $('ask').showModal();
+  } else if (!dialog()) {
+    // The modal opener lives on the now-hidden home screen. Restore a real
+    // keyboard target without scrolling away from the remembered position.
+    (detail ? $('detailView') : viewport).focus({ preventScroll: true });
   }
 }
 async function dismiss(open) {
@@ -471,6 +550,10 @@ async function dismiss(open) {
   job.prompt = false;
   $('ask').close();
   if (open) settings();
+  else if (job && !dialog()) {
+    // The launcher can be hidden once a large folder opens.
+    (detail ? $('detailView') : viewport).focus({ preventScroll: true });
+  }
 }
 $('later').onclick = () => safe(() => dismiss(false));
 $('now').onclick = () => safe(() => dismiss(true));
@@ -1363,11 +1446,18 @@ function describe() {
   );
 }
 function fill(cfg) {
+  const missingFaces = job?.faceAssets === false;
+  $('faceAssetNote').hidden = !missingFaces;
+  for (const key of ['front', 'eyesOn', 'blurOn', 'laugh', 'sharp', 'group']) {
+    $(key).disabled = missingFaces;
+    if (missingFaces) $(key).setAttribute('aria-describedby', 'faceAssetNote');
+    else $(key).removeAttribute('aria-describedby');
+  }
   for (const [k, value] of Object.entries(cfg)) {
     if (names[k]) {
       $(k + 'On').checked = !!value;
       $(k).value = value || 2;
-      $(k).disabled = !value;
+      $(k).disabled = !value || $(k + 'On').disabled;
     } else if (typeof value === 'boolean') $(k).checked = value;
     else $(k).value = value ?? '';
   }

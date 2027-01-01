@@ -1,0 +1,89 @@
+{
+  "scope": "Synthetic speech. Cold ASR processes, not a cold OS or live mic. A = previous working tree, B = updated. zh-fast, first command of four.",
+  "normal": {
+    "n": 6,
+    "ms": {
+      "A": [
+        5702,
+        4246,
+        3769,
+        3193,
+        3237,
+        2667
+      ],
+      "B": [
+        3152,
+        1525,
+        1535,
+        1313,
+        1876,
+        1543
+      ]
+    },
+    "medianMs": {
+      "A": 3503.0,
+      "B": 1539.0
+    },
+    "faster": 6,
+    "equalTranscripts": true,
+    "changePercent": -56.1
+  },
+  "timingRequested": {
+    "n": 4,
+    "ms": {
+      "A": [
+        3867,
+        1843,
+        1863,
+        1813
+      ],
+      "B": [
+        1064,
+        1038,
+        1185,
+        1102
+      ]
+    },
+    "medianMs": {
+      "A": 1853.0,
+      "B": 1083.0
+    },
+    "faster": 4,
+    "equalTranscripts": true,
+    "changePercent": -41.6
+  },
+  "workbenchCold": [
+    {
+      "decodeMs": 6074,
+      "previewMs": 8858,
+      "stopped": true
+    },
+    {
+      "decodeMs": 2486,
+      "previewMs": 5210,
+      "stopped": true
+    },
+    {
+      "decodeMs": 2567,
+      "previewMs": 5276,
+      "stopped": true
+    }
+  ],
+  "workbenchPreloaded": {
+    "en": {
+      "decodeMs": 989,
+      "previewMs": 2753,
+      "stop": true
+    },
+    "ja": {
+      "decodeMs": 648,
+      "previewMs": 2109,
+      "stop": true
+    },
+    "zh": {
+      "decodeMs": 1288,
+      "previewMs": 3961,
+      "stop": true
+    }
+  }
+}

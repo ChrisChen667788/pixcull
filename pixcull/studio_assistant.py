@@ -10,8 +10,9 @@ from pathlib import Path
 
 from pixcull import studio_profiles as profiles
 from pixcull import studio_usage as usage
-from pixcull.studio_budget import allowance, dispatch
-from pixcull.studio_models import ModelError, models, settings
+from pixcull.studio_budget import allowance, dispatch, waits
+from pixcull.studio_models import LOCAL, ModelError, endpoint, models, settings
+from pixcull.studio_proof import token
 
 # Every possible output is mapped locally and still goes through preview.
 ACTIONS = {
@@ -70,22 +71,50 @@ def _query(config, prompt):
 
 
 _sessions = {}
+# Allow one final, read-only handoff after the secret has been dropped.
+# Never keep the authorization, endpoint path, prompt or returned command here.
+_statements = {}
 _session_lock = threading.Lock()
 
 
 def _forget(handle):
     with _session_lock:
         _sessions.pop(handle, None)
+        _statements.pop(token(handle), None)
+
+
+def _final_statement(handle, session):
+    now = time.monotonic()
+    for key, row in list(_statements.items()):
+        if row["expires"] <= now:
+            del _statements[key]
+    if len(_statements) >= 16:
+        del _statements[next(iter(_statements))]
+    _statements[token(handle)] = {
+        "root": session["root"],
+        "project": session["project"],
+        "uid": session["config"].get("uid"),
+        "version": session["config"].get("version"),
+        "expires": min(session["expires"], now + 60),
+        "pool": usage.summary(session),
+    }
 
 
 def _revoke(root, uid):
     with _session_lock:
+        for key, row in list(_statements.items()):
+            if row["root"] == root and row["uid"] == uid:
+                del _statements[key]
         for handle, s in list(_sessions.items()):
             if s["root"] == root and s["config"].get("uid") == uid:
                 del _sessions[handle]
 
 
 def _probe(req, root):
+    # Check the destination before resolving a stored credential or reserving budget.
+    target = endpoint(req["config"].get("endpoint", "").strip().rstrip("/"))
+    if target.hostname not in LOCAL and req.get("allowSynthetic") is not True:
+        raise ModelError("请先确认合成指令的发送范围和可能产生的费用", code="consent_required")
     cfg = profiles.resolve(root, req["config"])
     if cfg["role"] == "vision":
         raise ModelError("仅限识图检测的配置不能启用指令")
@@ -249,8 +278,9 @@ def _vision_check(req, root):
                 root,
                 cfg | {"_usage": attempt.observe},
                 query,
-                "Return JSON only with field intent equal to left or right.",
-                "Which half of the image contains the red square?",
+                'Reply using only a JSON object with one field "intent". '
+                'Its value must be "left" or "right".',
+                "Where is the red square in this image? Give the side relative to the image center.",
                 schema,
                 generated=stream.getvalue(),
             )
@@ -294,7 +324,6 @@ def _prompt(req):
 
 def _preview(session, req, prompt):
     from pixcull.studio_models import _body
-    from pixcull.studio_proof import token
 
     cfg = session["config"]
     secret = cfg.get("secret")
@@ -334,7 +363,9 @@ def translate(req, root, write):
     ):
         return profiles.manage(root, req, write, _revoke)
     if action == "modelBudget":
-        return {"budget": allowance(root, settings(req["config"]))}
+        config = req["config"]
+        cfg = settings(config, listing=not config.get("model"))
+        return {"budget": allowance(root, cfg) if cfg["model"] else None, "waits": waits(root, cfg)}
     if action == "listModels":
         cfg = profiles.resolve(root, req["config"], listing=True)
         # A provider can paginate the list. Revocation between pages must
@@ -347,6 +378,9 @@ def translate(req, root, write):
         with _session_lock:
             if _owned(_sessions.get(req["handle"]), req, root):
                 del _sessions[req["handle"]]
+            key = token(req["handle"])
+            if _owned(_statements.get(key), req, root):
+                del _statements[key]
         return {}
     from pixcull import studio_budget
 
@@ -373,7 +407,23 @@ def translate(req, root, write):
             if s:
                 rule = allowance(root, s["config"])
                 available = min(s["remaining"], rule["available"]) if rule else s["remaining"]
+                if not available and req.get("statement") is True and not s["busy"]:
+                    del _sessions[req["handle"]]
+                    return {"valid": False, "statement": usage.summary(s)}
                 return {"valid": bool(available), "remaining": available}
+            if req.get("statement") is True:
+                key = token(req.get("handle"))
+                row = _statements.get(key)
+                if _owned(row, req, root):
+                    del _statements[key]
+                    if row["expires"] > time.monotonic():
+                        # Profile rotation in a different process does not
+                        # broadcast to this session's in-memory cache.
+                        try:
+                            profiles.check_version(root, row)
+                        except ModelError:
+                            return {"valid": False}
+                        return {"valid": False, "statement": row["pool"]}
             return {"valid": False}
     prompt = _prompt(req)
     with profiles.LOCK, _session_lock:
@@ -411,6 +461,8 @@ def translate(req, root, write):
             if current and current["remaining"] == 0:
                 # Do not retain the secret until the page acknowledges the last request.
                 del _sessions[req["handle"]]
+                if req.get("usage") is True:
+                    _final_statement(req["handle"], current)
     if not current:
         raise ValueError("本次授权已失效，请重新检测个人模型")
     if not ACTIONS[intent]:
@@ -485,6 +537,8 @@ def speech_text(raw):
 
 
 _WHISPER_HINTS = {
+    # An explicit local option. Never replay audio on a second recognizer.
+    "zh-fast": ("zh", "中文摄影指令。选片、精选、张数、上一张、下一张、过曝与欠曝筛选、闭眼、放大、撤销、停止收音。"),
     "ja": (
         "ja",
         "写真の選別、厳選、重複、未設定、編集済み、目つぶりを除く、ピンぼけ、白飛び、"
@@ -530,8 +584,16 @@ def hear(request):
     if key is not None and state is None:
         return cancelled()
     samples = np.frombuffer(raw, dtype="<i2").astype("float32") / 32768
-    if state and partial and not turns.start_caption(state, loading="streamOffset" not in request):
-        return cancelled()
+    if state and partial:
+        from pixcull.studio_recognizer import chinese, recognizer
+
+        decoder = chinese if lang == "zh" else recognizer
+        if not turns.start_caption(
+            state,
+            loading="streamOffset" not in request,
+            load_budget=decoder.preload_timeout if not decoder.warm else decoder.timeout,
+        ):
+            return cancelled()
     if state and not partial:
         try:
             if not turns.finish(state):
@@ -542,7 +604,8 @@ def hear(request):
     try:
         if "streamOffset" in request:
             return turns.extend(state, samples, request["streamOffset"])
-        return _decode(
+        timing = {} if request.get("measureVoice") is True else None
+        reply = _decode(
             samples,
             directory,
             lang,
@@ -550,7 +613,11 @@ def hear(request):
             state,
             field_cue=request.get("fieldCue") is True,
             count_cue=request.get("countCue") is True,
+            timing=timing,
         )
+        if timing and not reply.get("cancelled"):
+            reply["timing"] = timing
+        return reply
     finally:
         if state and partial:
             turns.end_caption(state)
@@ -558,7 +625,9 @@ def hear(request):
             turns.end(key, state)
 
 
-def _decode(samples, directory, lang, partial, state, *, field_cue=False, count_cue=False):
+def _decode(
+    samples, directory, lang, partial, state, *, field_cue=False, count_cue=False, timing=None
+):
     from pixcull.studio_recognizer import (
         RecognitionCancelledError,
         RecognitionInterruptedError,
@@ -597,6 +666,7 @@ def _decode(samples, directory, lang, partial, state, *, field_cue=False, count_
                 samples,
                 cancel_event=state.cancelled if state else None,
                 on_ready=ready,
+                timing=timing,
                 path_or_hf_repo=str(directory),
                 language=language,
                 temperature=0.0,
@@ -606,7 +676,8 @@ def _decode(samples, directory, lang, partial, state, *, field_cue=False, count_
             )["text"]
         else:
             result = chinese.transcribe(
-                samples, cancel_event=state.cancelled if state else None, on_ready=ready
+                samples, cancel_event=state.cancelled if state else None, on_ready=ready,
+                timing=timing,
             )["text"]
         if not isinstance(result, str):
             raise ValueError

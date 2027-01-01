@@ -442,6 +442,7 @@ function drawRecipe() {
   text('turn', '旋转 ' + (recipe.rotate || 0) * 90 + '°');
 }
 function loadRecipe() {
+  brushMotion = pendingNudge = null;
   comparisonPreview = null;
   ++previewEpoch;
   clearTimeout(previewTimer);
@@ -464,6 +465,8 @@ function loadRecipe() {
 const previewClient = Array.from(crypto.getRandomValues(new Uint8Array(16)),
   b=>b.toString(16).padStart(2,'0')).join('');
 function previewEdit() {
+  if (!sameBrush(pendingNudge)) pendingNudge = null;
+  if (!sameBrush(brushMotion)) brushMotion = null;
   drawCurve();
   refreshLayerEntry();
   editDrafts.set(draftKey(active), {
@@ -487,6 +490,8 @@ function previewEdit() {
         });
         if (epoch !== previewEpoch || !detail) return;
         if (!response.ok) {
+          if (pendingNudge) text('maskKeys', '预览失败，未移动选区。请重新预览。');
+          pendingNudge = brushMotion = null;
           displayResult('预览失败 · 尚未保存');
           throw Error((await response.json()).error);
         }
@@ -495,7 +500,15 @@ function previewEdit() {
         if (previewURL) URL.revokeObjectURL(previewURL);
         previewURL = URL.createObjectURL(blob);
         $('big').src = previewURL;
+        const frame = readBrushMotion(response.headers.get('X-PixCull-Brush'));
+        brushMotion = frame;
+        const step = pendingNudge;
+        pendingNudge = null;
         displayResult('调整预览 · 尚未保存');
+        if (sameBrush(step)) {
+          if (frame) nudgeBrush(step.mask, step.dx, step.dy, frame.matrix);
+          else text('maskKeys', '未能核对裁切坐标，未移动选区。请重新预览。');
+        }
       }),
     150,
   );
@@ -600,23 +613,38 @@ $('renderOut').addEventListener('close', () => {
   $('locationRows').replaceChildren();
   text('locationNote', '');
 });
-let locationTurn = 0;
+let locationTurn = 0, locationOrigin;
+function clearLocationValues() {
+  const box = $('locationValues');
+  for (const image of box.querySelectorAll('img')) image.removeAttribute('src');
+  box.replaceChildren();
+}
 function hideLocation() {
   ++locationTurn;
-  $('locationValues').replaceChildren();
+  clearLocationValues();
+  locationOrigin = null;
   $('locationDetail').hidden = true;
 }
-$('locationHide').onclick = hideLocation;
+$('locationHide').onclick = () => {
+  const origin = locationOrigin;
+  hideLocation();
+  if (origin?.isConnected) origin.focus();
+};
+window.addEventListener('pagehide', hideLocation);
 $('locationSheet').addEventListener('toggle', () => {
-  if (!$('locationSheet').open) hideLocation();
+  if (!$('locationSheet').open) {
+    ++privacyEpoch;
+    hideLocation();
+  }
 });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) hideLocation();
 });
 $('renderOut').addEventListener('close', hideLocation);
-async function revealLocation(i) {
+async function revealLocation(i, origin) {
   if (!validOutputReview() || !outputReview.indices.includes(i)) return;
   hideLocation();
+  locationOrigin = origin;
   const ticket = locationTurn;
   const current = () => ticket === locationTurn && $('renderOut').open && $('locationSheet').open &&
     !document.hidden && sameOutputScope(outputReview);
@@ -638,9 +666,10 @@ async function revealLocation(i) {
       image.src = 'data:image/jpeg;base64,' + result.thumbnail;
       values.append(image);
     } else values.append(node('small','未读到可展示的内嵌缩略图'));
-    $('locationHide').focus();
+    // Never move focus back to a private result after the user moved on.
+    if (document.activeElement === origin) $('locationHide').focus();
   } catch (e) {
-    if (current()) values.textContent = e.message;
+    if (current()) values.textContent = '未能读取这张照片。请核对原片是否可用后重试。';
   }
 }
 $('locationStrip').onclick = () => {
@@ -656,7 +685,8 @@ $('locationCheck').onclick = () =>
     if (!validOutputReview()) return;
     hideLocation();
     const result = await api('locationReview', { indices: outputReview.indices });
-    if (t !== privacyEpoch || job.id !== project) return;
+    if (t !== privacyEpoch || job?.id !== project || !$('renderOut').open ||
+        !$('locationSheet').open || document.hidden || !sameOutputScope(outputReview)) return;
     const box = $('locationRows');
     box.replaceChildren();
     const terms = {
@@ -683,7 +713,7 @@ $('locationCheck').onclick = () =>
       const line = node('div', null, 'pcRow');
       line.append(node('span',job.rows[row.i].name + ' · ' + hint));
       if (!row.unknown) {
-        const reveal = button('本机显示详情', () => revealLocation(row.i));
+        const reveal = button('本机显示详情', () => revealLocation(row.i, reveal));
         reveal.setAttribute('aria-label', '本机显示第 ' + (row.i+1) + ' 张的位置和描述');
         line.append(reveal);
       }
@@ -1832,7 +1862,7 @@ async function interpret(prior = null) {
     if (!plan && voiceDraft)
       throw Error('语音仅在本机解析。未识别此指令，请使用示例或清空后键入新指令。');
     if (!plan && routedHandle()) {
-      const handle = routedHandle();
+      const handle = routedHandle(), statementScope = routeKey();
       const session = [...modelSessions.values()].find((s) => s.handle === handle);
       const wait = session && remainingWait(session);
       if (wait)
@@ -1849,12 +1879,18 @@ async function interpret(prior = null) {
       } finally {
         const entry = [...modelSessions].find(([, s]) => s.handle === handle);
         if (entry) {
-          const status = await api('modelSession', { handle }).catch(() => null);
+          const status = await api('modelSession', { handle, statement: true }).catch(() => null);
           if (modelSessions.get(entry[0]) === entry[1]) {
             if (status?.remaining) entry[1].remaining = status.remaining;
             else {
               clearTimeout(entry[1].timer);
               modelSessions.delete(entry[0]);
+              if(status?.statement && request===epoch && $('copilot').open &&
+                statementScope===routeKey() && !status.valid) {
+                lastStatement={scope:statementScope, pool:status.statement};
+                // An explicit route keeps its expired handle (local only).
+                // The default provider, when exhausted, is cleared below.
+              }
               api('forget', { handle }).catch(() => {});
               if (provider===handle)provider = false;
             }
@@ -1937,9 +1973,30 @@ async function interpret(prior = null) {
 let preparingVoice = null,
   lastPreparation = null;
 const preparedVoices = new Map();
+function voiceLoadInfo(stats) {
+  const panel = $('voiceLoadInfo'), parts = $('voiceLoadParts');
+  panel.hidden = true;
+  panel.open = false;
+  parts.replaceChildren();
+  text('voiceLoadTotal', '');
+  if (!stats || !Number.isSafeInteger(stats.totalMs) || stats.totalMs < 0) return;
+  const seconds = ms => ms < 10 ? '不到 0.01 秒' : (ms / 1000).toFixed(2) + ' 秒';
+  text('voiceLoadTotal', (stats.cold ? '首次加载' : '复用已加载模型') + ' · ' + seconds(stats.totalMs));
+  let rest = stats.totalMs;
+  for (const [key, label] of [['startupMs','进程启动'], ['importsMs','载入识别库'], ['weightsMs','模型准备']]) {
+    const ms = stats[key];
+    if (!Number.isSafeInteger(ms) || ms < 0 || ms > rest || (!ms && key === 'startupMs')) continue;
+    parts.append(node('dt', label), node('dd', seconds(ms)));
+    rest -= ms;
+  }
+  if (rest > 0 || !parts.childElementCount)
+    parts.append(node('dt', '其他准备时间'), node('dd', seconds(rest)));
+  panel.hidden = false;
+}
 function prepareLabel() {
   if (preparingVoice) return;
   const loaded = preparedVoices.get($('speechLanguage').value);
+  voiceLoadInfo(loaded?.timing);
   text('prepareVoice', loaded ? '重新检查' : '预加载模型');
   text(
     'prepareStatus',
@@ -1955,6 +2012,7 @@ function prepareLabel() {
 $('speechLanguage').onchange = () => {
   lastPreparation = null;
   prepareLabel();
+  if (whisperAvailable) describeSpeechEngine();
   if (stopExamples.length !== 1) renderStopSetup();
 };
 function voiceTurnId() {
@@ -1999,6 +2057,7 @@ $('prepareVoice').onclick = async () => {
   lastPreparation = preparingVoice = request;
   const started = performance.now();
   updateAudioDesk();
+  voiceLoadInfo(null);
   $('voicePreparation').dataset.loading = 'true';
   $('prepareVoice').setAttribute('aria-keyshortcuts', 'Escape');
   text('prepareVoice', '取消加载');
@@ -2075,6 +2134,7 @@ function endSpeechRequest(session, cancel = true, receipt = false) {
   if (!session) return;
   const key = session.turnId;
   session.turnId = null;
+  session.stopCue = null;
   clearTimeout(session.speechDeadline);
   session.speechDeadline = null;
   // Close both HTTP readers. The separate cancellation request must
@@ -2116,10 +2176,12 @@ function showSpeechWait(session) {
   const key = session.turnId;
   const expire = () => {
     if (voiceSession === session && session.turnId === key)
-      retryCount('本机识别超时，已停止收音。这句话没有执行，请重新说或改用文字。');
+      retryCount(session.language === 'zh' && !preparedVoices.has('zh')
+        ? '本机识别超时，已停止收音。这句话没有执行。可先在语音设置中加载本机模型，或改用文字。'
+        : '本机识别超时，已停止收音。这句话没有执行，请重新说或改用文字。');
   };
   session.speechDeadline = setTimeout(expire, maxRecognitionMs);
-  text('voiceWaitLabel', '本机识别中');
+  text('voiceWaitLabel', session.language === 'zh-fast' ? '中文快速识别中' : '本机识别中');
   $('voiceWait').hidden = false;
   $('voiceWait').scrollIntoView({ block: 'nearest' });
   text('voiceElapsed', '0 秒');
@@ -2381,6 +2443,14 @@ $('readVoice').onchange = () => {
 };
 let whisperAvailable = false,
   languageRequest = 0;
+function describeSpeechEngine() {
+  const language = $('speechLanguage').value;
+  text('speechNote', language === 'zh-fast'
+    ? '本机 Whisper · 适合短指令。请核对张数和筛选条件，识别不准时切回中文。'
+    : language === 'zh'
+      ? '中文使用 Paraformer。想缩短启动等待可选「中文 · 快速」。'
+      : '使用本机 Whisper。停止收音后可更改。');
+}
 async function checkSpeechLanguages() {
   const serial = ++languageRequest;
   const capabilities = await api('voiceLanguages').catch(() => null);
@@ -2391,14 +2461,10 @@ async function checkSpeechLanguages() {
   if (!whisperAvailable) select.value = 'zh';
   select.disabled = !whisperAvailable || !!preparingVoice;
   prepareLabel();
-  text(
-    'speechNote',
-    whisperAvailable
-      ? '中文使用 Paraformer，其他语言使用本机 Whisper。停止收音后可更改。'
-      : capabilities
-        ? '当前仅中文。多语种需在本机配置 MLX Whisper，仍可直接输入文字。'
-        : '暂时无法检查多语种模型。重新展开此区域可重试。',
-  );
+  if (whisperAvailable) describeSpeechEngine();
+  else text('speechNote', capabilities
+    ? '当前仅中文。快速与多语种识别需配置本机 MLX Whisper，仍可直接输入文字。'
+    : '暂时无法检查多语种模型。重新展开此区域可重试。');
 }
 $('audioOptions').addEventListener('toggle', () => {
   if ($('audioOptions').open && !voiceSession) checkSpeechLanguages();
@@ -2695,6 +2761,36 @@ function spokenStop(raw, partial = false) {
     )
   );
 }
+// A recognizer can replace the start of a command in its final hypothesis.
+// Carry just one cue category over the next boundary, never the transcript.
+function stopFragment(session, raw, partial = false) {
+  const prior = session.stopCue;
+  session.stopCue = null;
+  const s = raw.normalize('NFKC').trim().toLowerCase().replace(/\s+/g, ' ');
+  const words = s.replace(/[\s，,、。.!?]+/g, '');
+  // Only combine adjacent captions of this turn. Keep noun boundaries:
+  // '麦克风降噪' and 'mic stand' are not instructions to end input.
+  const zh = s.replace(/(?<=\p{Script=Han}) (?=\p{Script=Han})/gu, '')
+    .replace(/^(?:嗯|呃|啊)[,、。 ]*/, '');
+  if (prior === 'off-zh' &&
+      /^(?:[麦麥]克[风風]|[录錄]音|收音|[语語]音[输輸]入)(?:吧|了)?(?=$|[\s,。.!?、])/.test(zh)) return true;
+  if (prior === 'input-ja' && /^入力(?:を|は)?(?:いったん|一旦|すぐ)?(?:切って|きって|とめて|止めて|ミュートして|オフにして)/.test(words)) return true;
+  if (prior === 'verb-en' &&
+      /^(?:(?:the|my) )?mic(?:rophone)?(?=$|[,.!?]| (?:please|now|and|then)\b)/.test(s)) return true;
+  if (prior === 'mic-zh' &&
+      /^(?:请|請|麻烦|麻煩|帮我|幫我)?(?:先|立即)?(?:[关關](?:一下|了|掉|闭|閉)|静音|靜音|停一下)(?:吧|了)?(?:$|[\s,，。.!?、])/.test(zh)) return true;
+  if (prior === 'mic-ja' && /^(?:を|は)?(?:いったん|一旦|すぐ)?(?:切って|きって|とめて|止めて|ミュートして|オフにして)/.test(words)) return true;
+  if (prior === 'mic-en' && /^(?:mic(?:rophone)?|listening|recording)\b/.test(s)) return true;
+  if (partial) {
+    if (/(?:[麦麥]克[风風]|[录錄]音|收音|[语語]音[输輸]入)$/.test(words)) session.stopCue = 'mic-zh';
+    else if (/(?:マイク(?:の入力)?|音声入力|音声認識|録音)(?:を|は)?$/.test(words)) session.stopCue = 'mic-ja';
+    else if (/\b(?:mute|turn off|switch off) (?:the|my)$/.test(s)) session.stopCue = 'mic-en';
+    else if (/^(?:[请請]|帮我|幫我|麻烦|麻煩)?(?:先|立即)?[关關](?:掉|闭|閉)$/.test(words)) session.stopCue = 'off-zh';
+    else if (/マイクの$/.test(words)) session.stopCue = 'input-ja';
+    else if (/^(?:please )?(?:mute|turn off|switch off)[,.!?]?$/.test(s)) session.stopCue = 'verb-en';
+  }
+  return false;
+}
 function stopVoice(message = '') {
   cancelPreparation();
   ++deviceRequest;
@@ -2954,6 +3050,7 @@ function beginCapture(training) {
           session.incremental = preparedVoices.get(session.language)?.streaming === true;
           session.sentFrames = 0;
           session.captionFailed = false;
+          session.stopCue = null;
           session.proposedCount = 0;
           session.anchor = snapshot();
           session.acceptedTurn=null;
@@ -3019,7 +3116,7 @@ function beginCapture(training) {
                 if (!pendingFinal && (!listening || session.paused)) return;
                 // Even an out-of-sequence decoder reply may only stop the
                 // current turn. It must never advance the caption cursor.
-                if (spokenStop(result.text, true))
+                if (spokenStop(result.text, true) || stopFragment(session, result.text, true))
                   return voiceToKeyboard('已听到停止收音指令。语音和待确认的操作已取消。');
                 if (incremental) {
                   if (result.nextOffset !== through * 1024) throw Error('字幕顺序已变');
@@ -3041,6 +3138,7 @@ function beginCapture(training) {
                   // A later ordinary caption must not erase this gap.
                   if (!verified && voiceSession === session && seq === epoch) {
                     session.captionFailed = true;
+                    session.stopCue = null;
                     if (listening) {
                       text('partialSpeech', '');
                       text('listening', '字幕中断 · 本句只响应停止口令');
@@ -3088,6 +3186,10 @@ function beginCapture(training) {
             if (!verified)
               return retryCount('未能核对停止指令，已停止收音。这句没有执行，请重新说或改用文字。');
           }
+          // A verified late caption can complete the final stop cue. Do this
+          // only after the same-turn check, before releasing the microphone.
+          if (!stop && !result.cancelled && stopFragment(session, result.text))
+            return voiceToKeyboard('已听到停止收音指令。语音和待确认的操作已取消。');
           endSpeechRequest(session, false);
           if (result.cancelled) {
             text('listening', readyToListen(session));
@@ -3357,20 +3459,71 @@ $('maskCenter').onclick = () => {
     feather: +$('feather').value / 100, amount: +$('power').value,
   });
 };
+let brushMotion = null, pendingNudge = null;
+function lastBrush() {
+  const layer = recipe.masks?.at(-1);
+  return layer?.parts?.at(-1) || layer;
+}
+function brushKey(mask) {
+  return JSON.stringify([job.id, job.revision, active, mask.anchor,
+    recipe.rotate, recipe.mirror, recipe.aspect, recipe.x, recipe.y, recipe.straighten]);
+}
+function sameBrush(item) {
+  return !!item && !!job && item.mask === lastBrush() && item.key === brushKey(item.mask);
+}
+function readBrushMotion(raw) {
+  const mask = lastBrush();
+  if (!raw || !mask?.anchor) return null;
+  try {
+    const matrix = JSON.parse(raw);
+    if (!Array.isArray(matrix) || matrix.length !== 6 || !matrix.every(Number.isFinite)) return null;
+    if (Math.abs(matrix[0] * matrix[4] - matrix[1] * matrix[3]) < 1e-12) return null;
+    return {mask, key: brushKey(mask), matrix};
+  } catch { return null; }
+}
+function nudgeBrush(mask, dx, dy, [a,b,c,d,e,f]) {
+  const det = a * e - d * b;
+  const x = (e * (mask.x - c) - b * (mask.y - f)) / det;
+  const y = (a * (mask.y - f) - d * (mask.x - c)) / det;
+  const clamp = n => Math.max(0, Math.min(1, n));
+  // A centre previously outside a crop must not snap onto a new subject.
+  const travel = (n, step) => step < 0 ? Math.max(step, -Math.max(0, n))
+    : Math.min(step, Math.max(0, 1 - n));
+  dx = travel(x, dx);
+  dy = travel(y, dy);
+  const nextX = mask.x + a * dx + b * dy, nextY = mask.y + d * dx + e * dy;
+  if (nextX < -1e-8 || nextX > 1+1e-8 || nextY < -1e-8 || nextY > 1+1e-8 || (!dx && !dy)) {
+    text('maskKeys', '已到选区边界。可还原裁切后再调整。');
+    return;
+  }
+  mask.x = clamp(nextX);
+  mask.y = clamp(nextY);
+  text('maskKeys', '上一笔中心 ' + (100 * (x + dx)).toFixed(1) + '% × ' +
+    (100 * (y + dy)).toFixed(1) + '% · 方向键移动，Shift 加快');
+  previewEdit();
+}
 $('maskCenter').onkeydown = (event) => {
   const dir = { ArrowLeft:[-1,0], ArrowRight:[1,0], ArrowUp:[0,-1], ArrowDown:[0,1] }[event.key];
   if (!dir) return;
   event.preventDefault();
   event.stopPropagation();
-  const layer = recipe.masks?.at(-1);
-  const mask = layer?.parts?.at(-1) || layer;
-  if (!mask) return;
-  const step = event.shiftKey ? 0.05 : 0.005;
-  for (const [axis, delta] of [['x', dir[0]], ['y', dir[1]]]) {
-    if (delta) mask[axis] = Math.max(0, Math.min(1, mask[axis] + delta * step));
+  const mask = lastBrush();
+  if (!mask || !detail) return;
+  if ($('before').getAttribute('aria-pressed') === 'true') {
+    text('maskKeys', '正在查看原图。请返回调整后再移动选区。');
+    return;
   }
-  text('maskKeys', '上一笔中心 ' + (100 * mask.x).toFixed(1) + '% × ' +
-    (100 * mask.y).toFixed(1) + '% · 方向键移动，Shift 加快');
+  const step = event.shiftKey ? 0.05 : 0.005;
+  const dx = dir[0] * step, dy = dir[1] * step;
+  if (!mask.anchor) return nudgeBrush(mask, dx, dy, [1,0,0,0,1,0]);
+  if (sameBrush(brushMotion)) return nudgeBrush(mask, dx, dy, brushMotion.matrix);
+  if (sameBrush(pendingNudge)) {
+    pendingNudge.dx += dx;
+    pendingNudge.dy += dy;
+    return;
+  }
+  pendingNudge = {mask, key: brushKey(mask), dx, dy};
+  text('maskKeys', '正在核对旋转和裁切后的选区位置…');
   previewEdit();
 };
 $('maskUndo').onclick = () => {

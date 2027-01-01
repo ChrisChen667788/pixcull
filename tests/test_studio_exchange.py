@@ -1322,3 +1322,96 @@ def test_agreeing_votes_still_surface_opposed_field_proposals(
     )
     act("undo")
     assert act("exchangePreview", feedback=b)["rows"][1]["status"] == "review"
+
+
+def test_rematch_reused_bib_two_real_packages_round_trip_without_cross_delivery(stage):
+    import hashlib
+
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import padding, rsa
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+    original, act = stage
+    devices = []
+    for race, person in [("预赛", "P1"), ("重赛", "P2")]:
+        private = rsa.generate_private_key(public_exponent=65537, key_size=3072)
+        public = private.public_key().public_bytes(
+            serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
+        )
+        label = hashlib.sha256(public).hexdigest()
+        act("deviceEnroll", role="media", device=label, name="媒体席",
+            pairing={"schema": "pixcull.pair.v1", "publicKey": base64.b64encode(public).decode()},
+            confirm=True, scope=[race, "甲", person])
+        devices.append((label, private))
+    args = {
+        "kind": "sport", "itemOrder": act("open")["itemOrder"], "cap": 2,
+        "roster": "T1,预赛,甲,1,007,P1,1,已授权\nT2,重赛,甲,1,007,P2,1,已授权",
+        "choices": "T1,1,A,P,入选,已核号,冲线,P1,\nT2,2,B,Q,入选,已核号,起跑,P2,",
+    }
+    before = [p.read_bytes() for p in sorted(original.glob("*.jpg"))]
+    audit = []
+    for i, (label, private) in enumerate(devices):
+        review = act("eventReview", **args)
+        task = review["tasks"][i]
+        media = task["media"]
+        assert task["bibRounds"] == 2 and [r["id"] for r in media["devices"]] == [label]
+        assert [row["i"] for row in media["audit"]] == [i]
+        params = args | {
+            "task": task["key"], "checked": [row["ticket"] for row in media["audit"]],
+            "device": label, "confirm": True, "stamp": review["stamp"], "indices": [i],
+        }
+        for change in [
+            {"indices": [1 - i]}, {"device": devices[1 - i][0]},
+            {"checked": [r["ticket"] for r in review["tasks"][1 - i]["media"]["audit"]]},
+            {"roster": args["roster"].replace("重赛", "加赛")},
+        ]:
+            with pytest.raises(ValueError):
+                act("eventIssue", **(params | change))
+        sealed = act("eventIssue", **params)
+        assert sealed["device"] == label
+        key = private.decrypt(
+            base64.b64decode(sealed["key"]),
+            padding.OAEP(mgf=padding.MGF1(hashes.SHA256()), algorithm=hashes.SHA256(), label=None),
+        )
+        data = json.loads(AESGCM(key).decrypt(
+            base64.b64decode(sealed["nonce"]), base64.b64decode(sealed["payload"]),
+            sealed["batch"].encode("ascii"),
+        ))
+        assert len(data["frames"]) == 1 and "private" not in str(data)
+        with Image.open(io.BytesIO(base64.b64decode(data["frames"][0]["photo"]))) as photo:
+            assert not photo.getexif()
+            audit.append(round(photo.convert("RGB").getpixel((20, 20))[1] / 30))
+    assert audit == [0, 1] and len(act("exchangeList")["batches"]) == 2
+    assert [p.read_bytes() for p in sorted(original.glob("*.jpg"))] == before
+
+
+def test_same_vote_different_instructions_or_regions_need_independent_resolution(stage):
+    _, act = stage
+    for i, (note, left) in enumerate([("请保留眼镜", 0.1), ("不要保留眼镜", 0.1), ("请保留眼镜", 0.4)]):
+        pack = act("exchangeIssue", indices=[0], role="client" if i == 0 else "agency")
+        frame = pack["frames"][0]
+        reply = {
+            "schema": "pixcull.review.v1",
+            "batch": pack["batch"],
+            "role": pack["role"],
+            "answers": [{
+                "ref": frame["ref"], "vote": "keep", "note": note,
+                "region": {"frame": frame["frame"], "box": [left, 0.1, 0.9, 0.8]},
+            }],
+        }
+        view = act("exchangePreview", feedback=reply)
+        resolve = [r["ref"] for r in view["rows"] if r["status"] == "conflict"]
+        commit(act, reply, view, resolve=resolve)
+    entries = act("exchangeList")["inbox"]["entries"]
+    ids = [r["id"] for r in entries]
+    act("exchangeTriage", mode="group", targets=ids)
+    for i in (1, 2):
+        with pytest.raises(ValueError, match="分别处理"):
+            act("exchangeTriage", mode="resolve", targets=[ids[0], ids[i]])
+    assert act("exchangeList")["inbox"]["open"] == 3
+    act("exchangeTriage", mode="resolve", targets=ids[:1])
+    assert act("exchangeList")["inbox"]["open"] == 2
+    act("undo")
+    assert act("exchangeList")["inbox"]["open"] == 3
+    act("exchangeTriage", mode="split", targets=ids[-1:])
+    assert act("exchangeList")["inbox"]["entries"] == entries

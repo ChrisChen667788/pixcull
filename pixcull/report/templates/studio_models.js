@@ -26,26 +26,37 @@ function refreshBudget() {
   const rule = modelBudget();
   $('budgetInputs').hidden = !rule;
   text('budgetUsage', '');
-  if (!rule) return;
+  const config = {
+    endpoint: $('endpoint').value.trim(),
+    model: $('model').value.trim(),
+    budget: rule,
+  };
   const money = (units) =>
     (rule.currency === 'USD' ? '$' : '¥') + (units / 10000).toFixed(4).replace(/(\.\d\d)00$/, '$1');
-  if (!rule.perCall || !rule.daily || rule.daily > 1e10 || rule.perCall > rule.daily) {
-    text('budgetUsage', '请填写正数，最多四位小数，每次预留不能超过每日上限。');
-    return;
+  // The list limit belongs to the endpoint, even while the user has not
+  // selected a model or has an unfinished budget. Never submit a partial rule.
+  const invalid = rule &&
+    (!rule.perCall || !rule.daily || rule.daily > 1e10 || rule.perCall > rule.daily);
+  if (invalid || !config.model) config.budget = null;
+  let cost = '';
+  if (invalid) cost = '请填写正数，最多四位小数，每次预留不能超过每日上限。';
+  else if (rule) {
+    const role = $('modelRole').value;
+    const vision = '识图检测最多 ' + money(rule.perCall * 2);
+    cost = role === 'vision' ? vision : '指令检测最多 ' + money(rule.perCall * 4);
+    if (role === 'both') cost += ' · ' + vision;
   }
-  const cost =
-    $('modelRole').value === 'vision'
-      ? '识图检测最多 ' + money(rule.perCall * 2)
-      : '指令检测最多 ' +
-        money(rule.perCall * 4) +
-        ($('modelRole').value === 'both' ? ' · 识图检测最多 ' + money(rule.perCall * 2) : '');
   text('budgetUsage', cost);
-  if (!$('model').value.trim() || !$('endpoint').value.trim()) return;
+  if (!config.endpoint) return;
   budgetDelay = setTimeout(async () => {
     try {
-      const { secret, ...config } = modelConfig();
-      const { budget } = await api('modelBudget', { config });
-      if (ticket !== budgetChange || !$('service').open || !budget) return;
+      const { budget, waits } = await api('modelBudget', { config });
+      if (ticket !== budgetChange || !$('service').open) return;
+      for (const [key, retryAfter] of Object.entries(waits || {})) {
+        rememberWait({ code: 'rate_limited', retryAfter }, config, key === 'listing');
+      }
+      syncModelActions();
+      if (!budget) return;
       text(
         'budgetUsage',
         '今日预留 ' +
@@ -58,7 +69,7 @@ function refreshBudget() {
           cost,
       );
     } catch (err) {
-      if (ticket === budgetChange) text('budgetUsage', err.message);
+      if (ticket === budgetChange && config.budget) text('budgetUsage', err.message);
     }
   }, 180);
 }
@@ -123,6 +134,7 @@ $('endModelSessions').onclick = () => {
   $('promptText').focus();
 };
 function clearProvider() {
+  lastStatement = null;
   ++modelGeneration;
   interrupt();
   for (const ref of modelSessions.keys()) releaseModel(ref);
@@ -135,10 +147,19 @@ function clearProvider() {
 const modelWaits = new Map();
 let modelClock;
 function waitKey({ endpoint, model }, listing) {
-  return JSON.stringify([endpoint.replace(/\/+$/, ''), listing ? null : model]);
+  // Keep custom path case, normalize DNS case, a terminal dot and default ports.
+  const base = endpoint.replace(/\/+$/, '').replace(
+    /^(https?):\/\/([a-z0-9.-]+|\[::1\])(?::(\d+))?(?=\/|$)/i,
+    (_, scheme, host, port) => {
+      const standard = scheme === 'https' ? 443 : 80;
+      return scheme + '://' + host.toLowerCase().replace(/\.+$/, '') +
+        (port && Number(port) !== standard ? ':' + Number(port) : '');
+    },
+  );
+  return JSON.stringify([base, listing ? null : model]);
 }
 function rememberWait(result, config, listing = false) {
-  if (result.code !== 'rate_limited' || !(result.retryAfter > 0)) return;
+  if (!['rate_limited', 'unavailable'].includes(result.code) || !(result.retryAfter > 0)) return;
   const key = waitKey(config, listing);
   modelWaits.set(key, Math.max(modelWaits.get(key) || 0, Date.now() + result.retryAfter * 1000));
 }
@@ -550,6 +571,7 @@ $('setupModel').onclick = $('modelHub').onclick = () => {
 };
 $('service').addEventListener('close', () => {
   ++modelGeneration;
+  if ($('probeConsent').open) $('probeConsent').close();
   clearTimeout(modelClock);
   ++budgetChange;
   clearTimeout(budgetDelay);
@@ -600,15 +622,72 @@ $('vendor').onchange = () => {
 };
 $('modelRole').onchange = changedModel;
 $('requestLimit').oninput = changedModel;
-$('probeVision').onclick = () => {
-  if (!confirm('仅发送合成色块图，最多 2 次请求，服务商可能计费。继续检测？')) return;
+// One decision per batch. Do not attach the secret to the dialog or DOM.
+function requestProbe(mode) {
+  if (modelBusy || $('probeConsent').open) return;
+  const vision = mode === 'vision', activate = mode === 'activate';
+  if (activate && modelSessions.has(modelRef(selectedModel))) return testModel(true, false);
+  const cfg = modelConfig();
+  let target;
+  try {
+    target = new URL(cfg.endpoint);
+    if (target.username || target.password || !['http:', 'https:'].includes(target.protocol))
+      throw Error();
+  } catch {
+    text('probeState', '请填写有效的服务地址，不含凭据。');
+    return $('endpoint').focus();
+  }
+  // Use the literal host spelling. Browsers also resolve e.g. 127.1 as loopback.
+  if (!vision && /^https?:\/\/(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?(?:\/|$)/i.test(cfg.endpoint))
+    return testModel(activate, false);
+  const dialog = $('probeConsent'), ticket = modelGeneration;
+  const count = vision ? 2 : 4;
+  text('probeTitle', vision ? '确认识图检测' : activate ? '确认检测并启用' : '确认指令检测');
+  text('probeHost', target.origin);
+  text('probeModel', cfg.model || '尚未指定模型');
+  text('probePayload', vision
+    ? '最多 2 次请求，分别发送一张程序生成的色块图和位置问题。'
+    : '最多 4 次请求，使用合成指令检查中英文筛选、曝光判断和拒绝删除。');
+  text('probeScope', activate
+    ? '通过后仅在当前项目启用，最多 ' + cfg.requestLimit + ' 条键入指令，有效期 30 分钟。照片与录音留在本机。'
+    : '仅检测，不启用指令。不会发送项目照片、录音或标注。');
+  const budget = cfg.budget;
+  text('probeSpend', budget?.perCall
+    ? '本次预计最多预留 ' + budget.currency + ' ' + (budget.perCall * count / 10000).toFixed(4) +
+      '，实际费用以服务商账单为准。'
+    : '服务商可能计费。请先核对模型和计费标准。');
+  text('probeSend', activate ? '检测并启用' : '确认检测');
+  dialog.returnValue = '';
+  dialog.onclose = () => {
+    dialog.onclose = null;
+    for (const id of ['probeHost', 'probeModel', 'probeSpend']) text(id, '');
+    if (dialog.returnValue !== 'send' || ticket !== modelGeneration || !$('service').open) return;
+    if (JSON.stringify(cfg) !== JSON.stringify(modelConfig()) || remainingWait(cfg) || modelBusy) {
+      text('probeState', '配置或可用状态已变化，请重新核对。未发送请求。');
+      return;
+    }
+    if (vision) testVision();
+    else testModel(activate, true);
+  };
+  dialog.showModal();
+  $('probeCancel').focus();
+}
+$('probeCancel').onclick = () => $('probeConsent').close();
+$('probeSend').onclick = () => $('probeConsent').close('send');
+$('probeVision').onclick = () => requestProbe('vision');
+function testVision() {
   modelTask('正在验证合成色块…', async (live) => {
     renderVisionChecks(null, '正在检测两张合成图…');
     try {
       const result = await api('checkVision', { config: modelConfig(), allowSynthetic: true });
       if (!live()) return;
       rememberWait(result, modelConfig());
-      const msg = result.error || '基础识图检测通过';
+      const msg =
+        result.code === 'invalid_response'
+          ? '识图回复格式不符。请检查模型是否支持图片输入和结构化 JSON 输出。'
+          : result.code === 'capability'
+            ? '色块位置识别有误。请更换视觉模型，识图结果与文字能力分开判定。'
+            : result.error || '基础识图检测通过';
       renderVisionChecks(result, msg);
       text('probeState', msg);
     } catch (err) {
@@ -616,7 +695,7 @@ $('probeVision').onclick = () => {
       throw err;
     }
   });
-};
+}
 for (const id of ['wire', 'endpoint', 'secret', 'model'])
   $(id).oninput = () => {
     if (id === 'endpoint' || id === 'wire') $('secret').value = '';
@@ -707,7 +786,7 @@ for (const [id, action, warn] of [
     });
   };
 }
-function testModel(activate) {
+function testModel(activate, allowSynthetic) {
   modelTask('正在检测中英文、结构化输出和拒绝删除…', async (live) => {
     const ref = modelRef(selectedModel);
     let s = modelSessions.get(ref);
@@ -731,7 +810,7 @@ function testModel(activate) {
       releaseModel(ref);
       modelReport(null);
       const cfg = modelConfig();
-      const result = await api('checkModel', { config: cfg });
+      const result = await api('checkModel', { config: cfg, allowSynthetic });
       if (!live()) {
         if (result.handle) api('forget', { handle: result.handle }).catch(() => {});
         return;
@@ -772,14 +851,19 @@ function testModel(activate) {
     if (activate) {
       interrupt();
       provider = s.handle;
+      if (lastStatement?.scope === routeKey()) lastStatement = null;
+      // Only a deliberate activation may replace a stale route. Preserve
+      // the user's explicit local-only selection and other live routes.
+      const previous = assistantRoutes.get(routeKey());
+      if (previous && !routedHandle()) assistantRoutes.delete(routeKey());
       showProvider();
       $('service').close();
       if (!$('copilot').open) assistant();
     }
   });
 }
-$('checkOnly').onclick = () => testModel(false);
-$('testModel').onclick = () => testModel(true);
+$('checkOnly').onclick = () => requestProbe('check');
+$('testModel').onclick = () => requestProbe('activate');
 
 const assistantRoutes = new Map();
 function routeKey() {
@@ -791,6 +875,15 @@ function routedHandle() {
   return target && [...modelSessions.values()].some(r=>r.handle===target) ? target : false;
 }
 let routeSerial = 0, fieldSerial = 0, receipt = null, currentPool = null;
+let lastStatement = null;
+function closedStatement() {
+  return !routedHandle() && lastStatement?.scope === routeKey() ? lastStatement.pool : null;
+}
+$('dismissSnapshot').onclick = () => {
+  lastStatement = null;
+  refreshRoute();
+  ($('taskModel').hidden ? $('promptText') : $('routeTask')).focus();
+};
 function clearFields() {
   ++fieldSerial;
   receipt = null;
@@ -857,9 +950,116 @@ function costsOf(row) {
   if(row.unpriced)parts.push(row.unpriced+' 次价格未知');
   return parts.join(' · ')||'暂无费用记录';
 }
+// Only ask Studio for fresh counters. Provider totals never enter an API payload.
+const statementReview = (() => {
+  let reviewGeneration = 0;
+  const reviewInputs = ['usageCount','usageTokens','usageCharge','usageUnit'];
+  function resetReview(clearValues = true) {
+    ++reviewGeneration;
+    $('usageRows').replaceChildren();
+    text('usageNotice','');
+    $('usageCheck').disabled=false;
+    for(const id of reviewInputs) {
+      if(clearValues) $(id).value='';
+      $(id).removeAttribute('aria-invalid');
+    }
+  }
+  function period(pool) {
+    if(pool.startedMs==null || pool.updatedMs==null) return '此项目尚无请求。';
+    const utc=ms=>new Date(ms).toISOString().replace('T',' ').slice(0,19);
+    return utc(pool.startedMs)+' 至 '+utc(pool.updatedMs)+' UTC';
+  }
+  function readStatement(){
+    function invalid(id,message) {
+      $(id).setAttribute('aria-invalid','true');
+      $(id).focus();
+      text('usageNotice',message);
+      return null;
+    }
+    const count=$('usageCount').value.trim(), tokens=$('usageTokens').value.trim();
+    if(!/^\d{1,15}$/.test(count))return invalid('usageCount','请填入非负整数请求次数。');
+    if(!/^\d{1,15}$/.test(tokens))return invalid('usageTokens','请填入非负整数令牌数。');
+    const charge=$('usageCharge').value.trim(), unit=$('usageUnit').value;
+    if(charge&&!unit)return invalid('usageUnit','请选择这笔实际费用的币种。');
+    if(unit&&!/^\d{1,9}(\.\d{1,6})?$/.test(charge))
+      return invalid('usageCharge','请填写非负费用，最多九位整数和六位小数。');
+    const [whole,fraction='']=charge.split('.');
+    return {count:Number(count),tokens:Number(tokens),unit,
+      micros:unit?Number(whole)*1000000+Number(fraction.padEnd(6,'0')):null};
+  }
+  function compareUsage(pool, entered){
+    const rows=$('usageRows');
+    let gaps=0, unknown=0;
+    const number=n=>String(n);
+    function line(label, reported, baseline, reason='', format=number) {
+      const row=node('div'), delta=reported-baseline;
+      const value=reason?'待核':delta===0?'相符':(delta>0?'多 ':'少 ')+format(Math.abs(delta));
+      if(reason)unknown++;
+      else if(delta!==0)gaps++;
+      row.dataset.match=String(!reason && delta===0);
+      row.append(node('strong',label+' · '+value),node('small','服务商 '+format(reported)+'　'+
+        (reason||'本机 '+format(baseline))));
+      rows.append(row);
+    }
+    line('请求次数',entered.count,pool.requests);
+    line('总令牌数',entered.tokens,pool.reportedTokens,
+      pool.unknown?pool.unknown+' 次未报告用量，本机仅收到 '+pool.reportedTokens+' 个令牌。':'');
+    if(entered.unit) {
+      const unit=entered.unit;
+      const cost=pool.costs[unit]||0;
+      const reason=pool.unpriced?'有 '+pool.unpriced+' 次价格未知。':
+        Object.keys(pool.costs).some(k=>k!==unit)?'币种不同，不做折算。':
+        !Number.isSafeInteger(cost*100)?'预留金额无法精确比较。':'';
+      line('实际费用与预留',entered.micros,cost*100,reason,n=>unit+' '+(n/1000000).toFixed(6));
+    }
+    text('usageNotice',(unknown||gaps?gaps+' 项有差异 · '+unknown+' 项待核':'所填汇总相符')+
+      (entered.unit?'。预留金额仅供比较，以服务商账单为准。':'。未核对费用。'));
+  }
+  $('usageReview').oninput=()=>resetReview(false);
+  $('usageReview').ontoggle=()=>{if(!$('usageReview').open)resetReview();};
+  $('usageReset').onclick=()=>{resetReview();$('usageCount').focus();};
+  $('usageCheck').onclick=async()=>{
+    resetReview(false);
+    const expected=currentPool, handle=routedHandle(), serial=routeSerial, gen=reviewGeneration;
+    const snapshot = closedStatement();
+    if(!expected || (!handle && expected !== snapshot))return;
+    const entered=readStatement();
+    if(!entered)return;
+    const live=()=>serial===routeSerial && gen===reviewGeneration && handle===routedHandle() &&
+      snapshot===closedStatement() &&
+      $('copilot').open && $('taskModel').open && $('usageReview').open;
+    if (!snapshot) $('usageCheck').disabled=true;
+    text('usageNotice','正在复核本机用量…');
+    try {
+      const {pool}=snapshot ? {pool:snapshot} : await api('modelStats',{handle});
+      if(!live())return;
+      if(!pool || JSON.stringify(pool)!==JSON.stringify(expected)){
+        if(pool)showPool(pool);
+        else resetReview();
+        text('usageNotice','用量已变化，请核对新范围后重新填写。');
+        return;
+      }
+      if(pool.pending||!pool.requests||pool.updatedMs<pool.startedMs){
+        text('usageNotice',pool.pending?'仍有请求在处理，请稍后刷新用量。':'统计时段无效或尚无请求，暂不核对。');
+        return;
+      }
+      compareUsage(pool,entered);
+    } catch {
+      if(live())text('usageNotice','读取失败，请确认授权后刷新用量。');
+    } finally {
+      if(live())$('usageCheck').disabled=false;
+    }
+  };
+  return {reset:resetReview,period};
+})();
 function clearMeter() {
+  statementReview.reset();
+  $('usageReview').open=false;
+  text('usagePeriod','');
   currentPool=null;
   $('routeLedger').hidden=true;
+  $('routeSnapshot').hidden=true;
+  $('routeRefresh').hidden=$('routePlan').hidden=false;
   for(const id of ['routeUsage','routeDaily','routeOrigin','routeFigures','routeTaskRows',
     'poolLimits','poolNote','poolCostHelp'])text(id,'');
   for(const id of ['routeLimit','routeReserve','poolCap','poolReserve','poolMoney'])$(id).value='';
@@ -867,7 +1067,9 @@ function clearMeter() {
   $('routeApply').disabled=true;
 }
 function showPool(pool) {
+  if(currentPool && JSON.stringify(currentPool)!==JSON.stringify(pool))statementReview.reset();
   currentPool=pool;
+  text('usagePeriod',statementReview.period(pool));
   $('routeLedger').hidden=false;
   text('routeOrigin',pool.origin+' · 含能力检测和失败请求');
   const cards=$('routeFigures');
@@ -929,7 +1131,9 @@ function refreshRoute() {
   if (!$('copilot').open) return;
   const turn=++routeSerial, options=$('routeModel'), handle=routedHandle();
   const sessions=[...modelSessions.values()];
-  $('taskModel').hidden=!sessions.length;
+  const archived = closedStatement();
+  $('routeEnded').hidden=!archived;
+  $('taskModel').hidden=!sessions.length && !lastStatement;
   options.replaceChildren(new Option('仅本机',''));
   sessions.forEach((r,i)=>options.add(new Option(r.label===r.model?r.model:r.label+' · '+r.model,String(i))));
   const index=sessions.findIndex(r=>r.handle===handle);
@@ -945,7 +1149,14 @@ function refreshRoute() {
   clearMeter();
   $('routeSession').hidden=index<0;
   for(const id of ['routeLimit','routeReserve'])$(id).disabled=true;
-  if(index<0||!$('taskModel').open)return;
+  if(!$('taskModel').open)return;
+  if(archived){
+    showPool(archived);
+    $('routeSnapshot').hidden=false;
+    $('routeRefresh').hidden=$('routePlan').hidden=true;
+    return;
+  }
+  if(index<0)return;
   const live=()=>turn===routeSerial && handle===routedHandle() &&
     $('copilot').open && $('taskModel').open;
   text('routeUsage','正在读取本机用量…');
@@ -998,6 +1209,8 @@ $('poolApply').onclick=()=>safe(async()=>{
 });
 $('copilot').addEventListener('close',()=>{
   ++routeSerial;
+  lastStatement = null;
+  $('routeEnded').hidden = true;
   clearFields();
   clearMeter();
   text('routePreview','');
