@@ -563,3 +563,29 @@ def test_manual_render_stop_requires_a_final_recognized_stop_without_tool_calls(
     assert row.get("reason", row["status"]) == expected
     if expected == "manual-render":
         assert row["stopRecognized"] and not row["projectRevision"] and row["preloadMs"] is None
+
+
+def test_native_attempt_without_driver_and_with_browser_error(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+
+    from scripts import studio_native
+
+    def fail(page):
+        raise page
+
+    monkeypatch.setattr(studio_native, "exercise", fail)
+    monkeypatch.setitem(sys.modules, "playwright.sync_api", None)
+    assert studio_native.attempt(ValueError("stop-unconfirmed")) == {
+        "status": "failed", "reason": "stop-unconfirmed",
+    }
+    with pytest.raises(RuntimeError):
+        studio_native.attempt(RuntimeError("unexpected"))
+
+    class DriverError(Exception):
+        pass
+
+    monkeypatch.setitem(sys.modules, "playwright.sync_api", SimpleNamespace(Error=DriverError))
+    assert studio_native.attempt(DriverError("private driver diagnostic")) == {
+        "status": "failed", "reason": "browser-action",
+    }

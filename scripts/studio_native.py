@@ -310,11 +310,13 @@ def exercise(page, *, bridge, lang, reply, cue, stop=False, prepare=True):
 
 
 def attempt(page, **options):
-    from playwright.sync_api import Error as BrowserError
+    # run_cases loads Playwright for real browser sessions. A replay can use
+    # an offline page adapter without installing or importing a browser driver.
+    browser_error = getattr(sys.modules.get("playwright.sync_api"), "Error", ())
 
     try:
         return exercise(page, **options)
-    except BrowserError:
+    except browser_error:
         return {"status": "failed", "reason": "browser-action"}
     except (ValueError, EOFError, OSError, subprocess.SubprocessError) as exc:
         reason = str(exc) if isinstance(exc, ValueError) else ""

@@ -9070,6 +9070,8 @@ def test_two_independent_cards_keyboard_compare_cancel_then_open_a(local_page):
     assert "配对不代表" in p.inner_text("#cardCompareRows")
     p.press("#cardCompareRows summary:text('同片异名')", "Enter")
     assert p.locator("#folder").evaluate("e=>e.scrollWidth<=e.clientWidth+1")
+    # The native details toggle populates and releases rows asynchronously.
+    p.wait_for_selector("#cardCompareRows p b:text('renamed.jpg')", state="detached")
     assert p.locator("#cardCompareRows p strong").all_text_contents() == ["A", "B"]
     assert str(b) not in p.inner_text("#cardCompareRows")
     assert "B 未配对" in p.inner_text("#cardCompareRows")
@@ -18332,6 +18334,7 @@ def test_home_retires_old_resume_retries_and_restores_keyboard_on_reopen(local_p
     p.keyboard.press("1")
     p.wait_for_function("()=>!saving && job.canUndo && !!document.querySelector('#frame0 .tag')")
     p.click("#back")
+    p.wait_for_selector("#resume:visible")
     p.press("#resume", "Enter")
     p.wait_for_selector("#viewport:focus")
     p.evaluate("""()=>{
@@ -18592,6 +18595,8 @@ def test_exchange_mobile_swipe_pinch_cancel_and_zoom_lifetime(local_page, tmp_pa
         slide()
         cards.nth(1).wait_for(state="visible")
         guest.get_by_text("撤销", exact=True).tap()
+        # A touch tap can return before Chromium dispatches its compatibility click.
+        a.wait_for(state="visible")
         assert a.is_visible() and not a.locator("select").input_value()
         assert "已撤销" in guest.inner_text("nav output") and note.input_value() == "保留此意见"
         a.locator("select").select_option("keep")
@@ -19002,6 +19007,7 @@ def test_card_recent_file_blocks_compare_until_new_preflight(local_page):
     assert p.is_hidden("#cardCompare") and p.is_hidden("#ingestDesk")
     assert p.is_disabled("#local .primary") and "至少等 1 秒" in p.inner_text("#cardReport")
     p.press("#cardReport summary:text('待核文件')", "Enter")
+    p.wait_for_selector("#cardReport .cardLocalFile b:text('01.jpg')")
     assert "01.jpg" in p.inner_text("#cardReport") and "写入中" in p.inner_text("#cardReport")
     os.utime(photo, (1700000000, 1700000000))
     p.press("#cardRun", "Enter")
@@ -19179,6 +19185,7 @@ def test_card_unresolved_aliases_paginate_without_naming_redundant_file(local_pa
     assert not rows.locator("summary:has-text('B 未配对'),summary:has-text('同片异名')").count()
     rows.locator("summary:has-text('副本待核')").press("Enter")
     risk = rows.locator("details[open]")
+    risk.locator(".cardIssue").first.wait_for()
     assert "配对不唯一" in risk.inner_text() and "A 1 份 · B 19 份" in risk.inner_text()
     assert risk.locator(".sourceRecord").count() == 16
     risk.get_by_role("button", name="下一页").press("Enter")
